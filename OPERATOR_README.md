@@ -19,7 +19,7 @@ anyone, no data that leaves the machine it runs on.
   - **Never expose it directly to the internet without TLS.** Passwords and session
     cookies must never cross the network in clear text; the console refuses to start
     a non-loopback, plain-HTTP listener with sign-in on.
-- **Signatures and anchors are checked as `onetrace-verify` 0.9.0 checks them.** A valid signature
+- **Signatures and anchors are checked as `onetrace-verify` 0.10.0 checks them.** A valid signature
   reads as trusted only for a key in the trust file you configure (`trust_file`, below); without
   one, it reads "Signed, key not trusted". The console never makes, edits or guesses a trust file.
   An anchor shows that the record existed by the anchored time, not that the run was correct.
@@ -140,6 +140,7 @@ means:
   "max_member_size": 16777216,
   "max_total_extracted_size": 67108864,
   "request_timeout_seconds": 30.0,
+  "index_connect_timeout_seconds": 5,
   "extensions": {
     "onedoor": false
   },
@@ -187,6 +188,11 @@ means:
   "compare_verb_seconds": 30,
   "tracing": {},
   "forwarding": {"console_url": ""},
+  "tls_proxy": {"trusted": []},
+  "index": {"auth": "password"},
+  "replicas": {"auth": "password"},
+  "expectations_folder": "",
+  "storage": {"backend": "folder", "prefix": "", "bucket": "", "region": "", "endpoint": "", "account_url": "", "container": ""},
   "tokenizers": [],
   "close_call_margin": 1.0,
   "teams": {},
@@ -204,6 +210,7 @@ means:
 | `max_members` | an archive with more members than this is refused |
 | `max_member_size`, `max_total_extracted_size` | per-member and total declared size limits, checked from the archive's own headers before any content is read — the archive-bomb guard |
 | `request_timeout_seconds` | a request whose body has not finished arriving within this many seconds is abandoned |
+| `index_connect_timeout_seconds` | where an index is named (`ONETRACE_CONSOLE_INDEX__DSN`), how many whole seconds a connection to it waits to be made (libpq waits at least 2): a page's read, a run's arrival, `/readyz` and `onetrace-console index rebuild | check`. Past it a page reads the run index beside the store and says so. 5 by default |
 | `access_log_max_segment_bytes` | the console's own access log rotates to a new chained segment once the current one would exceed this many bytes |
 | `sign_in.enabled` | **on by default.** Every route except those that need no principal ("Signing in," below) requires a principal: a browser session (`viewer`) or a bearer token (`ingester`, see "Ingester tokens," below). Turning it off is an explicit choice a config file must make, and the console logs a warning at every start-up while it is off. Local mode has none. |
 | `trust_file` | a path to an `onetrace-trust/0.1` file listing the signing keys you trust; absent by default. Set, every check runs the verifier with `--trust` and that file; absent, a valid signature reads "Signed, key not trusted". A file the verifier can't read is shown as its own FAIL row. |
@@ -233,7 +240,12 @@ means:
 | `audit` | off by default: the audit log, `{"enabled": true, "head_location": "<a file on a second mounted volume>"}`. With it on, who did what is kept as a hash-chained log under `audit_log/` beside the access log, and each entry's head is also written to `head_location`, which must not lie on the store's volume: the console refuses to start with it on and no `head_location`, or with one on the store's volume. `max_segment_bytes`, 1048576 by default, is where a segment is closed. `onetrace-console audit verify <folder>` checks it. 0.9 is building this. |
 | `scim` | off by default: SCIM 2.0 provisioning from Microsoft Entra ID, served under `/scim/v2` to the token `onetrace-console scim token create [--days <n>]` makes (printed once, kept as its sha256, 90 days by default). It needs `sign_in.enabled` true and `sign_in.method` `oidc`, and refuses to start in local or public mode. `tenant_id`, `sign_in.oidc.tenant_id`'s where empty; `token_max_days`, 180 by default and at most 365; `allowed_sources`, address ranges that may reach `/scim/v2`, any where empty; `max_body_bytes`, 1048576; `max_results`, a list's largest page, 200. 0.9 is building this. |
 | `tracing` | empty by default: a local console's link to your own tracing tool, `{"link": "<http(s) address with {trace_id} and, optionally, {span_id}>"}`. Each recorded trace id becomes "Open in your tracing tool"; the console builds the link and never calls it. A public console shows none. |
+| `tls_proxy` | `{"trusted": []}` by default: none. `trusted` is the CIDR ranges of a TLS-terminating load balancer in front of this console (`["10.0.0.0/16"]`). Set, the console may listen on plain HTTP beyond loopback with sign-in on; it serves only requests from those ranges that say `X-Forwarded-Proto: https` and refuses any other with 403 before reading its body; its client address is the rightmost `X-Forwarded-For` entry that is not trusted; HSTS is sent; and redirects go to `sign_in.public_url`, which must then be https. A range holding every address is refused. |
+| `index` | `{"auth": "password"}` by default. How the console signs in to the Postgres index named by `ONETRACE_CONSOLE_INDEX__DSN`: `"password"`, the connection string's own, or `"entra"`, a Microsoft Entra ID token from the platform's managed identity (`AZURE_CLIENT_ID` names it), given as the password of each new connection and fetched again five minutes before it expires. With `"entra"` the connection string holds no password, the `[azure]` extra must be installed (Linux only in 1.0), and any other Azure credential in the environment is refused at start. |
+| `replicas` | `{"auth": "password"}` by default. The same, for the replicas' coordination database named by `ONETRACE_CONSOLE_REPLICAS__DSN`. |
 | `forwarding` | `{"console_url": ""}` by default: no link. `console_url` is this console's address as people open it, such as `https://onetrace.example.org` (`https://`, or `http://` only for an address on this machine, as a destination's endpoint; a path is allowed). Set, each forwarded trace's root span carries `onetrace.console_url`, the run's page under that address (`<console_url>/runs/<run key>/case.html`), so a tracing tool links back to the console. It is a pointer, never a claim: the record is checked by onetrace-verify, not by the tool that shows the link. |
+| `expectations_folder` | `""` by default: none is read. The one folder an expectations file declared after a run may be read from, on a local console's run page ("Check against an expectations file"). A file named outside it, or a link inside it that leads outside, is refused, and the refusal names this setting. A relative path is read from this file's folder. |
+| `storage` | `{"backend": "folder", ...}` by default: the store's records and objects in its folder, as always. `backend` `s3` keeps them in an S3 bucket (`bucket`, `region`, and `endpoint` for an S3-compatible server's address; the `[s3]` extra, boto3's own credential chain), `azure` in an Azure Blob container (`account_url`, `container`; the `[azure]` extra with azure-identity, the platform's identity); `prefix`, empty or ending in `/`, begins every name. Every object is checked against its digest when read, whichever backend. The folder console keeps its store in its folder. |
 
 **Creating the first (and every) account.** There is no web sign-up page — "whoever
 reaches the first-run page first becomes admin" is a takeover race, not a feature. **A
@@ -394,7 +406,7 @@ above). Three roles:
 | `admin` | (account management; CLI-only in this build) | everything `viewer` can, plus account/token management |
 
 Never mixed: a bearer token never grants `viewer`, and a browser session never
-grants `ingester`. **The routes that need no principal:** `GET /health`, `GET /signin` and `POST /signout`; with local sign-in `POST /signin`; with Entra ID `GET /signin/oidc/start` and `GET /signin/oidc/callback`; and the console's static files under `/static/` (its stylesheet, fonts and icon), which hold no data.
+grants `ingester`. **The routes that need no principal:** `GET /health`, `GET /signin` and `POST /signout`; with local sign-in `POST /signin`; with Entra ID `GET /signin/oidc/start` and `GET /signin/oidc/callback`; the console's static files under `/static/` (its stylesheet, fonts and icon), which hold no data; and the container's probes `/healthz` and `/readyz`, which say only whether the process, the store, the index and the replicas' database answer.
 
 These are the roles with the console's own accounts (`sign_in.method` `local`). With sign-in through
 Microsoft Entra ID, the role comes from Entra's app roles: see "Sign-in through Microsoft Entra ID" below.
@@ -648,7 +660,8 @@ host's container-engine group among them, holds the way back in.
 ## The audit log
 
 With `audit.enabled`, who did what is kept under `audit_log/` beside the access log: deliveries, comparisons,
-marks, settings, sign-ins and sign-outs, SCIM's writes, tokens and accounts made, runs assigned. Each entry is one
+marks, settings, sign-ins and sign-outs, SCIM's writes, tokens and accounts made, runs assigned, and an assignment
+refused, with its reason (a run is recorded as assigned only once it has moved). Each entry is one
 line of JSON, chained to the one before by its sha256, and never a password, a token, a session id, a search term
 or a page's contents.
 
@@ -676,7 +689,7 @@ or a page's contents.
 ## Noise fields
 
 A pipeline can name fields of a step's JSON output that are noise, such as a timestamp or a request id, so that a
-comparison of its runs points first to the first difference that matters. Marking noise changes what the console points to first, never what the record says or what a check reports.
+comparison of its runs points first to the first difference that matters. Marking noise adds the first difference that matters beside the record's; the headline, every step's verdict, the record and every check stay as they are.
 
 - **Where.** The pipeline's noise page, `/pipelines/<label>/noise`, linked from the pipeline's page. On a local
   console an admin marks and removes fields there; each change is an audit-log entry (`noise.changed`, with the
@@ -702,7 +715,8 @@ destination that is on: one trace, the bytes of onetrace's own export of the run
 from the onetrace the console pins), with one attribute added to its root span, `onetrace.console.check`: the console's
 result for the run as the runs list words it ("records agree", "not checked", "couldn't check", or how many rows
 failed). Every id comes from the record, so the same run is always the same trace. No input or output value, error
-text or path is sent; no record is written. A run checked again later is not sent again.
+text or path is sent; no record is written. A run checked again later is not sent again. With replicas, a trace is
+sent once, unless a replica stops between sending it and marking it sent, or a send outlives its lease because a renewal didn't reach the database; then it is sent again, and the destination sees the same trace id.
 
 **The link back to the console.** With `forwarding.console_url` set in the configuration file (the console's address
 as people open it), the root span also carries `onetrace.console_url`: the run's page under that address, such as

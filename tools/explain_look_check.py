@@ -568,11 +568,12 @@ def _check(args) -> int:
             (f"{base}/explain/setup#step-{n}", f"setup-step-{n}", w, f"step-{n}") for n in (1, 2, 3) for w in widths
         ]
         #: The small actions' status lines, each pressed in place: "Always stop before sending"
-        #: on Set up Explain, and Mark as benchmark (then its undo, at the second width) on the P1 baseline.
+        #: on Set up Explain, and Mark as benchmark (then its undo, at the second width) on the P1 baseline's unsealed
+        #: page, where the press updates its section in place (on its sealed What changed, a press opens that page).
         jobs += [(f"{base}/explain/setup", "setup-in-place", w, "press:always-stop") for w in widths]
         local_runs = _run_keys(args.local_python, env, local / "store" / "store")
         jobs += [
-            (f"{base}/runs/{local_runs[LOCAL_PAIR[0]]}/case.html", "benchmark-in-place", w, "press:benchmark")
+            (f"{base}/runs/{local_runs[LOCAL_PAIR[0]]}/compared.html", "benchmark-in-place", w, "press:benchmark")
             for w in widths
         ]
         #: The Tokenizers page in each of its states: no step asking (the local P1 store); steps listed

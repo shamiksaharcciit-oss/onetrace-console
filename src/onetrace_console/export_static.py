@@ -95,6 +95,9 @@ _STORE_PARTS = {
     "references",
     "verdicts",
     "profiles",
+    #: The cross-service link's pair checks (`service_link.keep_linked_checks`), kept for every linked pair a console
+    #: holds: copied where both runs of the pair are listed, as a comparison is.
+    "linked_checks",
 }
 _FINGERPRINT = re.compile(r"<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->")
 SEALS = "SEALS.txt"
@@ -179,10 +182,19 @@ _SWAP_ASK = re.compile(r'<form method="post" action="/compare" data-swap="ask"[^
 _RUN_HERE = re.compile(r' ?<form method="post" action="/compare/check" class="run-here"[^>]*>.*?</form>', re.S)
 #: A pipeline's noise page is drawn as asked, by a console: the pipeline page's link to it and a comparison's "See the
 #: list" are taken out of a file, the fields the comparison names kept.
+#: A field's link to the runs with the same value there (`field_values`), drawn as asked by a console: a file keeps the
+#: path, unlinked.
+_FIELD_LINKS = re.compile(r'<a href="\.\./runs/[0-9a-f]{64}/same-value\?[^"]*" data-field-link>(.*?)</a>', re.S)
+#: A step page's fold of links to the runs with the same value at each of an output's paths: drawn as asked by a
+#: console, so a file has none.
+_SAME_VALUE_FOLD = re.compile(r'<details data-fields="same-value">.*?</details>', re.S)
 _NOISE_LINKS = re.compile(
-    r' · <a href="pipelines/p[0-9]+/noise" data-link="noise">[^<]*</a>| <a href="\.\./pipelines/p[0-9]+/noise" data-noise="list">[^<]*</a>'
+    r' · <a href="pipelines/p[0-9]+/(?:noise|fields)" data-link="(?:noise|fields)">[^<]*</a>| <a href="\.\./pipelines/p[0-9]+/noise" data-noise="list">[^<]*</a>'
 )
 _NEAR_RUNS = re.compile(r'<section class="near-runs" data-section="near-(?:runs|outputs)"[^>]*>.*?</section>', re.S)
+
+
+_NOISE_TAB = re.compile(r'<a href="[^"]*" data-pipeline-tab="Noise fields"(?: aria-current="page")?>Noise fields</a>')
 
 
 def without_run_tools(page: str) -> str:
@@ -195,6 +207,9 @@ def without_run_tools(page: str) -> str:
 
     page = _ANOTHER_PAIR.sub("", _LOCAL_PICKER.sub("", _SAME_INPUTS.sub("", _RUN_SEARCH.sub("", page))))
     page = _NOISE_LINKS.sub("", _NEAR_RUNS.sub("", _RUN_HERE.sub("", _SWAP_ASK.sub("", page))))
+    page = _SAME_VALUE_FOLD.sub("", _FIELD_LINKS.sub(r"\1", page))
+    #: A pipeline's Noise fields tab opens a page a console draws as asked (`pipeline_pages.tabs`).
+    page = _NOISE_TAB.sub("", page)
 
     def mark(m) -> str:
         sec = m.group(0)
@@ -321,6 +336,14 @@ def _scratch(source: Path, keys: list[str], into: Path):
             target.mkdir(exist_ok=True)
             shutil.copy2(p, target / p.name)
             copied.add(p.stem)
+    #: A linked pair's check, quoted on both its runs' pages: where both are listed.
+    linked = store_dir / "linked_checks"
+    for p in sorted(linked.glob("*.json")) if linked.is_dir() else ():
+        record = source_store.get_kept("linked_checks", p.stem)
+        if record is not None and {record.get("caller"), record.get("callee")} <= listed:
+            target = into / "store" / "linked_checks"
+            target.mkdir(exist_ok=True)
+            shutil.copy2(p, target / p.name)
     return Store(into / "store")
 
 
@@ -377,6 +400,14 @@ def export(source: Path, keys: list[str], out: Path) -> dict[str, str]:
                 now = _FINGERPRINT.search(files[rel].decode("utf-8")).group(1)  # type: ignore[union-attr]  # the page keeps the fingerprint it was served with
                 seals.append(f"{rel}  {was.group(1)}  {now}\n")
         files[RUNS_FILE] = _page(_runs_page(work), RUNS_FILE)
+        #: The menu's Settings item: an export is files, so its page says none is offered (`settings_page`).
+        from onetrace_console import settings_page
+
+        settings_rel = settings_page.PATH.lstrip("/")
+        settings_served = fill(
+            settings_page.render(None, export=True).encode("utf-8"), settings_rel, onedoor=False, user=None
+        )
+        files[settings_rel] = _page(settings_served.replace(b'href="/runs"', b'href="/runs.html"'), settings_rel)
         if any(f"{ERRORS_FILE}#".encode() in data for data in files.values()):
             files[ERRORS_FILE] = _page(errors_page(), ERRORS_FILE)
         css = STYLESHEET.lstrip("/")

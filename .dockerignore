@@ -8,6 +8,17 @@
 !LICENSE
 !config/container.json
 !deploy/fly/public.json
+# The service image builds the wheel from the source tree, then installs it with the
+# extras' lock files.
+!pyproject.toml
+!MANIFEST.in
+!README.md
+!PYPI_DESCRIPTION.md
+!requirements-build.txt
+!tools/build_backend/
+!requirements-s3.lock
+!requirements-azure.lock
+!requirements-postgres.lock
 # deploy/fly/ as a whole: the hosted demo's Dockerfile copies it, so its build reads deploy/fly/kept/.
 !deploy/fly/
 # Byte-code and an editable install's metadata are never part of an image, even inside src/.

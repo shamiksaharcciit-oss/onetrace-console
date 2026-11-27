@@ -93,12 +93,16 @@ ITEMS = (
     #: The Runs page (`runs_page`), drawn as asked from the run index; every run stored is still listed, sealed, at
     #: executions-all.html, which links it.
     ("Runs", "/runs", "runs"),
+    #: Every pipeline in one table (`render.render_pipelines`); the Overview has one card each.
+    ("Pipelines", "/pipelines.html", "pipelines.html"),
     #: After Runs, named for what it lists, not the boards' "Diff & compare".
     ("Comparisons", "/comparisons.html", "comparisons.html"),
     ("Incidents", "/incidents.html", "incidents.html"),
     #: Every run with a gated step (`authorization_list`), always listed; the Policy item below stays reserved for the
     #: onedoor extension, beside it.
     ("Authorization", "/authorization.html", "authorization.html"),
+    #: Settings, the page (`settings_page`): the gear's rows; on a public console, each saying it isn't offered.
+    ("Settings", "/settings.html", "settings.html"),
 )
 POLICY = ("Policy", "/policy.html", "policy.html")
 #: The page a person in no team is answered with, as served (`team_assign.no_team_page`): its frame has no run links.
@@ -138,9 +142,11 @@ PAGE_CSS = """
 .cp fieldset.filters{display:flex;flex-wrap:wrap;gap:8px 20px;border:0;padding:0;margin:8px 0 0}
 .cp fieldset.filters label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-small);color:var(--ink-muted)}
 .cp fieldset.search-box{border:0;padding:0;margin:0}
+.cp :is(form.search-box,fieldset.search-box) label{display:block}
+.cp :is(form.search-box,fieldset.search-box) input[type=search]{display:block;width:100%;max-width:44rem;box-sizing:border-box;margin:2px 0 6px}
 .cp .step-marks{display:flex;flex-wrap:wrap;gap:1px;margin:2px 0}
 .cp [data-steps-said]{display:block;font-size:var(--fs-small)}
-.cp [data-answer=started] svg.bar{min-width:120px}
+.cp [data-answer=started] svg.bar{min-width:96px}
 .cp ul.inline{display:flex;flex-wrap:wrap;gap:8px 14px}
 .cp ul.inline li{margin:0}
 .cp .rel{color:var(--ink-muted)}
@@ -205,6 +211,22 @@ PAGE_CSS = """
 .cp [data-tokenizer-pick] label,.cp [data-tokenizer-pick] input{display:block;max-width:100%}
 .cp[data-view=incident] [data-scroll=found-rows]{max-height:448px;overflow:auto}
 .cp[data-view=incident] pre[data-found=summary]{white-space:pre-wrap;overflow-wrap:anywhere}
+.cp section[data-section=sdk-state-lines] pre{white-space:pre-wrap;overflow-wrap:break-word;overflow-x:visible}
+.cp section[data-section=sdk-state-lines] mark[data-masked]{background:var(--neu-bg);color:var(--neu-ink);padding:0 2px}
+.cp nav.pipeline-tabs{display:flex;flex-wrap:wrap;gap:6px 20px;border-bottom:1px solid var(--line);margin:8px 0 14px}
+.cp nav.pipeline-tabs a{padding:6px 2px;text-decoration:none;border-bottom:2px solid transparent}
+.cp nav.pipeline-tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+.cp nav.trail{margin:8px 0 14px}
+.cp nav.trail ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px}
+.cp nav.trail li{flex:1 1 220px;min-width:0;overflow-wrap:anywhere;padding:6px 10px;border:1px solid var(--line);
+  border-radius:var(--r-card)}
+.cp nav.trail li[aria-current=step]{border-color:var(--ink)}
+.cp nav.trail .trail-name{display:block;font-weight:600}
+@media (max-width:600px){.cp nav.trail ol{flex-direction:column}}
+.cp section.finding-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+  padding:10px 14px;margin:10px 0;overflow-wrap:anywhere}
+.cp section.finding-card p{margin:4px 0}
+.cp section.finding-card .card-tag{font-size:var(--fs-small);color:var(--ink-muted)}
 .cp [data-card]{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
   padding:16px}
 .cp [data-card] h2{margin:0;font-size:var(--fs-body);font-weight:400;color:var(--ink-muted)}
@@ -246,6 +268,7 @@ PAGE_CSS = """
 .cp details[data-node-fold]>summary>h3{display:inline;margin:0}
 .cp [data-section=recent-runs] table.board td:first-child,
 .cp [data-section=recent-runs] table.board td:first-child *{overflow-wrap:normal;word-break:normal}
+.cp table[data-section=memory-timeline] td:nth-child(4) .mono,.cp table[data-section=memory-timeline] td:nth-child(5) .mono{overflow-wrap:anywhere}
 .cp ul[data-section=counts]>li{padding:6px 0;border-bottom:1px solid var(--line-soft)}
 .cp>footer{margin-top:12px}
 .cp :where(section[data-group]){background:var(--surface);border:1px solid var(--line);
@@ -406,10 +429,10 @@ PAGE_CSS = """
   border-radius:6px}
 @supports not selector(::-webkit-scrollbar){.cp [data-section^=where-started] table{
   scrollbar-width:auto;scrollbar-color:var(--line-strong) var(--surface-sunk)}}
-.cp:is([data-page=forwarding],[data-page=noise]) label.field{display:block;margin:6px 0}
+.cp:is([data-page=forwarding],[data-page=noise],[data-page=field-search]) label.field{display:block;margin:6px 0}
 .cp[data-page=forwarding] .field-error{display:block;margin-top:4px;color:var(--bad-ink);font-size:var(--fs-small)}
 .cp[data-page=forwarding] :is(input,select)[aria-invalid=true]{border-color:var(--bad-ink);outline:1px solid var(--bad-ink)}
-.cp:is([data-page=forwarding],[data-page=noise]) label.field input:not([type=checkbox]),.cp:is([data-page=forwarding],[data-page=noise]) label.field select{display:block;width:100%;max-width:44rem;box-sizing:border-box;margin-top:2px}
+.cp:is([data-page=forwarding],[data-page=noise],[data-page=field-search]) label.field input:not([type=checkbox]),.cp:is([data-page=forwarding],[data-page=noise],[data-page=field-search]) label.field select{display:block;width:100%;max-width:44rem;box-sizing:border-box;margin-top:2px}
 .cp[data-page=forwarding] code{overflow-wrap:anywhere}
 .cp[data-page=forwarding] .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-top:8px}
 .cp[data-page=forwarding] .actions form{margin:0}
@@ -507,14 +530,20 @@ CHIP_CSS = (
     f".shell .page table.timeline[data-section=runs-table] td:first-child .mono{{overflow-wrap:break-word}}\n"
     f"@media (min-width:1024px){{.shell .page table.timeline[data-section=runs-table] td:first-child"
     f"{{min-width:12ch}}}}\n"
+    #: A run's "Declined at <step>" chip: a step's name breaks where it must.
+    f".shell .page table.timeline[data-section=runs-table] td .pill[data-declined]{{overflow-wrap:anywhere}}\n"
+    #: The Runs page's run names, and the pipelines list's declared stages (an SDK's dotted names, such as
+    #: openai.chat.completions.create), the same: each took its table past its frame at 1280.
+    f".shell table[data-section=runs-page] td:first-child .mono{{overflow-wrap:anywhere}}\n"
+    f".shell .scroll-x[data-scroll=pipelines] td[data-words=record]{{overflow-wrap:anywhere}}\n"
     #: Its answers' chips a little narrower than elsewhere: a "Couldn't check" in "Ran as approved"
     #: (an agent's run, a graph with no plan row) took the table 12 pixels past its frame at 1280.
     f".shell .page table.timeline[data-section=runs-table] td[data-answer] .pill{{margin-right:0;"
     f"padding-left:6px;padding-right:6px}}\n"
-    #: Its cells a little narrower at the sides: with the Closed column, ten columns at their least
-    #: width took the table 58 pixels past its frame at 1280. At 8 pixels it has the 18 pixels of room
-    #: it had with nine.
-    f".shell .page table.timeline[data-section=runs-table] :is(td,th){{padding-left:8px;padding-right:8px}}\n"
+    #: Its cells a little narrower at the sides: with the Closed and Kinds columns, and a run name whose longest
+    #: piece between hyphens is a Hermes run's timestamp, eleven columns at their least width took the table past
+    #: its frame at 1280. At 4 pixels it has room again, its names breaking only at their hyphens.
+    f".shell .page table.timeline[data-section=runs-table] :is(td,th){{padding-left:4px;padding-right:4px}}\n"
     f".cp code{{overflow-wrap:anywhere}}\n"
     #: A runs list with no run in it: its one line, grey as the Overview's zeros are.
     f".shell .page p.zero[data-section=no-runs]{{color:var(--ink-faint)}}\n"
@@ -528,6 +557,7 @@ CHIP_CSS = (
 #: header (`words.labelled`), long values wrapping where they must. Nothing is cut off, and nothing
 #: but a verifier-output or code block scrolls sideways (`tools/layout_check.py`, SCROLL_ALLOWED).
 NARROW_CSS = """
+.shell .scroll-frame>.scroll-label{margin:10px 0 4px;font-size:var(--fs-small);color:var(--ink-muted)}
 .shell .graph-box svg.graph{max-width:100%;height:auto}
 .shell [data-section=watched] code{overflow-wrap:anywhere}
 @media (max-width:760px){
@@ -602,16 +632,26 @@ input:not([type=hidden],[type=checkbox],[type=radio]),select,textarea{color:var(
 :is(input,select,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 """
 
-#: The frame below 600 px (`nav`): one bar, the brand, the settings button where there is one, the banner's line and
+#: The frame below 1024 px (`nav`): one bar, the brand, the settings button where there is one, the banner's line and
 #: the menu button; each fold opens under the bar as the browser's own popover. The settings button takes its place in
-#: the bar, beside the menu button: fixed at the top right, as it is at 600 px and above, it lay on the menu button. At 600 px and above the buttons are not
+#: the bar, beside the menu button: fixed at the top right, as it is at 1024 px and above, it lay on the menu button. At 1024 px and above the buttons are not
 #: drawn and each fold is laid out in place, so the frame is as it was. No transition: nothing moves on its own.
 FOLD_CSS = """
-@media (min-width:600px){nav.frame .frame-fold{display:none}nav.frame [data-frame-fold]{display:contents}
+@media (min-width:1024px){nav.frame .frame-fold{display:none}nav.frame [data-frame-fold]{display:contents}
 }
-@media (max-width:599px){nav.frame{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
+@media (max-width:1023px){nav.frame{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
 nav.frame .brand{padding:0 6px 0 0;margin-right:auto}
 nav.frame .settings{position:static}
+nav.frame .frame-fold{font:inherit;font-size:var(--fs-small);color:var(--nav-ink);background:var(--nav-bg);
+  border:1px solid var(--nav-ink-faint);border-radius:var(--r-ctl);padding:6px 10px;cursor:pointer;text-align:left}
+nav.frame .frame-fold[popovertarget=frame-banner]{order:3;flex:1 1 100%}
+nav.frame .frame-fold:focus-visible{outline:2px solid var(--nav-on-ink);outline-offset:2px}
+nav.frame [data-frame-fold]:popover-open{position:fixed;inset:auto;top:0;left:0;right:0;margin:0;
+  max-height:100vh;overflow:auto;background:var(--nav-bg);color:var(--nav-ink);
+  border:0;border-bottom:1px solid var(--nav-ink-faint);padding:14px;display:flex;flex-direction:column;gap:4px}
+nav.frame [data-frame-fold=menu] footer{margin-top:8px}
+}
+@media (max-width:599px){
 .shell .card.grid{grid-template-columns:minmax(0,1fr)}
 .shell .card.grid>*{min-width:0;overflow-wrap:anywhere}
 .shell .card.grid :is(span,code,time,a){white-space:normal;overflow-wrap:anywhere}
@@ -623,14 +663,6 @@ nav.frame .settings{position:static}
 .shell .scroll-x table[data-section=runs-page] td:first-child{flex:1 1 auto}
 .shell .scroll-x table[data-section=runs-page] td[data-label]::before{display:none}
 .shell .scroll-x table[data-section=runs-page] td[data-answer=started] svg[data-bar]{display:none}
-nav.frame .frame-fold{font:inherit;font-size:var(--fs-small);color:var(--nav-ink);background:var(--nav-bg);
-  border:1px solid var(--nav-ink-faint);border-radius:var(--r-ctl);padding:6px 10px;cursor:pointer;text-align:left}
-nav.frame .frame-fold[popovertarget=frame-banner]{order:3;flex:1 1 100%}
-nav.frame .frame-fold:focus-visible{outline:2px solid var(--nav-on-ink);outline-offset:2px}
-nav.frame [data-frame-fold]:popover-open{position:fixed;inset:auto;top:0;left:0;right:0;margin:0;
-  max-height:100vh;overflow:auto;background:var(--nav-bg);color:var(--nav-ink);
-  border:0;border-bottom:1px solid var(--nav-ink-faint);padding:14px;display:flex;flex-direction:column;gap:4px}
-nav.frame [data-frame-fold=menu] footer{margin-top:8px}
 :is(.shell .page,.cp){padding:16px}
 :is(.shell .page,.cp) h1{font-size:20px;line-height:1.25}
 }
@@ -697,6 +729,7 @@ def stylesheet() -> bytes:
     from onetrace_console.info_mark import INFO_CSS
     from onetrace_console.model_call_pages import MODEL_CALL_PAGES_CSS
     from onetrace_console.run_head import HEAD_CSS
+    from onetrace_console.service_link import ACROSS_CSS
     from onetrace_console.settings_menu import SETTINGS_CSS
     from onetrace_console.short_answer import SHORT_CSS
     from onetrace_console.token_levels import TOKEN_LEVELS_CSS
@@ -722,6 +755,7 @@ def stylesheet() -> bytes:
         + FOLD_CSS
         + TOKEN_LEVELS_CSS
         + MODEL_CALL_PAGES_CSS
+        + ACROSS_CSS
         + COMPARE_CSS
         + COMPARE_PAGE_CSS
         + PUBLIC_CSS
@@ -737,7 +771,8 @@ def stylesheet() -> bytes:
 
 
 def items(onedoor: bool) -> tuple[tuple[str, str, str], ...]:
-    return ITEMS + ((POLICY,) if onedoor else ())
+    """The menu; with the onedoor extension, Policy beside Authorization, before Settings."""
+    return ITEMS[:-1] + ((POLICY,) if onedoor else ()) + ITEMS[-1:]
 
 
 def _current(rel: str) -> str | None:
@@ -746,6 +781,8 @@ def _current(rel: str) -> str | None:
         return "Overview"
     if rel == "runs" or rel.startswith(("executions-", "runs/")):
         return "Runs"
+    if rel == "pipelines.html":
+        return "Pipelines"
     if rel == "authorization.html":
         return "Authorization"
     if rel == "comparisons.html" or rel.startswith("diff/"):
@@ -754,6 +791,8 @@ def _current(rel: str) -> str | None:
         return "Incidents"
     if rel.startswith("policy"):
         return "Policy"
+    if rel == "settings.html":
+        return "Settings"
     return None
 
 
@@ -871,7 +910,7 @@ def banner() -> str:
     )
 
 
-#: The navigation's fold below 600 px (`FOLD_CSS`): its button's words.
+#: The navigation's fold below 1024 px (`FOLD_CSS`): its button's words.
 MENU = "Menu"
 #: The frame's two folds, and each one's button as drawn: the frame's only controls but the theme switch, each opening
 #: a part of the frame and starting no work.
@@ -882,8 +921,8 @@ FOLD_BUTTONS = {
 
 
 def _fold(which: str, words: str, inner: str) -> str:
-    """A part of the frame that folds below 600 px behind a button of its own, the browser's own popover, with no
-    script: the button opens it, and Escape or a press outside closes it. At 600 px and above the button is not drawn
+    """A part of the frame that folds below 1024 px behind a button of its own, the browser's own popover, with no
+    script: the button opens it, and Escape or a press outside closes it. At 1024 px and above the button is not drawn
     and the part is laid out in place."""
     return (
         f"{FOLD_BUTTONS[which]}{escape(words)}</button>"
@@ -902,7 +941,7 @@ def nav(rel: str, *, onedoor: bool, foot: str, public: bool = False, settings: s
             for label, href, _ in items(onedoor)
         )
     )
-    #: Below 600 px the banner folds to its own first sentence, its words unchanged, and opens whole on a press.
+    #: Below 1024 px the banner folds to its own first sentence, its words unchanged, and opens whole on a press.
     from onetrace_console.public import BANNER
 
     folded = _fold("banner", BANNER.split(". ")[0] + ".", banner()) if public else ""
@@ -1054,10 +1093,31 @@ def sealed_framing():
     return framed(STYLESHEET) if _RENDERING.get() is not None else contextlib.nullcontext()
 
 
-def fill_sealed(page: str, rel: str) -> str:
+#: A sealed page's frame says when it was sealed: its menu and footer are fixed then (`sealed`).
+SEALED_FRAME = "Sealed {at}; menu and footer as they were then"
+#: Beside each printed page fingerprint, and on the receipt page.
+FINGERPRINT_COVERS = (
+    "This fingerprint covers this page's bytes only. The run's evidence is checked by its record digest and receipt."
+)
+
+
+def fingerprint_covers() -> str:
+    return f'<p data-fingerprint-covers="">{escape(FINGERPRINT_COVERS)}</p>'
+
+
+def fill_sealed(page: str, rel: str, *, sealed_at: str = "", sealed: bool = True) -> str:
     """Fill a sealed page's frame BEFORE it is sealed, so its fingerprint covers the
-    frame and the page is served as written. A page drawn outside `rendering` has no frame."""
+    frame and the page is served as written. A page drawn outside `rendering` has no frame.
+    `sealed_at`: when it is sealed, said in its frame; beside its fingerprint, what the fingerprint covers.
+    `sealed=False`: a page that carries the frame but is not sealed (a runs list), with neither."""
     from onetrace_console.viewer.page import FRAME_NAV
+    from onetrace_console.viewer.slot import SLOT
+    from onetrace_console.words import time_html
+
+    if sealed and sealed_at:
+        at = f'<code class="fp">{SLOT}</code></p>'
+        if page.count(at) == 1:
+            page = page.replace(at, at + fingerprint_covers(), 1)
 
     r = _RENDERING.get()
     if r is None:
@@ -1069,11 +1129,12 @@ def fill_sealed(page: str, rel: str) -> str:
         from onetrace_console.search_engines import with_noindex
 
         page = with_noindex(page)
+    foot = sealed_footer(r.sign_in, public=r.public, team=r.team)
+    if sealed and sealed_at:
+        line = escape(SEALED_FRAME).replace("{at}", time_html(sealed_at), 1)
+        foot = f'<p data-sealed-frame="">{line}</p>' + foot
     return with_busy(
-        page.replace(
-            FRAME_NAV,
-            nav(rel, onedoor=r.onedoor, foot=sealed_footer(r.sign_in, public=r.public, team=r.team), public=r.public),
-        ),
+        page.replace(FRAME_NAV, nav(rel, onedoor=r.onedoor, foot=foot, public=r.public)),
         public=r.public,
     )
 

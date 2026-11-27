@@ -305,6 +305,7 @@ def _capture_rows(ra: dict, rb: dict, fields, part: str = "L3") -> str:
 
     def table(rs, kind: str) -> str:
         marked = ' data-differs="yes"' if kind == "differ" else ""
+        which = {"differ": ", those that differ", "not-compared": ", those not recorded by both"}.get(kind, "")
         body = "".join(
             f'<tr{marked}><th scope="row">{escape(w)}</th><td>{escape(a)}</td><td>{escape(b)}</td></tr>'
             for w, a, b in rs
@@ -313,24 +314,23 @@ def _capture_rows(ra: dict, rb: dict, fields, part: str = "L3") -> str:
             f'<table class="board capture-settings" data-settings="{kind}" data-token-levels-capture><thead><tr>'
             f'<th scope="col">setting</th><th scope="col">baseline</th><th scope="col">candidate</th></tr></thead>'
             f"<tbody>{body}</tbody></table>",
-            f"The {part} capture's settings" + (", those that differ" if kind == "differ" else ""),
+            f"The {part} capture's settings{which}",
             f"token-levels-{part.lower()}-{kind}",
         )
 
+    def folded(said: str) -> str:
+        """The identical settings, then those not compared, each in a table of its own, in a fold marked by what it
+        holds: identical where it holds those alone."""
+        kind = "folded" if rest else "identical"
+        tables = (table(same, "identical") if same else "") + (table(rest, "not-compared") if rest else "")
+        return f'<details data-settings="{kind}"><summary>{escape(said)}</summary>{tables}</details>'
+
     if not differ:
-        said = "; ".join([SETTINGS_SAME.format(n=len(same)) if same else SETTINGS_NONE, *uncompared])
-        return (
-            f'<details data-settings="identical"><summary>{escape(said)}</summary>'
-            f"{table(same + rest, 'identical')}</details>"
-        )
+        return folded("; ".join([SETTINGS_SAME.format(n=len(same)) if same else SETTINGS_NONE, *uncompared]))
     compared = len(differ) + len(same)
     out = f"<p data-settings-said>{escape(SETTINGS_DIFFER.format(d=len(differ), n=compared))}</p>{table(differ, 'differ')}"
     if same or rest:
-        said = "; ".join(([SETTINGS_REST.format(n=len(same))] if same else []) + uncompared)
-        out += (
-            f'<details data-settings="identical"><summary>{escape(said)}</summary>'
-            f"{table(same + rest, 'identical')}</details>"
-        )
+        out += folded("; ".join(([SETTINGS_REST.format(n=len(same))] if same else []) + uncompared))
     return out
 
 

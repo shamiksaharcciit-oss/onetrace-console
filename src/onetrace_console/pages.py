@@ -475,6 +475,55 @@ def _memory_page(run: StoredRun, store: Store, generated_at: str, label) -> dict
     return {memory_view.PAGE: label(page, [run])} if page is not None else {}
 
 
+#: The run's comparisons on its unsealed page: a card each, newest first (`finding_card`).
+COMPARISONS_HEADING = "Comparisons of this run"
+NO_COMPARISON = "No stored comparison of this run"
+
+
+def _comparisons_of(run: StoredRun, store: Store) -> str:
+    from onetrace_console import finding_card
+    from onetrace_console.render import _newest_first
+    from onetrace_console.words import escape
+
+    #: Newest first, as the Comparisons list orders them.
+    every = sorted((c for c in store.comparisons() if run.key in (c.run_a, c.run_b)), key=_newest_first)
+    cards = "".join(finding_card.render(c, store, on_page=False, up="../../") for c in every)
+    return (
+        f'<section id="comparisons" data-section="comparisons"><h2>{escape(COMPARISONS_HEADING)}</h2>'
+        + (cards or f'<p data-section="none">{escape(NO_COMPARISON)}</p>')
+        + "</section>"
+    )
+
+
+def _compared_page(run: StoredRun, store: Store, generated_at: str, *drawn: str) -> str:
+    """The run's unsealed page (`sealed.COMPARED`): what its sealed pages fixed at sealing, as drawn now."""
+    from onetrace_console import sealed
+    from onetrace_console.render import _document
+    from onetrace_console.stage_pages import _crumbs
+    from onetrace_console.words import escape, generated_footer
+
+    #: As the receipt's crumbs name the run (`stage_pages._crumbs`), its record offered where the name is shortened.
+    crumbs = _crumbs(run, store).replace("/ Inputs &amp; outputs</p>", f"/ {escape(sealed.COMPARED_TITLE)}</p>")
+    from onetrace_console.viewer.model import NAME_CAP
+    from onetrace_console.words import named, record_href
+
+    #: A run id the crumbs shorten is named whole in its record, offered for download (`words.named`).
+    whole = (
+        f'<p data-section="run-named">{named(run.run_id, record_href(run))}</p>' if len(run.run_id) > NAME_CAP else ""
+    )
+    body = (
+        '<div class="cp" data-view="compared">'
+        + crumbs
+        + whole
+        + sealed.compared_body(*drawn)
+        + _comparisons_of(run, store)
+    )
+
+    #: The title names the run within the cap the page's own words keep (`words.named`).
+    title = f"{sealed.COMPARED_TITLE} · {run.run_id[:NAME_CAP]}"
+    return _document(title, body + generated_footer(generated_at) + "</div>")
+
+
 def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> RenderedExecution:
     """One run's detail pages: the answer and the case, sealed as the viewer seals them."""
     from onetrace_console import authorization_list
@@ -677,16 +726,36 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
         authorization_head = authorization_list.without_head_tab(
             views.retarget(authorization_head, what, proof, CASE, views.RUN_PROOF)
         )
+        from onetrace_console import sealed, trail
+
+        answer_now = incidents_block(label(answer, [run]), raised, len(every), store, up="../../")
+        proof_now = _check_names(proof, views.RUN_PROOF)
         return {
             ANSWER: fingerprint.seal(
                 fill_sealed(
-                    incidents_block(label(answer, [run]), raised, len(every), store, up="../../"),
+                    sealed.as_at(
+                        trail.with_ids_insert(answer_now, trail.html(run, store, ANSWER, sealed=True)), generated_at
+                    ),
                     f"runs/{run.key}/{ANSWER}",
+                    sealed_at=generated_at,
                 )
             ),
-            CASE: fingerprint.seal(fill_sealed(what, f"runs/{run.key}/{CASE}")),
+            CASE: fingerprint.seal(
+                fill_sealed(
+                    sealed.as_at(trail.with_ids_insert(what, trail.html(run, store, CASE, sealed=True)), generated_at),
+                    f"runs/{run.key}/{CASE}",
+                    sealed_at=generated_at,
+                )
+            ),
             views.RUN_PROOF: fingerprint.seal(
-                fill_sealed(_check_names(proof, views.RUN_PROOF), f"runs/{run.key}/{views.RUN_PROOF}")
+                fill_sealed(
+                    sealed.as_at(
+                        trail.with_ids_insert(proof_now, trail.html(run, store, views.RUN_PROOF, sealed=True)),
+                        generated_at,
+                    ),
+                    f"runs/{run.key}/{views.RUN_PROOF}",
+                    sealed_at=generated_at,
+                )
             ),
             AUTHORIZATION: render_authorization(
                 run,
@@ -701,6 +770,11 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                     else ""
                 ),
                 **_authorization_inputs(run, store),
+            ),
+            #: What the sealed pages fixed at sealing, as it is now: the run's unsealed page (`sealed`).
+            sealed.COMPARED: label(
+                _compared_page(run, store, generated_at, what, proof_now, answer_now),
+                [run],
             ),
             #: The run receipt, labelled like the run's other pages.
             RECEIPT: label(
@@ -767,6 +841,16 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                 RUN_PROOF: page,
                 AUTHORIZATION: render_authorization(run, generated_at=generated_at, case=CASE),
             }
+    #: The trail on the run's pages that aren't sealed (its sealed ones carry theirs from sealing: `trail`).
+    from onetrace_console import trail
+    from onetrace_console.sealed import RUN_PAGES
+
+    pages = {
+        name: page
+        if name in RUN_PAGES
+        else trail.with_ids(trail.insert(page, trail.html(run, store, name, sealed=False)))
+        for name, page in pages.items()
+    }
     return RenderedExecution(run=run, pages=pages, verdict=run.check_verdict, repeat_command=REPEAT_COMMAND)
 
 
@@ -1253,12 +1337,11 @@ def render_executions(
         #: A list with no run in it (a count at zero): no empty table, one grey line, its sentence
         #: kept -- the Overview's zeros, folded the same way.
         page = _without_runs_table(page)
-    #: Sealed as the viewer seals its own list, AFTER the console's splices so the fingerprint
-    #: covers them, under the page's own file name: the console never sealed these, and every
-    #: list printed 0000... as its fingerprint.
-    from onetrace_console.viewer import fingerprint
+    #: Not sealed: a runs list changes as runs and comparisons are stored, so it says so in place of a fingerprint
+    #: (`sealed.unsealed_list`). Each run's own pages are sealed.
+    from onetrace_console import sealed
 
-    return fingerprint.seal(fill_sealed(label(unshowable_runs_block(page, refused), runs), file_name))
+    return sealed.unsealed_list(fill_sealed(label(unshowable_runs_block(page, refused), runs), file_name, sealed=False))
 
 
 def _code_section(run, store) -> str:

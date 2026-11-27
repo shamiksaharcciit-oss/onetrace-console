@@ -20,7 +20,10 @@ demo builder breaks on purpose, each tagged and with its true reading, then all 
    to need attention); below it, "Also planted, and not flagged by any check:", a second table with
    the same columns, the planted runs whose every reading is clean. Every planted run is in exactly
    one. At 390 wide each row stacks and nothing scrolls sideways (tools/layout_check.py).
-4. Then a link to all pipelines. A local console's Overview has none of this.
+4. Then, for each run a check flags with nothing planted (`demo_store.NOT_PLANTED`), a line of its own under
+   "Flagged, and not planted": its link and why the flag is real (P16's: Hermes Agent 0.19.0 called one of the five
+   stages onetrace's Hermes plugin declares). Each such run is no planted run, and its page does flag it.
+5. Then a link to all pipelines. A local console's Overview has none of this.
 
 Each check is a function returning the problems it finds; each has its sabotage.
 """
@@ -295,6 +298,52 @@ def test_the_signing_result_only_on_the_signing_plants(demo, examined):
     assert {k for k, body in rows if "data-signed=" in body} == want
     assert not [p for p in caught_problems(demo["home"], demo["store"]) if "sign" in p]
     examined(len(rows), "planted rows, each with or without a signing result")
+
+
+def not_planted_problems(page: str, store) -> list[str]:
+    from onetrace_console import demo_store
+    from onetrace_console.overview import attention_kind
+
+    out = []
+    section = re.search(r'<section data-section="not-planted">(.*?)</section>', page, re.S)
+    if not section:
+        return ["no not-planted section"]
+    if page.index('data-section="not-planted"') < page.index('data-section="planted"'):
+        out.append("the not-planted section comes before the planted runs")
+    by_id = {r.run_id: r for r in store.runs()}
+    specs = {s.folder: s for s in demo_store.runs()}
+    lines = dict(re.findall(r'<p data-not-planted="([0-9a-f]{64})">(.*?)</p>', section.group(1), re.S))
+    for folder, said in demo_store.NOT_PLANTED.items():
+        spec = specs[folder]
+        run = by_id[spec.run_id or spec.folder]
+        if demo_store.planted(spec):
+            out.append(f"{folder}: planted, yet named as not planted")
+        if not attention_kind(run, store):
+            out.append(f"{folder}: named as flagged, and no check flags it")
+        shown = html.unescape(re.sub(r"<[^>]+>", "", lines.get(run.key, "")))
+        if said not in shown or f'href="runs/{run.key}/case.html"' not in lines.get(run.key, ""):
+            out.append(f"{folder}: its line or its link is not there")
+    if len(lines) != len(demo_store.NOT_PLANTED):
+        out.append(f"{len(lines)} lines for {len(demo_store.NOT_PLANTED)} runs")
+    return out
+
+
+def test_then_each_real_flag_with_its_own_line(demo):
+    from onetrace_console import demo_store
+
+    assert "Hermes Agent 0.19.0 called one of the five stages" in demo_store.NOT_PLANTED["pzz-76-hermes-claim"]
+    assert not_planted_problems(demo["home"], demo["store"]) == []
+
+
+def test_sabotage_a_not_planted_line_dropped_or_moved_above_the_planted_runs_is_named(demo):
+    page = demo["home"]
+    dropped = re.sub(r'<p data-not-planted="[0-9a-f]{64}">.*?</p>', "", page, flags=re.S)
+    assert dropped != page and any("line or its link" in p for p in not_planted_problems(dropped, demo["store"]))
+    section = re.search(r'<section data-section="not-planted">.*?</section>', page, re.S).group(0)
+    moved = page.replace(section, "").replace(
+        '<section data-section="planted">', section + '<section data-section="planted">', 1
+    )
+    assert "the not-planted section comes before the planted runs" in not_planted_problems(moved, demo["store"])
 
 
 def test_then_a_link_to_all_pipelines(demo):

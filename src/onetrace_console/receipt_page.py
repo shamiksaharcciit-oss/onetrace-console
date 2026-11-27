@@ -246,7 +246,8 @@ def render_receipt(run: StoredRun, store: Store, *, generated_at: str, anchored,
     """`anchored`, `signed` and `agree`: the run page's "Committed by a known time", "Signed by a
     known recorder" and "Records agree" rungs, from the same model; each pill takes its rung's
     tone by the one colour rule (neutral where no rung is given)."""
-    from onetrace_console import tones
+    from onetrace_console import sealed, tones
+    from onetrace_console.frame import fingerprint_covers
     from onetrace_console.render import _document, _recorded_of_declared
     from onetrace_console.stage_pages import _files, _read, _stage_name, _steps
 
@@ -315,8 +316,7 @@ def render_receipt(run: StoredRun, store: Store, *, generated_at: str, anchored,
     )
     body = (
         '<div class="cp" data-view="receipt">' + _crumbs(run, store) + f'<div class="title"><h1>{escape(TITLE)}</h1>'
-        f'<p data-section="pills">{pills}</p></div>'
-        '<div class="io">'
+        f'<p data-section="pills">{pills}</p></div>' + sealed.failing_html() + fingerprint_covers() + '<div class="io">'
         '<section data-section="facts">'
         + scroll_region(
             f'<table class="timeline" data-section="receipt">{rows}</table>', "The receipt, scrolls sideways", "receipt"
@@ -340,7 +340,9 @@ def render_receipt(run: StoredRun, store: Store, *, generated_at: str, anchored,
         '<section data-section="does-not-say"><h2>What this receipt does not say</h2>'
         '<ul class="plain">'
         + "".join(f"<li>{escape(line)}</li>" for line in DOES_NOT_SAY)
-        + "</ul></section></div></div>"
+        + "</ul>"
+        + sealed.upgrade_html()
+        + "</section></div></div>"
         '<p data-section="back"><a href="case.html">The run, step by step</a></p>'
         + generated_footer(generated_at)
         + "</div>"

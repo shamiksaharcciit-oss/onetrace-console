@@ -147,10 +147,11 @@ def _served_path(rel: str, value: str) -> str:
 def test_every_exported_page_is_the_served_page_less_the_rewrite_and_the_banner(exported, tmp_path, examined):
     out, files, source = exported
     served = _served(source, tmp_path)
-    #: The Runs page is drawn as asked by a console, never ahead: the export writes it once, as runs.html.
-    assert {p for p in served if p.endswith(".html")} | {"runs.html"} == {p for p in files if p.endswith(".html")}, (
-        "a page served and not exported, or the reverse"
-    )
+    #: The Runs page is drawn as asked by a console, never ahead: the export writes it once, as runs.html. Settings is
+    #: drawn as asked too: the export writes its own, saying an export offers none (`settings_page`).
+    assert {p for p in served if p.endswith(".html")} | {"runs.html", "settings.html"} == {
+        p for p in files if p.endswith(".html")
+    }, "a page served and not exported, or the reverse"
     examined(len(served), "served files compared with their exported copies")
     for rel, want in served.items():
         got = (out / rel).read_bytes()

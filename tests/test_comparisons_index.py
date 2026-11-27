@@ -135,7 +135,7 @@ def test_every_link_answers_200_and_the_page_is_framed(compared, server, examine
         for _, href in rows:
             assert _get(base_url, f"/{href}")[0] == 200, href
         labels = [label for label, _, _ in _items(page)]
-        assert labels[:3] == ["Overview", "Runs", "Comparisons"]
+        assert labels[:4] == ["Overview", "Runs", "Pipelines", "Comparisons"]
         assert [label for label, _, cur in _items(page) if cur] == ["Comparisons"]
     finally:
         Handler.store = old

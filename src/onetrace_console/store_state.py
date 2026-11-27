@@ -39,13 +39,14 @@ HEADING = "Store data this step read and wrote"
 READS = "Read"
 WRITES = "Written"
 NONE_RECORDED = "No store state recorded"
-NOT_RECORDED = "not recorded"
 READ_NOTHING = "recorded, nothing read"
 WROTE_NOTHING = "recorded, nothing written"
 LINEAGE_HEADING = "Other runs that wrote what this step read"
 BY_KEY_DIGEST = "the key matched by its digest: one side keeps it in plain, the other as a digest"
 NOT_INDEXED = "not indexed for lineage: the run index these pages were drawn with holds no store writes"
 NO_WRITER = "No other run in the index wrote, for this step's reads' stores and keys, an equal version or digest."
+#: A writer whose write was recorded after this step's read: the same value, written later; never where it came from.
+WROTE_LATER = "wrote the same value later: its write was recorded after this step's read"
 AT_OPEN_LEAD = "This run's first step names the stores' revisions at open"
 KEPT_LABEL = "Kept bytes, the value the digest is over: the store's bytes, not an output of the step"
 KEPT_MISMATCH = "the kept bytes do not match the entry's digest, not shown"
@@ -55,6 +56,10 @@ BASIS_ROWS = ("step",)
 KEPT_ROWS = ("state kept",)
 WRITES_ROWS = ("state_writes against effect_label",)
 AT_OPEN_ROW = "state at open"
+#: A step whose record holds no list of a side: said as such, never as if it recorded nothing (an empty list).
+NO_READS_LISTED = "This step's record holds no list of reads, so it doesn't say whether the step read anything"
+NO_WRITES_LISTED = "This step's record holds no list of writes, so it doesn't say whether the step wrote anything"
+UNLISTED = {"reads": NO_READS_LISTED, "writes": NO_WRITES_LISTED}
 SIDES = (("reads", "state_reads", READS, READ_NOTHING), ("writes", "state_writes", WRITES, WROTE_NOTHING))
 
 
@@ -67,7 +72,11 @@ def _version(e: dict) -> str:
     if not isinstance(v, str):
         return ""
     kind = e.get("version_kind")
-    return _rec(v) + (f" ({_rec(kind)})" if isinstance(kind, str) else "")
+    from onetrace_console.words import time_html
+
+    #: A version that is a time (a store's `updated_at`) in `<time>`, as every time a page shows; any other as it is.
+    shown = f'<span class="mono" data-words="record">{time_html(v)}</span>'
+    return shown + (f" ({_rec(kind)})" if isinstance(kind, str) else "")
 
 
 def _value(e: dict) -> str:
@@ -117,7 +126,7 @@ def _entry(e: dict, n: int, side: str, stem: str, kept_fails: list[str], read_fi
 def _side(receipt: dict, side: str, member: str, title: str, nothing: str, stem: str, kept_fails, read_file) -> str:
     v = receipt.get(member)
     if v is None:
-        body = f"<p>{escape(NOT_RECORDED)}</p>"
+        body = f'<p data-state="unlisted">{escape(UNLISTED[side])}</p>'
     elif isinstance(v, list) and not v:
         body = f"<p>{escape(nothing)}</p>"
     else:
@@ -144,6 +153,25 @@ def _basis(receipt: dict, receipt_file: str, rows: list[dict]) -> str:
     return f"<p>Effect basis: {_rec(basis)}</p>" if isinstance(basis, str) else ""
 
 
+def _instant(value):
+    """A recorded time as an instant to order by, or None where it doesn't read as one."""
+    from datetime import datetime
+
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _writers(index: dict, run_key: str, reads: list[dict]) -> list:
+    """Each (run, step, write, how, keyed) of another run that wrote what one of `reads` read (`run_index.wrote`)."""
+    from onetrace_console import run_index
+
+    return [hit for read in reads for hit in run_index.wrote(index, run_key, read)]
+
+
 def _lineage(receipt: dict, run_key: str) -> str:
     """ "Other runs that wrote what this step read": from the run index the pages are drawn with (`run_index.drawing`),
     never the store's records. Each run whose indexed write holds, for a read's store and key, an equal version or an
@@ -162,27 +190,55 @@ def _lineage(receipt: dict, run_key: str) -> str:
     head = f'<div data-section="lineage"><h3>{escape(LINEAGE_HEADING)}</h3>'
     if index is None or index.get(run_index.LINEAGE) != "state_writes":
         return head + f'<p data-lineage="not-indexed">{escape(NOT_INDEXED)}</p></div>'
+    read_at = _instant(run_index.recorded_at(receipt))
+    found = [(_instant(hit[2].get("recorded")), n, hit) for n, hit in enumerate(_writers(index, run_key, reads))]
+    #: In the order each write was recorded (its step's receipt's time, as the index keeps it); a write with no recorded
+    #: time last, in the index's order. One recorded after this step's read is marked as such.
+    found.sort(key=lambda f: (f[0] is None, f[0] or 0, f[1]))
     items = []
-    for read in reads:
-        for run, step, w, how, keyed in run_index.wrote(index, run_key, read):
-            href = f"../{run['key']}/{stage_page(str(step.get('index', '')))}"
-            said = w.get(how, "")
-            items.append(
-                f'<li data-lineage-run="{escape(str(run["key"]), quote=True)}">'
-                f'<a href="{escape(href, quote=True)}">{_rec(str(run.get("run_id", "")))}</a>, step '
-                f"{_rec(str(step.get('name', '')))}, wrote {_rec(str(w.get('store', '')))} with an equal {how}: "
-                f"{fingerprint_html(str(said), words='record')}"
-                + (f' <span data-lineage-key="digest">({escape(BY_KEY_DIGEST)})</span>' if keyed == "digest" else "")
-                + "</li>"
-            )
+    for at, _n, (run, step, w, how, keyed) in found:
+        href = f"../{run['key']}/{stage_page(str(step.get('index', '')))}"
+        said = w.get(how, "")
+        later = at is not None and read_at is not None and at > read_at
+        items.append(
+            f'<li data-lineage-run="{escape(str(run["key"]), quote=True)}"'
+            + (' data-lineage-later=""' if later else "")
+            + f'><a href="{escape(href, quote=True)}">{_rec(str(run.get("run_id", "")))}</a>, step '
+            f"{_rec(str(step.get('name', '')))}, wrote {_rec(str(w.get('store', '')))} with an equal {how}: "
+            f"{fingerprint_html(str(said), words='record')}"
+            + (f' <span data-lineage-key="digest">({escape(BY_KEY_DIGEST)})</span>' if keyed == "digest" else "")
+            + (f' <span data-lineage-when="later">({escape(WROTE_LATER)})</span>' if later else "")
+            + "</li>"
+        )
     if not items:
         return head + f'<p data-lineage="none">{escape(NO_WRITER)}</p>{run_index.index_note()}</div>'
     return head + f'<ul class="plain">{"".join(items)}</ul>{run_index.index_note()}</div>'
 
 
-def step_section(receipt: dict, receipt_file: str, rows: list[dict], read_file, run_key: str = "") -> str:
-    """A step's page: the store data it read and wrote, then the other runs that wrote what it read. Nothing for a
-    receipt in an earlier format."""
+#: Under a step's hop-by-hop lineage: where the run's whole memory is.
+HOPS_LINK = "The run's memory across runs, with the same setting"
+
+
+def _hops(receipt: dict, run_key: str) -> str:
+    """The step's lineage hop by hop, as far as the reader's setting reaches (`memory_graph`), and a link to its run's
+    memory page; nothing where the step read and wrote no store, or the index holds none."""
+    from onetrace_console import memory_graph, run_index
+
+    if not (receipt.get("state_reads") or receipt.get("state_writes")):
+        return ""
+    stage = receipt.get("stage")
+    index = str(stage.get("index", "")) if isinstance(stage, dict) else ""
+    drawn = memory_graph.render(run_index.drawn_with(), run_key, {}, step=index)
+    if not drawn:
+        return ""
+    return drawn + f'<p data-hops-link><a href="memory.html">{escape(HOPS_LINK)}</a></p>'
+
+
+def step_section(
+    receipt: dict, receipt_file: str, rows: list[dict], read_file, run_key: str = "", notes: dict | None = None
+) -> str:
+    """A step's page: the store data it read and wrote, then the other runs that wrote what it read, then what it does
+    not show, once (`_non_claims`). Nothing for a receipt in an earlier format."""
     if not holds_members(receipt):
         return ""
     stem = PurePosixPath(receipt_file).stem
@@ -202,11 +258,25 @@ def step_section(receipt: dict, receipt_file: str, rows: list[dict], read_file, 
             else:
                 body += _side(receipt, side, member, title, nothing, stem, kept_fails, read_file)
         body += _lineage(receipt, run_key)
+        body += _hops(receipt, run_key)
     if writes_fails and (entry_fails or not has):
         body += _fail_block(writes_fails)
+    return f'<section data-section="store-state"><h2>{escape(HEADING)}</h2>{body}{_non_claims(notes)}</section>'
+
+
+#: The heading the caveats are folded under, once.
+NON_CLAIMS_HEADING = "What the recorded store data does not show"
+
+
+def _non_claims(notes: dict | None) -> str:
+    """What the store data does not show, once, folded under one heading: onetrace-verify's own list, where the run's
+    check printed one (`verifier_notes`), else onetrace's note on its format (`NON_CLAIMS`)."""
+    from onetrace_console import verifier_notes
+
+    said = verifier_notes.block(notes or {}, "store") or f'<p class="note">{prose(NON_CLAIMS)}</p>'
     return (
-        f'<section data-section="store-state"><h2>{escape(HEADING)}</h2>{body}'
-        f'<p class="note" data-section="store-state-non-claims">{prose(NON_CLAIMS)}</p></section>'
+        f'<details data-section="store-state-non-claims"><summary>{escape(NON_CLAIMS_HEADING)}</summary>'
+        f"{said}</details>"
     )
 
 

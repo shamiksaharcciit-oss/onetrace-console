@@ -51,7 +51,9 @@ def refuse_if_insecure(config) -> None:
             f"reach directly."
         )
     tls_configured = bool(config.sign_in.get("tls_cert_path")) and bool(config.sign_in.get("tls_key_path"))
-    if loopback or tls_configured:
+    #: Behind a TLS-terminating proxy named by `tls_proxy.trusted`: the wire beyond the proxy is HTTPS, and the
+    #: console serves only requests from those ranges that say so (`serve.Handler._through_tls_proxy`).
+    if loopback or tls_configured or proxy_ranges(config):
         return
     raise InsecureListenerError(
         f"refusing to start: sign_in.enabled is true and this console would listen on "
@@ -61,6 +63,17 @@ def refuse_if_insecure(config) -> None:
         f"configure both TLS keys, or bind host to loopback behind your own "
         f"TLS-terminating proxy."
     )
+
+
+def proxy_ranges(config) -> list[str]:
+    """`tls_proxy.trusted`: the TLS-terminating proxy's CIDR ranges; empty where there is none."""
+    return list((getattr(config, "tls_proxy", None) or {}).get("trusted") or [])
+
+
+def listener_said(config) -> str | None:
+    """The line said once at start behind a TLS-terminating proxy; `None` where there is none."""
+    ranges = proxy_ranges(config)
+    return f"TLS ends at a trusted proxy: {', '.join(ranges)}" if ranges else None
 
 
 def build_ssl_context(config) -> ssl.SSLContext | None:

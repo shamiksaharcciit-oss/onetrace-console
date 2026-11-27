@@ -57,13 +57,25 @@ def test_admin_create_ignores_any_password_looking_environment_variable(tmp_path
     """
     from onetrace_console.accounts import AccountStore
 
-    monkeypatch.setenv("ONETRACE_CONSOLE_ADMIN_PASSWORD", "from-the-environment")
+    #: Outside the settings' prefix: a variable with it that names no setting is refused (`config_env`), below.
+    monkeypatch.setenv("ONETRACE_ADMIN_PASSWORD", "from-the-environment")
     rc, store_root = _run_admin_create(monkeypatch, tmp_path, "alice", "from-stdin-instead")
     examined(1, "an account created with an env var set to a different password")
     assert rc == 0
     accounts = AccountStore(Path(store_root) / ACCOUNTS_DIRNAME)
     assert accounts.verify_password("alice", b"from-stdin-instead") is True
     assert accounts.verify_password("alice", b"from-the-environment") is False
+
+
+def test_admin_create_refuses_a_settings_variable_that_names_no_setting(tmp_path, monkeypatch):
+    """With the settings' prefix, a password-looking variable names no setting, and the console refuses to start a
+    command with it set, as it refuses a file's unknown key: nothing is read from it."""
+    monkeypatch.setenv("ONETRACE_CONSOLE_ADMIN_PASSWORD", "from-the-environment")
+    from onetrace_console.accounts import AccountStore
+
+    rc, store_root = _run_admin_create(monkeypatch, tmp_path, "alice", "from-stdin-instead")
+    assert rc != 0
+    assert not AccountStore(Path(store_root) / ACCOUNTS_DIRNAME).exists("alice")
 
 
 def test_no_route_in_serve_py_creates_an_account(examined):

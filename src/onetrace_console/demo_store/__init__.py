@@ -3,7 +3,8 @@
 `build(folder)` is the only way the demo's runs are made:
 
 1. it records every run of the pipelines below with onetrace, at the time it is built --
-   the times in the record are read from the clock, never set;
+   the times in the record are read from the clock, never set -- but for the runs it ships as
+   recorded (`RECORDED`), which it copies byte for byte: their times are when they were recorded;
 2. it signs the runs that are signed, with one of two keys from public seeds (`keys.py`);
 3. it applies, after a run has closed, the one action that gives that run its state -- a byte
    changed, a file deleted, the output folder removed -- and nothing else. No state is set: the
@@ -33,6 +34,15 @@ The pipelines:
 - P9, `torque_check.py`: a tightening tool's wheel-bolt torques to passing the wheel or sending it to
   rework.
 
+- P15, the LangGraph expense-claim agent: a LangGraph graph (recall the policy from the graph's store,
+  ask a model through the openai client, write the decision back), recorded by onetrace-auto against a
+  scripted endpoint on 127.0.0.1 (`tools/record_langgraph_demo.py`), shipped as recorded in
+  `recorded/p15/`: LangGraph needs an environment of its own, so the build does not record it. Three
+  runs: good; the policy in memory changed; the model call's temperature changed.
+- P16, the Hermes Agent turn: one turn of Hermes Agent 0.19.0, recorded by onetrace's Hermes plugin
+  against a scripted endpoint on 127.0.0.1 (`tools/record_hermes_demo.py`), shipped as recorded in
+  `recorded/p16/`: Hermes needs an environment of its own, so the build does not record it.
+
 P5, P6, P7 and P9 are physical-world pipelines over invented data the builder makes: the demo
 records and compares them, and controls no equipment. P8 pays nothing: the demo records and compares
 it, and contacts no payment system.
@@ -59,6 +69,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from onetrace_console.demo_store import app_traces, keys
+
+#: The runs the console ships as recorded, by pipeline, each a run folder as its recorder wrote it: recorded where
+#: their own environment is (each pipeline's tool under tools/), never by the build.
+RECORDED = Path(__file__).resolve().parent / "recorded"
+
+
+def recorded_run_id(pipeline: str, folder: str) -> str:
+    """A shipped run's own run id, as its manifest gives it."""
+    from onetrace_console.bounded_json import load_json_bounded
+
+    manifest = (RECORDED / pipeline / folder / "MANIFEST.json").read_text(encoding="utf-8")
+    return load_json_bounded(manifest, f"{pipeline}'s recorded manifest")["run_id"]
+
 
 BUILD_RECORD = "BUILD_RECORD.json"
 BUILD_FORMAT = "onetrace-console-demo-build/0.1"
@@ -178,6 +201,28 @@ def runs() -> list[RunSpec]:
         RunSpec("pzz-66-invoice-agent-good", "p12", {"variant": "good"}),
         RunSpec("pzz-67-invoice-agent-misread", "p12", {"variant": "misread"}),
         RunSpec("pzz-68-invoice-agent-fingerprint-changed", "p12", {"variant": "fingerprint-changed"}),
+        #: P13 and P14, one request across two services (`order_desk`): the order desk's step asks the pricing
+        #: service for a quote, each recorded as its own pipeline and linked by onetrace's cross-service link. Each
+        #: pricing run is recorded by its desk run, as P11's are by P10's. One request whose records agree; one where
+        #: the price list the desk asked for is no longer the one the pricing service holds.
+        RunSpec(
+            "pzz-69-order-desk-agree", "p13", {"variant": "agree", "pricing": "pzz-70-pricing-agree", "service": "desk"}
+        ),
+        RunSpec("pzz-70-pricing-agree", "p14", {"of": "pzz-69-order-desk-agree", "service": "pricing"}),
+        RunSpec(
+            "pzz-71-order-desk-list-moved",
+            "p13",
+            {"variant": "list-moved", "pricing": "pzz-72-pricing-list-moved", "service": "desk"},
+        ),
+        RunSpec("pzz-72-pricing-list-moved", "p14", {"of": "pzz-71-order-desk-list-moved", "service": "pricing"}),
+        #: P15, a LangGraph agent, shipped as recorded (`RECORDED`) and signed here with the trusted key; its runs named
+        #: as the recording named them.
+        RunSpec("pzz-73-langgraph-claim-good", "p15"),
+        RunSpec("pzz-74-langgraph-claim-memory-changed", "p15"),
+        RunSpec("pzz-75-langgraph-claim-setting-changed", "p15"),
+        #: P16, a Hermes Agent turn, shipped as recorded (`RECORDED`) and signed here with the trusted key, as every
+        #: run the builder does not plant is; its run id is the one the plugin gave it, the time it was recorded.
+        RunSpec("pzz-76-hermes-claim", "p16", run_id=recorded_run_id("p16", "pzz-76-hermes-claim")),
     ]
     return out
 
@@ -188,7 +233,7 @@ def runs() -> list[RunSpec]:
 #: invents for them (`example_input_digests`), may be shown on a public console, and only for a
 #: demo whose build record vouches for every byte (`allowing_examples`). It lives here, in the
 #: builder's spec, and in no configuration: no setting can extend it to another store.
-EXAMPLE_DATA = ("p1", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12")
+EXAMPLE_DATA = ("p1", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14")
 
 
 #: Each pipeline's name, as its own module's first line gives it. A public demo shows it beside the
@@ -206,6 +251,10 @@ PIPELINE_NAMES = {
     "p10": "agent with a sub-agent",
     "p11": "sub-agent (called by the agent)",
     "p12": "invoice agent",
+    "p13": "order desk",
+    "p14": "pricing service (called by the order desk)",
+    "p15": "LangGraph expense-claim agent",
+    "p16": "Hermes Agent turn",
 }
 
 
@@ -253,6 +302,7 @@ def _module(pipeline: str):
         fill_inspection,
         invoice_agent,
         invoice_match,
+        order_desk,
         pump_maintenance,
         refund_policy,
         support_reply,
@@ -272,6 +322,8 @@ def _module(pipeline: str):
         "p10": agent_settle,
         "p11": agent_settle,
         "p12": invoice_agent,
+        "p13": order_desk,
+        "p14": order_desk,
     }[pipeline]
 
 
@@ -378,6 +430,10 @@ COMPARISONS = [
     ("pzz-66-invoice-agent-good", "pzz-67-invoice-agent-misread"),
     #: The provider's fingerprint changed, and the answer did not.
     ("pzz-66-invoice-agent-good", "pzz-68-invoice-agent-fingerprint-changed"),
+    #: P15: the policy the agent read from its memory changed, and so did its answer.
+    ("pzz-73-langgraph-claim-good", "pzz-74-langgraph-claim-memory-changed"),
+    #: P15: the model call's temperature changed, and the answer did not.
+    ("pzz-73-langgraph-claim-good", "pzz-75-langgraph-claim-setting-changed"),
 ]
 
 
@@ -442,6 +498,16 @@ def _record(spec: RunSpec, run_dir: Path, issuer=None) -> None:
         #: The vendor's note the first run writes (it paid 40.00), which each later run reads from memory.
         note = None if spec.args["variant"] == "permit-other-amount" else invoice_agent.note_bytes("40.00")
         invoice_agent.main(run_dir, run_id, spec.args["variant"], issuer, note)
+    elif spec.pipeline == "p13":
+        from onetrace_console.demo_store import order_desk
+
+        pricing = spec.args["pricing"]
+        order_desk.main(run_dir, run_dir.parent / pricing, run_id, pricing, spec.args["variant"])
+    elif spec.pipeline == "p14":
+        return  # recorded by its desk run, `p13`
+    elif spec.pipeline in ("p15", "p16"):
+        #: Shipped as recorded: copied byte for byte.
+        shutil.copytree(RECORDED / spec.pipeline / spec.folder, run_dir)
     elif spec.pipeline == "p9":
         from onetrace_console.demo_store import torque_check
 
@@ -477,6 +543,23 @@ PLANTED = {
     "payment it recorded.",
     "pzz-65-invoice-agent-permit-other-amount": "Its payment carried a permit for another amount than the one the "
     "model proposed and it paid.",
+}
+
+
+#: The demo's runs a check flags with nothing planted: the flag is real, and the public Overview says so in a line of
+#: its own (`pipeline_pages.way_in`), by run folder.
+NOT_PLANTED = {
+    **dict.fromkeys(
+        (
+            "pzz-73-langgraph-claim-good",
+            "pzz-74-langgraph-claim-memory-changed",
+            "pzz-75-langgraph-claim-setting-changed",
+        ),
+        "Couldn't check, and real, not planted: onetrace-auto records a LangGraph store's values by digest only, so the "
+        "check can't confirm the policy the agent read or the decision it wrote back.",
+    ),
+    "pzz-76-hermes-claim": "A declared stage missing, and real, not planted: Hermes Agent 0.19.0 called one of the "
+    "five stages onetrace's Hermes plugin declares.",
 }
 
 

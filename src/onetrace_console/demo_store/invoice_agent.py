@@ -182,6 +182,8 @@ def main(out_dir, run_id: str, variant: str, issuer, note: bytes | None) -> byte
         else:
             ot.state.read(MEMORY, VENDOR, note, kind="kv", keep=True)
             said = {"vendor": VENDOR, "note": load_json_bounded(note.decode("utf-8"), "the vendor's note")}
+        #: It writes nothing to the memory, and says so: its page reads "recorded, nothing written".
+        ot.state.none("writes")
         return ctx.write_json("vendor_note.json", said)
 
     def propose_payment(ctx, recalled):
@@ -216,6 +218,8 @@ def main(out_dir, run_id: str, variant: str, issuer, note: bytes | None) -> byte
         ctx.read_receipt("pay")
         ctx.constant("data", EXAMPLE)
         new = note_bytes(ctx.read_json(paid)["paid_eur"])
+        #: It reads nothing from the memory, and says so: its page reads "recorded, nothing read".
+        ot.state.none("reads")
         ot.state.write(MEMORY, VENDOR, new, kind="kv", keep=True)
         written["note"] = new
         return ctx.write_json("remembered.json", {"vendor": VENDOR, "written": True})

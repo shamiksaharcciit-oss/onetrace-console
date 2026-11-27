@@ -320,11 +320,13 @@ def test_a_bad_signature_and_alg_none_are_refused_through_the_flow(entra, examin
 
 def test_local_sign_in_is_off(entra, examined):
     base, _fake, _root = entra
-    examined(1, "POST /signin")
-    status, _b, _h, _ = _post(
-        base, "/signin", b"username=a&password=b", headers={"Content-Type": "application/x-www-form-urlencoded"}
-    )
-    assert status == 404
+    examined(2, "POST /signin and a POST to no route")
+    form = {"Content-Type": "application/x-www-form-urlencoded"}
+    status, _b, _h, _ = _post(base, "/signin", b"username=a&password=b", headers=form)
+    #: Before sign-in it reads as any route the console does not have: no password is taken, and nothing says whether
+    #: the route is there.
+    unknown, _b2, _h2, _ = _post(base, "/no-such-route", b"username=a&password=b", headers=form)
+    assert status == unknown == 401
 
 
 # ------------------------------------------------------------------ where the browser goes after

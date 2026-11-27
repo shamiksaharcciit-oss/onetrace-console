@@ -32,6 +32,14 @@ def _sample(pattern: str) -> str:
         r"^runs/[0-9a-f]{64}/proof\.html$": "runs/" + "a" * 64 + "/proof.html",
         r"^runs/[0-9a-f]{64}/stage-[0-9]+\.html$": "runs/" + "a" * 64 + "/stage-0.html",
         r"^runs/[0-9a-f]{64}/receipt\.html$": "runs/" + "a" * 64 + "/receipt.html",
+        r"^runs/[0-9a-f]{64}/memory\.html$": "runs/" + "a" * 64 + "/memory.html",
+        r"^runs/[0-9a-f]{64}/call-[0-9]+(?:-[0-9]+)*(?:-(?:io|compare|decode|receipt))?\.html$": "runs/"
+        + "a" * 64
+        + "/call-1-io.html",
+        r"^incidents/i-[a-z-]+-[0-9a-f]{16}\.html$": "incidents/i-contradicts-" + "a" * 16 + ".html",
+        r"^pipeline-p[0-9]+-memory\.html$": "pipeline-p1-memory.html",
+        r"^origin-[\w.-]+\.html$": "origin-x.html",
+        r"^runs/[0-9a-f]{64}/compared\.html$": "runs/" + "a" * 64 + "/compared.html",
         r"^runs/[0-9a-f]{64}/record\.tar$": "runs/" + "a" * 64 + "/record.tar",
         r"^executions-[\w-]+\.html$": "executions-all.html",
         r"^incidents-[\w.-]+\.html$": "incidents-x.html",
@@ -41,6 +49,8 @@ def _sample(pattern: str) -> str:
         r"^bisect-p[0-9]+\.html$": "bisect-p1.html",
         r"^choose-p[0-9]+\.html$": "choose-p1.html",
         r"^pipelines/p[0-9]+/noise$": "pipelines/p1/noise",
+        r"^pipelines/p[0-9]+/fields$": "pipelines/p1/fields",
+        r"^runs/[0-9a-f]{64}/same-value$": "runs/" + "a" * 64 + "/same-value",
         r"^choose-p[0-9]+-[0-9a-f]{64}\.html$": "choose-p1-" + "a" * 64 + ".html",
         r"^policy/[^/]+\.html$": "policy/x.html",
         r"^policy-verdict-[\w-]+\.html$": "policy-verdict-x.html",

@@ -36,7 +36,8 @@ import threading
 import time
 import uuid
 from collections import Counter
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -147,6 +148,10 @@ _THREADS = threading.Lock()
 # ------------------------------------------------------------------ the log
 
 
+#: Said where the replicas' lock ended before an append under it did: another replica may have appended meanwhile.
+LOCK_LOST = "the replicas' lock on the audit log was lost while an entry was appended"
+
+
 @dataclass
 class AuditLog:
     """The audit log under `root` (`<store_root>/audit_log/`), its heads also written to `head_location`."""
@@ -155,6 +160,9 @@ class AuditLog:
     head_location: Path
     max_segment_bytes: int = DEFAULT_MAX_SEGMENT_BYTES
     lock_wait: float | None = None
+    #: With replicas: a lock every replica takes before the file lock (`replica_pg.advisory_lock`), so appends from
+    #: several machines sharing the store are one chain. None on one console, where the file lock is enough.
+    replica_lock: Callable[[], AbstractContextManager[None]] | None = None
 
     def __post_init__(self) -> None:
         self.root = Path(self.root)
@@ -185,17 +193,53 @@ class AuditLog:
 
     # -------------------------------------------------------------- appending
 
+    def wait_seconds(self) -> float:
+        """How long an append waits for the log's lock: its own `lock_wait`, else LOCK_WAIT_SECONDS. With replicas, the
+        replicas' lock is waited for as long."""
+        return LOCK_WAIT_SECONDS if self.lock_wait is None else self.lock_wait
+
     @contextmanager
     def locked(self):
-        """The log's lock, between threads and processes."""
-        wait = LOCK_WAIT_SECONDS if self.lock_wait is None else self.lock_wait
+        """The log's lock, between threads and processes, and with replicas between them too (`replica_lock`). Where any
+        of them can't be taken, `AuditUnavailable`: the replicas' lock fails in its own errors (a database not reached,
+        its wait run out), and each is said as the log being unavailable, never as another error."""
+        wait = self.wait_seconds()
         if not _THREADS.acquire(timeout=wait):
             raise AuditUnavailable(f"another writer held the audit log's lock for over {wait:g} seconds")
         try:
-            with _file_lock(self.root / LOCK_NAME, wait):
+            with self._replicas_held(), _file_lock(self.root / LOCK_NAME, wait):
                 yield
         finally:
             _THREADS.release()
+
+    @contextmanager
+    def _replicas_held(self):
+        if self.replica_lock is None:
+            yield
+            return
+        held = self.replica_lock()
+        try:
+            held.__enter__()
+        except Exception as e:  # noqa: BLE001 - whatever the replicas' lock fails in, the log is unavailable
+            raise AuditUnavailable(
+                f"the replicas' lock on the audit log could not be taken ({type(e).__name__})"
+            ) from e
+        try:
+            yield
+        except BaseException:
+            try:
+                held.__exit__(*sys.exc_info())
+            except Exception:  # noqa: BLE001 - the block's own error is the one raised
+                pass
+            raise
+        try:
+            held.__exit__(None, None, None)
+        except Exception as e:  # noqa: BLE001 - what was written stays written; whether another replica wrote too is said
+            print(
+                f"audit log: {LOCK_LOST} ({type(e).__name__}); "
+                "`onetrace-console audit verify` shows whether its chain holds",
+                file=sys.stderr,
+            )
 
     def append(self, actor: str, event: str, obj: str, detail: dict | None = None) -> dict:
         """Append one entry, after an `audit.append_failed` entry for any notes `unrecorded/` holds. The entry, or

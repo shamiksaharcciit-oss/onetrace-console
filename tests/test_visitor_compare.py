@@ -306,7 +306,10 @@ def test_a_body_over_the_limit_is_refused_unread(served, examined):
 def test_the_log_holds_the_pair_and_the_time_and_no_address(served, examined):
     from tools import container_check
 
-    _base, _built, _cache, c, _before = served
+    base, _built, _cache, c, _before = served
+    #: Its own comparison first, so the log holds one whichever tests ran before it in this process.
+    status, _h, _page = _post(base, _form(*PAIR_NEW))
+    assert status == 303, status
     lines = _output(c)
     compares = [json.loads(line) for line in lines if '"compare"' in line and line.startswith("{")]
     examined(len(compares), "Compare's log lines")

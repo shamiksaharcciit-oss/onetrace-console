@@ -151,9 +151,14 @@ def coverage_problems(kind: str, whole: str, what: str, proof: str) -> list[str]
         )
         wanted[html] += 2 if shared else 1
         names[html] = views.key(part)
+    #: Each view's own top-level parts: a part a tab holds is inside the tabs' part, on the view the tabs are on.
+    drawn: Counter = Counter()
+    for view in (what, proof):
+        _v, view_items = views.parts(view, is_container)
+        drawn.update(plain(view[x.start : x.end]) for x in view_items)
     out = []
     for html, n in wanted.items():
-        found = plain(what).count(html) + plain(proof).count(html)
+        found = drawn[html]
         if found != n:
             out.append(f"{names[html]} on the views {found} times, not {n}")
     return out
@@ -265,6 +270,12 @@ def _head(page: str) -> str:
     return re.search(r'<section data-section="run-head">.*?</nav></section>', page, re.S).group(0)
 
 
+def _lead(proof: str) -> str:
+    """A red run's lead, as its Proof's head gives its "Records agree" rung."""
+    state = dict(re.findall(r'<li data-head-rung="([^"]+)" data-state="([^"]+)"', _head(proof))).get("records-agree")
+    return "Contradicts its record" if state == "no" else "Couldn't check"
+
+
 def kept_problems(whole: str, what: str, proof: str, lead: str) -> list[str]:
     """A red run's "What changed": what is said about the record kept, what is read from it
     withheld, each withheld element on "Proof", and one line in the head where they were."""
@@ -313,7 +324,9 @@ def test_a_red_run_s_what_changed_keeps_what_is_said_about_its_record(built, tmp
     examined(len(red) + 1, "red runs")
     assert red
     for whole, what, proof in red:
-        assert kept_problems(whole, what, proof, "Contradicts its record") == []
+        #: Each red run as its own Proof reads it: one that contradicts its record, or one whose check couldn't settle
+        #: (P15's, a store's values kept by digest only).
+        assert kept_problems(whole, what, proof, _lead(proof)) == []
     assert kept_problems(pages[CASE] + pages[RUN_PROOF], pages[CASE], pages[RUN_PROOF], "Couldn't check") == []
 
 
@@ -391,7 +404,12 @@ def test_a_red_run_s_comparison_and_declined_chips_are_on_proof_only(built, exam
 
     _folder, _store, seen = built
     whole = next(
-        w for kind, w, a, p in seen if kind == "run" and 'data-tone="bad"' in a and 'data-section="withheld"' in p
+        w
+        for kind, w, a, p in seen
+        if kind == "run"
+        and 'data-tone="bad"' in a
+        and 'data-section="withheld"' in p
+        and _lead(p) == "Contradicts its record"
     )
     found = {}
     for kind, w, _a, _p in seen:

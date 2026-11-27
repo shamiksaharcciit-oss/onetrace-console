@@ -78,13 +78,14 @@ COMMITTED_FORMAT = ("stage-receipt-chain/0.2", "stage-receipt/0.2")
 _DIGEST = re.compile(rb"[0-9a-f]{64}")
 
 
-#: The later formats the pinned SDK has recorded the demo in: 0.3; since onetrace 0.7, 0.4; since onetrace 0.8, 0.5.
-LATER = ("0.3", "0.4", "0.5")
+#: The later formats the pinned SDK has recorded the demo in: 0.3; since onetrace 0.7, 0.4; since onetrace 0.8, 0.5;
+#: since onetrace 0.10, 0.6.
+LATER = ("0.3", "0.4", "0.5", "0.6")
 #: Format 0.4's close receipt (onetrace's `docs/format.md`, "The close receipt"): the chain's last
 #: entry, which every 0.4 receipt declares last. It is not a step. Format 0.5 writes it as 0.4 does: measured, the
 #: demo's 0.5 bytes are its 0.4 bytes but for the format's minor and the digests that change.
 CLOSE = "onetrace.close"
-CLOSING = ("0.4", "0.5")
+CLOSING = ("0.4", "0.5", "0.6")
 
 
 def same_run_in_a_later_format(committed: bytes, made: bytes, closed_complete: bool = False) -> bool:
@@ -130,7 +131,41 @@ def same_run_in_a_later_format(committed: bytes, made: bytes, closed_complete: b
                 item["bytes"] = str(int(item["bytes"]) - len(f',"{CLOSE}"'))
     if b.get("outputs_kept") == "all" and "outputs_kept" not in a:
         del b["outputs_kept"]
+    if fmt in [f"stage-receipt-chain/{v}" for v in UNDECLARED_TRUST] + [f"stage-receipt/{v}" for v in UNDECLARED_TRUST]:
+        _undeclared_trust_set_aside(a, b)
     return a == b
+
+
+#: Format 0.6 (onetrace 0.10) lists `output_trust` among a receipt's `assertions.undeclared` where the stage leaves
+#: its output's trust unstated, as the demo's stages do: measured, the demo's 0.6 bytes are its 0.5 bytes but for
+#: that member, the format's minor and the digests that change. An earlier receipt read as an input is longer by
+#: exactly `,"undeclared":["output_trust"]` where that receipt carries it (its comma apart where `assertions` was
+#: empty).
+UNDECLARED_TRUST = ("0.6",)
+_TRUST = "output_trust"
+_TRUST_MEMBER = ',"undeclared":["output_trust"]'
+
+
+def _undeclared_trust_set_aside(a: dict, b: dict) -> None:
+    """`b` read without the one member format 0.6 adds where `a` lacks it: `output_trust` in `undeclared` (the
+    list left out where that empties it), and that member's bytes in each earlier receipt read as an input."""
+    assertions = b.get("assertions")
+    had = (a.get("assertions") or {}).get("undeclared") if isinstance(a.get("assertions"), dict) else None
+    if isinstance(assertions, dict) and isinstance(assertions.get("undeclared"), list):
+        if _TRUST in assertions["undeclared"] and _TRUST not in (had or []):
+            assertions["undeclared"] = [u for u in assertions["undeclared"] if u != _TRUST]
+            if not assertions["undeclared"] and had is None:
+                del assertions["undeclared"]
+    for mine, theirs in zip(b.get("inputs") or [], a.get("inputs") or []):
+        if (
+            isinstance(mine, dict)
+            and isinstance(theirs, dict)
+            and str(mine.get("name", "")).startswith("receipt:")
+            and str(mine.get("bytes", "")).isdigit()
+            and str(theirs.get("bytes", ""))
+            in {str(int(mine["bytes"]) - n) for n in (len(_TRUST_MEMBER), len(_TRUST_MEMBER) - 1)}
+        ):
+            mine["bytes"] = theirs["bytes"]
 
 
 def _close_receipt(run: Path) -> str | None:
@@ -180,16 +215,16 @@ def test_sabotage_a_changed_value_in_a_regenerated_receipt_is_named(regenerated,
     examined(2, "planted receipts")
     assert same_run_in_a_later_format(x, y)
     assert not same_run_in_a_later_format(x, y.replace(b'"model"', b'"modeL"', 1))
-    later = re.search(rb'"stage-receipt/0\.[345]"', y).group(0)
-    assert not same_run_in_a_later_format(x, y.replace(later, b'"stage-receipt/0.6"', 1))
+    later = re.search(rb'"stage-receipt/0\.[3456]"', y).group(0)
+    assert not same_run_in_a_later_format(x, y.replace(later, b'"stage-receipt/0.7"', 1))
     #: In 0.4, only the close stage declared last is set aside: another stage declared is a difference;
     #: and a last step's `incomplete` reads as `complete` only where the close receipt reads so.
     last = "receipts/07-config-applied.json"
     lx, ly = (RUNS / "day-1" / last).read_bytes(), (regenerated / "day-1" / last).read_bytes()
-    if re.search(rb'"stage-receipt/0\.[45]"', ly):
+    if re.search(rb'"stage-receipt/0\.[456]"', ly):
         assert same_run_in_a_later_format(lx, ly, closed_complete=True)
         assert not same_run_in_a_later_format(lx, ly, closed_complete=False)
-    if re.search(rb'"stage-receipt/0\.[45]"', y):
+    if re.search(rb'"stage-receipt/0\.[456]"', y):
         assert not same_run_in_a_later_format(x, y.replace(b'"onetrace.close"]', b'"onetrace.closed"]', 1))
 
 
@@ -278,11 +313,12 @@ def test_the_first_difference_is_the_model_stage_and_only_its_seed_differs(tmp_p
 
 
 def test_the_store_takes_exactly_the_listed_formats():
-    """Formats 0.3, 0.4 and 0.5 added, and the store's lists are exactly these -- a format
+    """Formats 0.3, 0.4, 0.5 and 0.6 added, and the store's lists are exactly these -- a format
     joins or leaves them only by changing this test."""
     from onetrace_console.ingest import MANIFEST_FORMATS, RECEIPT_FORMATS
 
     assert MANIFEST_FORMATS == (
+        "stage-receipt-chain/0.6",
         "stage-receipt-chain/0.5",
         "stage-receipt-chain/0.4",
         "stage-receipt-chain/0.3",
@@ -291,6 +327,7 @@ def test_the_store_takes_exactly_the_listed_formats():
         "stage-receipt-chain/0.0-preview",
     )
     assert RECEIPT_FORMATS == (
+        "stage-receipt/0.6",
         "stage-receipt/0.5",
         "stage-receipt/0.4",
         "stage-receipt/0.3",

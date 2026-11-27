@@ -246,7 +246,7 @@ def test_a_host_that_is_not_this_machines_is_said_to_be_so(tmp_path, monkeypatch
     assert "not an address of this machine" in err and "another process" not in err
 
 
-def test_ipv6_loopback_is_listened_on(tmp_path, monkeypatch, capsys):
+def test_ipv6_loopback_is_listened_on(tmp_path, monkeypatch, capsys, examined):
     from onetrace_console import serve
 
     class Listening(Exception):
@@ -259,6 +259,7 @@ def test_ipv6_loopback_is_listened_on(tmp_path, monkeypatch, capsys):
     from onetrace_console.config import ENV_VAR
 
     free = ipv6_loopback_port()
+    examined(1, "IPv6 loopback ports listened on")
     path = tmp_path / "config.json"
     path.write_text(
         json.dumps(

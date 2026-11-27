@@ -249,9 +249,12 @@ def item4_problems(case: str) -> list[str]:
         times = re.findall(r'<time datetime="([^"]+)"[^>]*>([^<]*)</time>', cell[0] if cell else "")
         if len(times) != 2 or not all(CLOCK.fullmatch(shown) for _, shown in times):
             out.append(f"step {n}'s times are not two clock times in <time>: {times}")
-    total = len(rows)
     for n, row in rows:
         name = re.search(r'</span>([^<]+)<div class="step">', row)
+        #: The step's "of N" as its row says it: a step drawn inside another (a model call inside a LangGraph node, as
+        #: onetrace-auto records it) is no row of its own, but is counted.
+        of = re.search(rf"step {n} of (\d+)", _h.unescape(re.sub(r"<[^>]+>", " ", row)))
+        total = of.group(1) if of else len(rows)
         want = f"Receipt · step {n} of {total} · {name.group(1) if name else '?'}"
         if f"<summary>{want}</summary>" not in case:
             out.append(f"no receipt named {want!r}")
@@ -315,9 +318,19 @@ def test_item4_sabotage_each_old_form_is_named(pages, planted, examined):
 # ------------------------------------------------------------------ 5. one way to show a time
 
 
+def _without_run_ids(text: str) -> str:
+    """The text with each demo run id its recorder gave set aside: a run id is a name, not a time shown, even one
+    the recorder made from the time it recorded (the Hermes plugin's)."""
+    from onetrace_console import demo_store
+
+    for run_id in sorted({s.run_id for s in demo_store.runs() if s.run_id}, key=len, reverse=True):
+        text = text.replace(run_id, " ")
+    return text
+
+
 def item5_problems(rel: str, page: str) -> list[str]:
     out = []
-    shown = re.sub(r"(?s)<time[^>]*>.*?</time>", " ", page)
+    shown = _without_run_ids(re.sub(r"(?s)<time[^>]*>.*?</time>", " ", page))
     for m in _RAW.finditer(_shown(shown)):
         out.append(f"{rel}: a time outside <time>: {m.group(0)}")
     for attrs, text in re.findall(r"<time([^>]*)>([^<]*)</time>", page):
@@ -420,7 +433,8 @@ def test_item7_sabotage_the_ring_back_on_the_masked_panel_is_named(examined):
 
 #: Every table wider than the page at 390 (measured), by the page it is on and its region's name.
 WIDE_TABLES = {
-    r"home\.html": ("recent-runs", "pipelines", "by-day"),
+    r"home\.html": ("recent-runs", "by-day"),
+    r"pipelines\.html": ("pipelines",),
     r"comparisons\.html": ("comparisons",),
     r"runs/[0-9a-f]{64}/case\.html": ("ladder", "steps"),
     r"runs/[0-9a-f]{64}/receipt\.html": ("receipt",),
@@ -428,8 +442,8 @@ WIDE_TABLES = {
     r"diff/[0-9a-f]{64}\.html": ("changes",),
 }
 _REGION = re.compile(
-    r'<div class="scroll-frame"><div class="scroll-x" data-scroll="([\w-]+)" '
-    r'tabindex="0" role="region" aria-label="([^"]+), scrolls sideways"><table[ >]'
+    r'<div class="scroll-frame"><p class="scroll-label" data-scroll-label="[\w-]+" aria-hidden="true">[^<]*</p>'
+    r'<div class="scroll-x" data-scroll="([\w-]+)" tabindex="0" role="region" aria-label="([^"]+)"><table[ >]'
 )
 
 
@@ -444,6 +458,11 @@ def test_every_wide_table_scrolls_in_a_named_region(pages, examined):
         matched = [rel for rel in pages if re.fullmatch(pattern, rel)]
         assert matched, pattern
         for rel in matched:
+            from tests.test_short_answer import withholds
+
+            #: A comparison page that withholds its verdicts has no changes table (`test_short_answer.WITHHELD`).
+            if rel.startswith("diff/") and withholds(pages[rel]):
+                continue
             assert item8_problems(rel, _with_proof(pages, rel), names) == []
             checked += 1
     examined(checked, "pages with wide tables")
@@ -452,7 +471,8 @@ def test_every_wide_table_scrolls_in_a_named_region(pages, examined):
 def test_item8_sabotage_a_table_out_of_its_region_is_named(pages, examined):
     page = pages["comparisons.html"]
     bad = re.sub(
-        r'<div class="scroll-frame"><div class="scroll-x" data-scroll="comparisons"[^>]*>(.*?)</div></div>',
+        r'<div class="scroll-frame"><p class="scroll-label"[^>]*>[^<]*</p><div class="scroll-x" data-scroll="comparisons"'
+        r"[^>]*>(.*?)</div></div>",
         r"\1",
         page,
         count=1,

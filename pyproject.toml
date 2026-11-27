@@ -8,7 +8,7 @@ backend-path = ["tools/build_backend"]
 
 [project]
 name = "onetrace-console"
-version = "0.9.1"
+version = "1.0.0"
 description = "The onetrace console: every run in one place, read from the reports the verifier and the verbs produced."
 readme = "PYPI_DESCRIPTION.md"     # the README with absolute image links: tools/pypi_description.py
 requires-python = ">=3.12"
@@ -25,8 +25,8 @@ authors = [{ name = "Shamik Saha" }]
 # server is `http.server`, the store is files, the index is `sqlite3`, the tar is
 # `tarfile`, the digests are `hashlib`: all standard library. See DESIGN_GAPS.md.
 dependencies = [
-    "onetrace==0.9.0",                 # the SDK this release was tested with: the verbs
-    "onetrace-verify[crypto]==0.9.0",  # the verifier, with what it needs to check signatures
+    "onetrace==0.10.0",                # the SDK this release was tested with: the verbs
+    "onetrace-verify[crypto]==0.10.0", # the verifier, with what it needs to check signatures
     "pyjwt[crypto]==2.15.1",           # the ID token's checks, for sign-in through Microsoft Entra ID
 ]
 
@@ -37,6 +37,17 @@ dependencies = [
 neighbours = ["onnxruntime==1.31.0", "tokenizers==0.23.3", "numpy==2.5.4"]
 #: Trace forwarding in protobuf (console 0.9): OTLP's own messages, in the range tested at both ends.
 otlp = ["opentelemetry-proto>=1.39,<1.46"]
+#: The store in S3 (`storage_s3`): boto3, pinned with every hash in requirements-s3.lock.
+s3 = ["boto3==1.43.125"]
+#: The store in Azure Blob (`storage_azure`) and signing in to PostgreSQL with an Entra ID token (`pg_auth`):
+#: azure-storage-blob and azure-identity, pinned with every hash in requirements-azure.lock. Linux only in 1.0.
+azure = ["azure-storage-blob==12.31.1", "azure-identity==1.27.0"]
+#: The Postgres index (`index_pg`): psycopg with its own libpq, pinned with every hash in requirements-postgres.lock.
+postgres = ["psycopg[binary]==3.3.8"]
+#: The demo's P15 (`examples/langgraph-demo/app.py`), re-recorded: LangGraph and the openai client under onetrace-auto,
+#: pinned with every hash in requirements-demo-langgraph.lock and installed into an environment of their own. The
+#: console ships P15's runs as recorded and never imports any of it.
+demo-langgraph = ["onetrace-auto==0.10.0", "langgraph==1.2.24", "langgraph-checkpoint==4.3.2", "openai==3.58.0"]
 
 [project.scripts]
 onetrace-console = "onetrace_console.__main__:main"
@@ -44,7 +55,7 @@ onetrace-console = "onetrace_console.__main__:main"
 # The upgrade notes, in the public repository at this release's tag, as the PyPI description links it.
 [project.urls]
 Homepage = "https://oneproof.dev/"
-Changelog = "https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v0.9.1/CHANGELOG.md"
+Changelog = "https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.0.0/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -54,9 +65,9 @@ where = ["src"]
 [tool.setuptools.package-data]
 onetrace_console = ["static/fonts/*.woff2", "static/fonts/OFL.txt", "static/fonts/FONTS.md",
                     "static/favicon.svg",
-                    "requirements.lock", "demo_store/trust.json",
+                    "requirements.lock", "demo_store/trust.json", "demo_store/recorded/**/*",
                     "viewer/PROVENANCE.md", "viewer/_vendor/*", "viewer/dark_derived.css",
-                    "_received/model_call_record.schema.json"]
+                    "_received/model_call_record.schema.json", "index_schema/*.sql"]
 
 # ---------------------------------------------------------------------------------
 # E10 layer 2 of 3: exclusion lists
@@ -74,7 +85,8 @@ onetrace_console = ["static/fonts/*.woff2", "static/fonts/OFL.txt", "static/font
 # the SDK's test time-stamp authority, the reference demo's pipeline and the demo store's copy of it).
 extend-exclude = ["tests/fixtures", "store", "src/onetrace_console/_received", "src/onetrace_console/viewer",
                   "tests/rfc3161_test_tsa.py", "examples/reference-demo/demo.py",
-                  "src/onetrace_console/demo_store/reference_pipeline.py"]
+                  "src/onetrace_console/demo_store/reference_pipeline.py",
+                  "src/onetrace_console/demo_store/recorded"]
 line-length = 120
 target-version = "py312"
 
@@ -109,11 +121,11 @@ files = ["src/onetrace_console"]
 exclude = ["^tests/fixtures/", "^store/", "^src/onetrace_console/_received/"]
 
 # onetrace and onetrace-verify ship no type information; numpy, tokenizers and onnxruntime are the neighbours'
-# optional extras, read only where installed. The Explain key store's library is named by no dependency file
+# optional extras, read only where installed, as are boto3 and botocore, the s3 extra's. The Explain key store's library is named by no dependency file
 # (tests/test_explain_keyring_pin.py): its imports carry their own reason.
 [[tool.mypy.overrides]]
 module = ["onetrace", "onetrace.*", "onetrace_verify", "onetrace_verify.*", "numpy", "numpy.*", "tokenizers",
-          "tokenizers.*", "onnxruntime", "onnxruntime.*"]
+          "tokenizers.*", "onnxruntime", "onnxruntime.*", "boto3", "boto3.*", "botocore", "botocore.*"]
 ignore_missing_imports = true
 
 # The byte-for-byte copies (beside ruff's exclusions above): a type finding in them is fixed where they come from.

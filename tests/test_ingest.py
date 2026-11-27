@@ -49,7 +49,7 @@ def _rejected(result) -> Rejection:
 def test_a_valid_run_is_stored(delivery, store):
     result = accept(delivery, store)
     assert isinstance(result, Accepted), getattr(result, "rows", result)
-    assert result.created and result.status == 201
+    assert result.created and result.status == 200
     run = result.run
     assert run.run_id == "dag-r37-r"
     assert run.format == "stage-receipt-chain/0.1"
@@ -214,7 +214,7 @@ def test_a_verb_report_beside_the_receipts_is_not_treated_as_a_receipt(files, st
 
 def test_sending_the_same_run_twice_stores_one_copy(delivery, store):
     first = accept(delivery, store)
-    assert isinstance(first, Accepted) and first.created and first.status == 201
+    assert isinstance(first, Accepted) and first.created and first.status == 200
     second = accept(delivery, store)
     assert isinstance(second, Accepted), getattr(second, "rows", second)
     assert not second.created, "the second delivery was stored again"

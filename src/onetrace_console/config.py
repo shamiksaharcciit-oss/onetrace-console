@@ -1,6 +1,8 @@
-"""One read-only configuration file, its path in `ONETRACE_CONSOLE_CONFIG`.
+"""One read-only configuration file, its path in `ONETRACE_CONSOLE_CONFIG`, and the same settings from variables.
 
-Every setting of the console is a key of that file, mounted read-only, with its keys documented.
+Every setting of the console is a key of that file, mounted read-only, with its keys documented. Each can also come
+from a variable, `ONETRACE_CONSOLE_` then its path in capitals, nested keys joined by `__`, over the file's value
+(`config_env`); a variable with that prefix that names no setting is refused, as an unknown key in the file is.
 The other environment variables the console reads are each for one thing, and the operator guide
 names them all ("Configuration"): Entra ID's client secret, by the name the file gives; the proxy
 for Entra ID's addresses; onetrace-explain's configuration; a pinned install's report; the hosted
@@ -300,6 +302,11 @@ class Config:
     #: stalled or trickling connection can hold a server thread.
     request_timeout_seconds: float = 30.0
 
+    #: How long a connection to the Postgres index (`ONETRACE_CONSOLE_INDEX__DSN`) waits to be made, a whole number
+    #: of seconds (libpq waits at least 2): a page's read, a run's arrival, `/readyz` and `index rebuild | check`.
+    #: Past it a page reads the run index beside the store, and says so.
+    index_connect_timeout_seconds: int = 5
+
     #: Off by default: the extension is separable from the console. A name not in
     #: `_KNOWN_EXTENSIONS`, or a value that isn't a plain true/false, is refused rather
     #: than ignored -- see `_validate_extensions`.
@@ -373,6 +380,35 @@ class Config:
     #: a path allowed). Set, each forwarded trace's root span carries `onetrace.console_url`, the run's page under it
     #: (`forwarding.run_page`). Empty: no link.
     forwarding: dict = field(default_factory=lambda: {"console_url": ""})
+    #: A TLS-terminating proxy in front of this console (`tls_proxy`): `trusted`, the proxy's CIDR ranges. Set, the
+    #: console may listen on plain HTTP beyond loopback with sign-in on (`signin.refuse_if_insecure`), and it serves a
+    #: request only from those ranges, saying `X-Forwarded-Proto: https`; its client is the rightmost `X-Forwarded-For`
+    #: entry that isn't trusted, HSTS is sent, and redirects go to `sign_in.public_url`, which must then be https.
+    #: Empty: none, and a plain listener beyond loopback with sign-in on is refused, as always.
+    tls_proxy: dict = field(default_factory=lambda: {"trusted": []})
+    #: How the console signs in to PostgreSQL for the index (`ONETRACE_CONSOLE_INDEX__DSN`) and for the replicas'
+    #: coordination (`ONETRACE_CONSOLE_REPLICAS__DSN`), each its own `auth`: "password", the connection string's own
+    #: (the default), or "entra", a Microsoft Entra ID token from the platform's managed identity (`pg_auth`).
+    index: dict = field(default_factory=lambda: {"auth": "password"})
+    replicas: dict = field(default_factory=lambda: {"auth": "password"})
+    #: The one folder an expectations file declared after a run (`expectations_after`) may be read from, on a local
+    #: console: a file named outside it is refused, and the refusal names this setting. Empty: none is read.
+    expectations_folder: str = ""
+    #: Where the store's records and objects are kept (`storage`): `backend` `folder` (the store folder, as always),
+    #: `s3` (a bucket, the `[s3]` extra) or `azure` (a container, the `[azure]` extra); `prefix`, the names' beginning
+    #: in a bucket or container, ending in `/`; for S3, `bucket`, `region` and `endpoint` (an S3-compatible server's address, or empty);
+    #: for Azure, `account_url` and `container`. Access comes from the platform's identity, never a key here.
+    storage: dict = field(
+        default_factory=lambda: {
+            "backend": "folder",
+            "prefix": "",
+            "bucket": "",
+            "region": "",
+            "endpoint": "",
+            "account_url": "",
+            "container": "",
+        }
+    )
     #: A local console's tokenizers, each a folder the person names and the files in it that make the
     #: tokenizer: [{"folder": "<path>", "files": ["tokenizer.json", ...]}]. A model step's token ids are
     #: decoded only where the named files, hashed as named, give the record's `tokenizer.digest`
@@ -508,9 +544,15 @@ def _fits(name: str, kind: str, value: object) -> bool:
     return math.isfinite(value) and value > 0 and (name != "port" or value <= 65535)
 
 
+#: The string settings whose empty value means "none", where every other is never empty.
+_MAY_BE_EMPTY = frozenset({"expectations_folder"})
+
+
 def _validate_top(data: dict, *, source: str) -> None:
     for f in fields(Config):
         if f.name not in data or f.type not in _WANT:
+            continue
+        if f.name in _MAY_BE_EMPTY and data[f.name] == "":
             continue
         if isinstance(data[f.name], str) and not _text(data[f.name]):
             #: Named as what it is: it was refused as "a control character", and the fix
@@ -605,6 +647,42 @@ def _validate_audit(value: object, *, source: str) -> dict:
     return merged
 
 
+#: The storage backends a console may name, and the keys each needs set.
+STORAGE_BACKENDS = {"folder": (), "s3": ("bucket",), "azure": ("account_url", "container")}
+
+
+def _validate_storage(value: object, *, source: str) -> dict:
+    """`storage`: an object of the keys `Config.storage` names, every one a string; `backend` one of
+    `STORAGE_BACKENDS`, with the keys it needs set; `prefix` empty or ending in `/`."""
+    shipped = Config().storage
+    fix = (
+        f'give storage as {{"backend": "s3", "bucket": "<bucket>", "prefix": "console/"}} in {source}, or remove it '
+        f"to keep the store in its folder."
+    )
+    if not isinstance(value, dict):
+        raise ConfigError(f"{source}: storage must be an object, got {value!r}", fix=fix)
+    unknown = sorted(set(value) - set(shipped))
+    if unknown:
+        raise ConfigError(f"{source}: unknown storage key(s) {unknown}. Known keys: {sorted(shipped)}.", fix=fix)
+    merged = {**shipped, **value}
+    for k, v in merged.items():
+        if not isinstance(v, str):
+            raise ConfigError(f"{source}: storage.{k} must be a string, got {v!r}", fix=fix)
+    if merged["backend"] not in STORAGE_BACKENDS:
+        raise ConfigError(
+            f"{source}: storage.backend is {merged['backend']!r}; it is one of {sorted(STORAGE_BACKENDS)}", fix=fix
+        )
+    missing = [k for k in STORAGE_BACKENDS[merged["backend"]] if not merged[k]]
+    if missing:
+        raise ConfigError(
+            f"{source}: storage.backend {merged['backend']} needs {', '.join('storage.' + k for k in missing)}",
+            fix=fix,
+        )
+    if merged["prefix"] and not merged["prefix"].endswith("/"):
+        raise ConfigError(f"{source}: storage.prefix must end in /, got {merged['prefix']!r}", fix=fix)
+    return merged
+
+
 def _validate_forwarding(value: object, *, source: str) -> dict:
     """`forwarding`: an object whose one key, `console_url`, is empty or the console's address, by
     `forwarding.console_url_problem`."""
@@ -626,6 +704,73 @@ def _validate_forwarding(value: object, *, source: str) -> dict:
     if why:
         raise ConfigError(f"{source}: forwarding.console_url: {why}, got {url!r}", fix=fix)
     return {"console_url": url}
+
+
+def _validate_pg_auth(which: str, value: object, *, source: str) -> dict:
+    """`index` or `replicas`: an object whose one key, `auth`, is "password" or "entra"."""
+    from onetrace_console.pg_auth import METHODS
+
+    fix = (
+        f'give {which} as {{"auth": "entra"}} in {source} to sign in with the platform\'s managed identity, or leave '
+        f"it out to sign in with the connection string's password"
+    )
+    if not isinstance(value, dict):
+        raise ConfigError(f"{source}: {which} must be an object with one key, auth, got {value!r}", fix=fix)
+    unknown = sorted(set(value) - {"auth"})
+    if unknown:
+        raise ConfigError(f"{source}: unknown {which} key(s) {unknown}. Known keys: ['auth'].", fix=fix)
+    auth = value.get("auth", "password")
+    if auth not in METHODS:
+        raise ConfigError(f"{source}: {which}.auth must be one of {list(METHODS)}, got {auth!r}", fix=fix)
+    return {"auth": auth}
+
+
+def _validate_tls_proxy(value: object, *, source: str) -> dict:
+    """`tls_proxy`: an object whose one key, `trusted`, is a list of CIDR ranges, none of them every address."""
+    import ipaddress
+
+    fix = (
+        f'give tls_proxy as {{"trusted": ["10.0.0.0/16"]}} in {source}: the ranges your TLS-terminating load balancer '
+        f"reaches this console from, or leave it out"
+    )
+    if not isinstance(value, dict):
+        raise ConfigError(f"{source}: tls_proxy must be an object with one key, trusted, got {value!r}", fix=fix)
+    unknown = sorted(set(value) - {"trusted"})
+    if unknown:
+        raise ConfigError(f"{source}: unknown tls_proxy key(s) {unknown}. Known keys: ['trusted'].", fix=fix)
+    trusted = value.get("trusted", [])
+    try:
+        networks = (
+            [ipaddress.ip_network(t, strict=False) for t in trusted]
+            if isinstance(trusted, list) and all(isinstance(t, str) for t in trusted)
+            else None
+        )
+    except ValueError:
+        networks = None
+    if networks is None:
+        raise ConfigError(f"{source}: tls_proxy.trusted must be a list of CIDR ranges, got {trusted!r}", fix=fix)
+    if any(n.prefixlen == 0 for n in networks):
+        raise ConfigError(
+            f"{source}: tls_proxy.trusted names every address ({trusted!r}); then anyone could say a request came "
+            f"over HTTPS",
+            fix=fix,
+        )
+    return {"trusted": list(trusted)}
+
+
+def _check_tls_proxy_origin(tls_proxy: dict, sign_in: dict, *, source: str) -> None:
+    """Behind a TLS proxy, redirects are built from `sign_in.public_url`, never the request's Host: it must be set, and
+    https."""
+    if not tls_proxy["trusted"]:
+        return
+    url = sign_in.get("public_url") or ""
+    fix = f"set sign_in.public_url in {source} to the https origin people open this console at"
+    if not url:
+        raise ConfigError(
+            f"{source}: tls_proxy.trusted is set and sign_in.public_url is empty; redirects are built from it", fix=fix
+        )
+    if not url.lower().startswith("https://"):
+        raise ConfigError(f"{source}: tls_proxy.trusted is set and sign_in.public_url is not https: {url!r}", fix=fix)
 
 
 def _validate_tracing(value: object, *, source: str) -> dict:
@@ -906,6 +1051,8 @@ def _from_mapping(data: dict, *, source: str) -> Config:
         data = {**data, "tracing": _validate_tracing(data["tracing"], source=source)}
     if "forwarding" in data:
         data = {**data, "forwarding": _validate_forwarding(data["forwarding"], source=source)}
+    if "storage" in data:
+        data = {**data, "storage": _validate_storage(data["storage"], source=source)}
     if "tokenizers" in data:
         data = {**data, "tokenizers": _validate_tokenizers(data["tokenizers"], source=source)}
     if "teams" in data:
@@ -932,6 +1079,12 @@ def _from_mapping(data: dict, *, source: str) -> Config:
                     f"team's console with Entra ID sign-in.",
                 )
             data["sign_in"] = _validate_sign_in(sign_in, source=source)
+    for which in ("index", "replicas"):
+        if which in data:
+            data = {**data, which: _validate_pg_auth(which, data[which], source=source)}
+    if "tls_proxy" in data:
+        data = {**data, "tls_proxy": _validate_tls_proxy(data["tls_proxy"], source=source)}
+        _check_tls_proxy_origin(data["tls_proxy"], data.get("sign_in") or {}, source=source)
     try:
         return Config(**data)
     except TypeError as e:
@@ -940,6 +1093,14 @@ def _from_mapping(data: dict, *, source: str) -> Config:
 
 def load(path: Path) -> Config:
     """Read one config file. Refuses -- never falls back -- on anything wrong with it."""
+    config = _from_mapping(_read_file(path), source=str(path))
+    #: A relative path in the file is read from the file's own folder, as a reader of the file
+    #: expects -- never from wherever the console happened to be started.
+    return resolve_paths(config, path.parent)
+
+
+def _read_file(path: Path) -> dict:
+    """The file's settings as its JSON object; ConfigError on anything wrong with it."""
     if not path.is_file():
         raise ConfigError(
             f"{ENV_VAR} names {path}, which is not a file",
@@ -977,10 +1138,7 @@ def load(path: Path) -> Config:
             f"{path}: the top level must be a JSON object, got {type(data).__name__}",
             fix='write the configuration as one JSON object, {"key": value, ...}.',
         )
-    config = _from_mapping(data, source=str(path))
-    #: A relative path in the file is read from the file's own folder, as a reader of the file
-    #: expects -- never from wherever the console happened to be started.
-    return resolve_paths(config, path.parent)
+    return data
 
 
 def from_folder(value: str, base, flavour=PurePath) -> str:
@@ -1012,6 +1170,7 @@ def resolve_paths(config: Config, base: Path) -> Config:
         tsa_cert=absolute(config.tsa_cert),
         tsa_roots=[absolute(r) for r in config.tsa_roots],
         tokenizers=[{**t, "folder": absolute(t["folder"])} for t in config.tokenizers],
+        expectations_folder=absolute(config.expectations_folder) if config.expectations_folder else "",
     )
 
 
@@ -1021,7 +1180,24 @@ def load_from_env() -> Config:
     that file is missing or malformed -- an operator who named a file and got defaults
     instead would not know their configuration was never read.
     """
+    from onetrace_console import config_env
+
     raw = os.environ.get(ENV_VAR)
-    if not raw:
+    data = _read_file(Path(raw)) if raw else {}
+    try:
+        over, used = config_env.overlay(os.environ, Config(), data)
+    except ValueError as e:
+        raise ConfigError(
+            f"the environment: {e}",
+            fix=f"unset it, or correct its name or value: a setting's variable is {config_env.PREFIX} then the "
+            f"setting's path in capitals, nested keys joined by __.",
+        ) from None
+    config_env.LAST[:] = used
+    if not raw and not over:
         return Config()
-    return load(Path(raw))
+    if not over and raw:
+        return load(Path(raw))
+    source = f"{raw} and the environment" if raw else "the environment"
+    config = _from_mapping(config_env.merged(data, over), source=source)
+    #: The file's relative paths, and a variable's, are read from the file's folder where there is a file.
+    return resolve_paths(config, Path(raw).parent) if raw else config

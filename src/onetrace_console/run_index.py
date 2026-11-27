@@ -38,7 +38,7 @@ from onetrace_console.bounded_json import load_json_bounded
 #: agent, and the run's agent, as a format 0.5 record holds them (`step_kinds`); and each step's store writes
 #: (`state_writes`), for lineage. 0.3 had not been released when it gained the writes, so it is still 0.3: an index
 #: written before it did lacks `LINEAGE`, and a page that would read lineage from one says so.
-FORMAT = "onetrace-console-run-index/0.3"
+FORMAT = "onetrace-console-run-index/0.4"
 #: The index's own member saying it holds each step's store writes: an index without it was written before it did.
 LINEAGE = "lineage"
 #: The index's own member saying it holds each step's tokens and cost (`usage`): an index without it was written
@@ -54,6 +54,8 @@ LIST_TERMS = ("agree", "word", "after", "before")
 AGREE_STATES = ("yes", "no", "couldnt-check", "not-checked")
 #: The verifier's rows on a receipt whose writes are not indexed where they FAIL (`store_state`).
 WRITE_ROWS = ("state entries", "state_writes against effect_label")
+#: The verifier's rows a step's store reads stand on; where one FAILs, the index keeps none of the step's reads.
+READ_ROWS = ("state entries",)
 #: The derived file, beside the store's own folder under the store root.
 FILE_NAME = "run_index.json"
 #: The manifest's declarations the index keeps, each as written.
@@ -241,6 +243,14 @@ def _run_entry(run, order: int, label: str, store) -> dict:
             writes = _writes(receipt)
             if writes and not failing & {f"{s['file']}: {n}" for n in WRITE_ROWS}:
                 entry["state_writes"] = writes
+            reads = _reads(receipt)
+            if reads and not failing & {f"{s['file']}: {n}" for n in READ_ROWS}:
+                entry["state_reads"] = reads
+        #: Each input's trust class as recorded, and whether its stage lists its trust as undeclared (memory lineage's
+        #: flags and coverage, `memory_lineage`).
+        trust = _input_trust(receipt)
+        if trust:
+            entry["input_trust"] = trust
         entries.append(entry)
     run_agent = next(
         (
@@ -261,6 +271,9 @@ def _run_entry(run, order: int, label: str, store) -> dict:
         "folder": run.folder,
         "steps": entries,
         "declared": {k: manifest[k] for k in DECLARATIONS if k in manifest},
+        #: What the run is grouped into a pipeline by (`overview.declared_list`): an arrival indexed alone finds its
+        #: pipeline among the runs the index holds by it.
+        "declared_list": [run.declared_digest, list(run.declared_stages)],
         "verdict": verdict,
         "rows": rows,
         "benchmark": mark_of(store, run.key),
@@ -350,20 +363,7 @@ def build(store) -> dict:
             for i, r in enumerate(arrival_order(store.runs(), newest_first=False))
         ]
         _with_drift(runs, store)
-        comparisons = []
-        for c in sorted(store.comparisons(), key=lambda c: c.key):
-            try:
-                first = first_difference(c, store)
-            except Exception:  # noqa: BLE001 - a report that can't be read gives no first difference
-                first = None
-            comparisons.append(
-                {
-                    "key": c.key,
-                    "a": c.run_a,
-                    "b": c.run_b,
-                    **({"first_diff": first} if first is not None else {"unread": True}),
-                }
-            )
+        comparisons = [comparison_entry(c, store) for c in sorted(store.comparisons(), key=lambda c: c.key)]
     return {
         "format": FORMAT,
         LINEAGE: "state_writes",
@@ -371,6 +371,21 @@ def build(store) -> dict:
         LIST: "runs_list",
         "runs": runs,
         "comparisons": comparisons,
+    }
+
+
+def comparison_entry(c, store) -> dict:
+    """A held comparison's entry: its key, its pair, and its first difference, or `unread` where its report can't be
+    read. It reads that comparison alone."""
+    try:
+        first = first_difference(c, store)
+    except Exception:  # noqa: BLE001 - a report that can't be read gives no first difference
+        first = None
+    return {
+        "key": c.key,
+        "a": c.run_a,
+        "b": c.run_b,
+        **({"first_diff": first} if first is not None else {"unread": True}),
     }
 
 
@@ -413,17 +428,7 @@ def _list_entry(run, store) -> dict:
         verdicts.verdict_record(run, store, compute=not rendering_public())
     except Exception:  # noqa: BLE001 - a verdict that cannot be made is not listed; the run's page says why
         pass
-    try:
-        pipeline = verdicts.pipeline_of(run, store)
-        unchecked = bool(
-            verdicts.unchecked(run, store)
-            and pipeline is not None
-            and verdicts.reference_record(pipeline, store, compute=False) is not None
-        )
-        got = None if unchecked else verdicts.word_of(run, store)
-        seal = verdicts.seal_of(run, store) if got else None
-    except Exception:  # noqa: BLE001 - as above
-        unchecked, got, seal = False, None, None
+    said = record_verdict(run, store)
     declined = overview.declined(run)
     return {
         "ran": ran if isinstance(ran, str) else "",
@@ -440,6 +445,28 @@ def _list_entry(run, store) -> dict:
         "steps": _steps_kept(run),
         "rerun": rerun_label.of_run(run),
         **run_answers(run, store),
+        **said,
+    }
+
+
+def record_verdict(run, store) -> dict:
+    """The run's verdict as its record and the records kept beside it say it, read and never made: the verifier's
+    word (`verdict`, from the stored check) and the runs list's (`unchecked`, `word`, `word_at`, `seal`). A page drawn
+    from the index takes these from here, not from the index's row (`index_source.held`)."""
+    from onetrace_console import verdicts
+
+    try:
+        pipeline = verdicts.pipeline_of(run, store)
+        unchecked = bool(
+            verdicts.unchecked(run, store)
+            and pipeline is not None
+            and verdicts.reference_record(pipeline, store, compute=False) is not None
+        )
+        got = None if unchecked else verdicts.word_of(run, store)
+        seal = verdicts.seal_of(run, store) if got else None
+    except Exception:  # noqa: BLE001 - a verdict that cannot be read is not listed; the run's page says why
+        unchecked, got, seal = False, None, None
+    return {
         "unchecked": unchecked,
         "word": got[0] if got else "",
         "word_at": got[1] if got else "",
@@ -456,9 +483,19 @@ def _steps_kept(run) -> list | None:
     return got if isinstance(got, list) else None
 
 
+def recorded_at(receipt: dict) -> str | None:
+    """When a step's receipt says it was recorded: its `time.ended`, else its `time.started`; None where it says neither."""
+    time = receipt.get("time")
+    if not isinstance(time, dict):
+        return None
+    return next((time[k] for k in ("ended", "started") if isinstance(time.get(k), str)), None)
+
+
 def _writes(receipt: dict) -> list[dict]:
-    """A step's store writes as the index keeps them: store, the key's digest or the key in plain, version, digest."""
+    """A step's store writes as the index keeps them: store, the key's digest or the key in plain, version, digest, and
+    when the write was recorded (`recorded`, its step's `recorded_at`), so lineage can order the writers."""
     out = []
+    at = recorded_at(receipt)
     for e in receipt.get("state_writes") or [] if isinstance(receipt.get("state_writes"), list) else []:
         if not isinstance(e, dict) or not isinstance(e.get("store"), str):
             continue
@@ -466,8 +503,45 @@ def _writes(receipt: dict) -> list[dict]:
         for k in ("key_digest", "key", "version", "digest"):
             if isinstance(e.get(k), str):
                 w[k] = e[k]
+        if at is not None:
+            w["recorded"] = at
         out.append(w)
     return out
+
+
+def _reads(receipt: dict) -> list[dict]:
+    """A step's store reads as the index keeps them, as its writes are kept (`_writes`), with `found` where the read
+    found nothing and the version's kind: so lineage can join a later run's read to an earlier run's write."""
+    out = []
+    at = recorded_at(receipt)
+    for e in receipt.get("state_reads") or [] if isinstance(receipt.get("state_reads"), list) else []:
+        if not isinstance(e, dict) or not isinstance(e.get("store"), str):
+            continue
+        r = {"store": e["store"]}
+        for k in ("key_digest", "key", "version", "version_kind", "digest", "found"):
+            if isinstance(e.get(k), str):
+                r[k] = e[k]
+        if at is not None:
+            r["recorded"] = at
+        out.append(r)
+    return out
+
+
+def _input_trust(receipt: dict) -> list[list]:
+    """[name, trust class as recorded (or ""), undeclared] for each input of the step: undeclared where the stage lists
+    `trust` in its `assertions.undeclared`, its class then recorded at the cautious default."""
+    assertions = receipt.get("assertions")
+    listed = assertions.get("undeclared") if isinstance(assertions, dict) else None
+    undeclared = isinstance(listed, list) and "trust" in listed
+    return [
+        [
+            str(i.get("name", "")),
+            str(i.get("trust_class", "")) if isinstance(i.get("trust_class"), str) else "",
+            undeclared,
+        ]
+        for i in receipt.get("inputs") or []
+        if isinstance(i, dict) and isinstance(i.get("name"), str)
+    ]
 
 
 #: The index a drawing of the store's pages reads (`drawing`), so a page asks the index, never the store's records; and

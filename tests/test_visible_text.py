@@ -2723,6 +2723,12 @@ _SDK_090 = "the comparison names the installed SDK, 0.9.0"
 EXPLAINED.setdefault("diff[held-a,held-b]", {}).setdefault("new", {}).update(
     dict.fromkeys(["Compared with onetrace 0.9.0, build wheel:<hex>, at <time>."], _SDK_090)
 )
+#: 0.9.1 since the pins moved to its release on PyPI (console 1.0), installed by tools/install_pinned.py. Measured,
+#: not typed.
+_SDK_091 = "the comparison names the installed SDK, 0.9.1"
+EXPLAINED.setdefault("diff[held-a,held-b]", {}).setdefault("new", {}).update(
+    dict.fromkeys(["Compared with onetrace 0.9.1, build wheel:<hex>, at <time>."], _SDK_091)
+)
 #: onetrace 0.8.0 records the runs made here in format 0.5, and onetrace-verify 0.8.0 checks them: the format each
 #: run page names and the receipts as recorded. Each block is its format 0.4 entry above with the format's minor
 #: 0.5 (console 0.8.0). Generated from the measured difference.
@@ -2791,6 +2797,32 @@ _FORMAT_05_PAGES = {
 for _page, _kinds in _FORMAT_05_PAGES.items():
     for _kind, _texts in _kinds.items():
         EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _FORMAT_05))
+
+#: 0.10.0 since the pins moved to its release on PyPI (console 1.0), installed by tools/install_pinned.py. Measured,
+#: not typed.
+_SDK_0100 = "the comparison names the installed SDK, 0.10.0"
+EXPLAINED.setdefault("diff[held-a,held-b]", {}).setdefault("new", {}).update(
+    dict.fromkeys(["Compared with onetrace 0.10.0, build wheel:<hex>, at <time>."], _SDK_0100)
+)
+#: onetrace 0.10.0 records the runs made here in format 0.6, and onetrace-verify 0.10.0 checks them. Each text is its
+#: format 0.5 entry above with the format's minor 0.6 and the one member 0.6 adds where a stage leaves its output's
+#: trust unstated, as these stages do: `output_trust` in `assertions.undeclared`. Measured: nothing else moves.
+_FORMAT_06 = "the runs made here are recorded in format 0.6 and checked by onetrace-verify 0.10.0 (console 1.0)"
+_UNDECLARED_TRUST = ('"assertions":{}', '"assertions":{"undeclared":["output_trust"]}')
+
+
+def _as_06(text: str) -> str:
+    for old, new in (
+        ("stage-receipt-chain/0.5", "stage-receipt-chain/0.6"),
+        ("stage-receipt/0.5", "stage-receipt/0.6"),
+    ):
+        text = text.replace(old, new)
+    return text.replace(*_UNDECLARED_TRUST)
+
+
+for _page, _kinds in _FORMAT_05_PAGES.items():
+    for _kind, _texts in _kinds.items():
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(map(_as_06, _texts), _FORMAT_06))
 
 #: Format 0.5's kinds and agents (console 0.9): the runs made here, in format 0.5, record no kind and no run agent,
 #: so each step's line reads "kind not recorded" and the run's head "The run's agent: not recorded". Measured, not
@@ -4110,3 +4142,379 @@ for _run, _other in (("forged", "nb2-cand"), ("held-b", "nb2-base")):
     EXPLAINED.setdefault(f"run[{_run}]/case.html + run[{_run}]/proof.html", {}).setdefault("new", {})[
         f"Not compared. The run it would be compared with is {_other}, the most recent earlier run of this pipeline."
     ] = _NOT_HELD
+
+
+#: The Overview's pipelines table moves, as it was, to a page of its own, linked from the left menu after Runs; each
+#: pipeline card states its latest received time. Measured from the difference, not typed.
+_PIPELINES_PAGE = "the Overview's pipelines table moved, as it was, to its own page, /pipelines.html"
+EXPLAINED.setdefault("home.html + counts.html", {}).setdefault("gone", {}).update(
+    dict.fromkeys(
+        [
+            "0 of 1",
+            "0 of 3",
+            "1 of 1",
+            "1 of 3",
+            "2 of 3",
+            "Declared stages",
+            "Pipeline",
+            "Pipelines · 2",
+            "Runs",
+            "alpha → beta",
+            "zeta → alpha → join",
+        ],
+        _PIPELINES_PAGE,
+    )
+)
+EXPLAINED.setdefault("home.html + counts.html", {}).setdefault("new", {}).update(
+    {"Latest received by this console: <time>": "each pipeline card states its latest received time"}
+)
+NEW_PAGES["pipelines.html"] = _PIPELINES_PAGE
+
+
+#: 1.0's sealed pages: a runs list is no longer sealed, so its fingerprint, the command to check it and its "Check it
+#: yourself" fold are gone, and it says it isn't sealed in their place; a run's sealed pages label each section fixed at
+#: sealing ("As at sealing", linked to its current state) and say what the fingerprint covers (`sealed`). Measured, not
+#: typed.
+_SEALED_10 = "1.0's sealing: runs lists unsealed, sealed sections labelled as at sealing, what a fingerprint covers"
+_SEALED_10_PAGES: dict[str, dict[str, list[str]]] = {
+    "executions-all.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-all.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-changed-vs-baseline.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-changed-vs-baseline.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-contradicts.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-contradicts.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-could-not-check.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-could-not-check.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-missing-a-declared-stage.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-missing-a-declared-stage.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-missing-not-established.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-missing-not-established.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-most-recent.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-most-recent.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-needs-attention.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-needs-attention.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-not-checked.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-not-checked.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-nothing-missing.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-nothing-missing.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-pipeline-p1.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-pipeline-p1.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-pipeline-p2.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-pipeline-p2.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-records-agree.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-records-agree.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "executions-run-id-reused.html": {
+        "gone": [
+            "Check it yourself",
+            "Computed over this file with the fingerprint's own 64 characters set to zeros. To repeat it without us:",
+            "This file's fingerprint: <hex>",
+            "python3 -c \"import hashlib,re,sys;b=open(sys.argv[1],'rb').read();m=re.findall(rb'<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->',b);assert len(m)==1,'expected exactly one fingerprint';z=b.replace(b'<!--fingerprint-->'+m[0],b'<!--fingerprint-->'+b'0'*64);print('matches' if hashlib.sha256(z).hexdigest()==m[0].decode() else 'DOES NOT MATCH')\" executions-run-id-reused.html",
+        ],
+        "new": [
+            "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are sealed."
+        ],
+    },
+    "run[forged]/answer.html": {
+        "new": [
+            "As at sealing, <time>. As it is now",
+            "This fingerprint covers this page's bytes only. The run's evidence is checked by its record digest and receipt.",
+        ]
+    },
+    "run[forged]/case.html + run[forged]/proof.html": {
+        "new": [
+            "As at sealing, <time>. As it is now",
+            "This fingerprint covers this page's bytes only. The run's evidence is checked by its record digest and receipt.",
+        ]
+    },
+    "run[held-a]/answer.html": {
+        "new": [
+            "As at sealing, <time>. As it is now",
+            "This fingerprint covers this page's bytes only. The run's evidence is checked by its record digest and receipt.",
+        ]
+    },
+    "run[held-a]/case.html + run[held-a]/proof.html": {
+        "new": [
+            "As at sealing, <time>. As it is now",
+            "This fingerprint covers this page's bytes only. The run's evidence is checked by its record digest and receipt.",
+        ]
+    },
+    "run[held-b]/answer.html": {
+        "new": [
+            "As at sealing, <time>. As it is now",
+            "This fingerprint covers this page's bytes only. The run's evidence is checked by its record digest and receipt.",
+        ]
+    },
+    "run[held-b]/case.html + run[held-b]/proof.html": {
+        "new": [
+            "As at sealing, <time>. As it is now",
+            "This fingerprint covers this page's bytes only. The run's evidence is checked by its record digest and receipt.",
+        ]
+    },
+    "run[preview]/case.html + run[preview]/proof.html": {
+        "new": [
+            "As at sealing, <time>. As it is now",
+            "This fingerprint covers this page's bytes only. The run's evidence is checked by its record digest and receipt.",
+        ]
+    },
+    "run[r11]/answer.html": {
+        "new": [
+            "As at sealing, <time>. As it is now",
+            "This fingerprint covers this page's bytes only. The run's evidence is checked by its record digest and receipt.",
+        ]
+    },
+    "run[r11]/case.html + run[r11]/proof.html": {
+        "new": [
+            "As at sealing, <time>. As it is now",
+            "This fingerprint covers this page's bytes only. The run's evidence is checked by its record digest and receipt.",
+        ]
+    },
+}
+for _page, _kinds in _SEALED_10_PAGES.items():
+    for _kind, _texts in _kinds.items():
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _SEALED_10))
+#: The run's unsealed page, beside its sealed ones (`sealed.COMPARED`).
+for _run in ("forged", "held-a", "held-b", "r11"):
+    NEW_PAGES[f"run[{_run}]/compared.html"] = "the run's unsealed page: what its sealed pages fixed at sealing, as now"
+
+
+#: 1.0's trail on every page of a run (`trail`): three steps, each with its status in words its page already says.
+#: Measured, not typed.
+_TRAIL_10 = "1.0's trail: locate the change, inspect the model, check the record, each with its status"
+_TRAIL_10_PAGES: dict[str, dict[str, list[str]]] = {
+    "run[forged]/answer.html": {
+        "new": [
+            "1. Locate the change Steps are on Proof: this run contradicts its record",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Contradicts its record",
+        ]
+    },
+    "run[forged]/authorization.html": {
+        "new": [
+            "1. Locate the change Steps are on Proof: this run contradicts its record",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Contradicts its record",
+        ]
+    },
+    "run[forged]/case.html + run[forged]/proof.html": {
+        "new": [
+            "1. Locate the change Steps are on Proof: this run contradicts its record",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Contradicts its record",
+        ]
+    },
+    "run[held-a]/answer.html": {
+        "new": [
+            "1. Locate the change The run step by step · Comparisons of this run",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Records agree",
+        ]
+    },
+    "run[held-a]/authorization.html": {
+        "new": [
+            "1. Locate the change The run step by step · Comparisons of this run",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Records agree",
+        ]
+    },
+    "run[held-a]/case.html + run[held-a]/proof.html": {
+        "new": [
+            "1. Locate the change The run step by step · Comparisons of this run",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Records agree",
+        ]
+    },
+    "run[held-b]/answer.html": {
+        "new": [
+            "1. Locate the change Steps are on Proof: this run contradicts its record",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Contradicts its record",
+        ]
+    },
+    "run[held-b]/authorization.html": {
+        "new": [
+            "1. Locate the change Steps are on Proof: this run contradicts its record",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Contradicts its record",
+        ]
+    },
+    "run[held-b]/case.html + run[held-b]/proof.html": {
+        "new": [
+            "1. Locate the change Steps are on Proof: this run contradicts its record",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Contradicts its record",
+        ]
+    },
+    "run[preview]/case.html + run[preview]/proof.html": {
+        "new": [
+            "1. Locate the change The run step by step · Comparisons of this run",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Couldn't check",
+        ]
+    },
+    "run[r11]/answer.html": {
+        "new": [
+            "1. Locate the change The run step by step · Comparisons of this run",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Not checked",
+        ]
+    },
+    "run[r11]/authorization.html": {
+        "new": [
+            "1. Locate the change The run step by step · Comparisons of this run",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Not checked",
+        ]
+    },
+    "run[r11]/case.html + run[r11]/proof.html": {
+        "new": [
+            "1. Locate the change The run step by step · Comparisons of this run",
+            "2. Inspect the model This run records no model call",
+            "3. Check the record Not checked",
+        ]
+    },
+}
+for _page, _kinds in _TRAIL_10_PAGES.items():
+    for _kind, _texts in _kinds.items():
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _TRAIL_10))
+
+_SCROLL_LABEL_10 = "1.0's scroll boxes: each named above it, in the words its region is named by"
+_SCROLL_LABEL_10_PAGES: dict[str, list[str]] = {
+    "executions-all.html": ["The runs"],
+    "executions-contradicts.html": ["The runs"],
+    "executions-most-recent.html": ["The runs"],
+    "executions-needs-attention.html": ["The runs"],
+    "executions-not-checked.html": ["The runs"],
+    "executions-nothing-missing.html": ["The runs"],
+    "executions-pipeline-p1.html": ["The runs"],
+    "executions-pipeline-p2.html": ["The runs"],
+    "executions-records-agree.html": ["The runs"],
+    "executions-run-id-reused.html": ["The runs"],
+    "home.html + counts.html": ["Recent runs", "Runs by day"],
+    "incidents-i-contradicts.html": ["The incidents"],
+    "incidents-i-runid-reused.html": ["The incidents"],
+    "incidents.html": ["The incidents"],
+    "run[forged]/case.html + run[forged]/proof.html": ["The steps", "What the evidence establishes"],
+    "run[held-a]/case.html + run[held-a]/proof.html": ["The steps", "What the evidence establishes"],
+    "run[held-b]/case.html + run[held-b]/proof.html": ["The steps", "What the evidence establishes"],
+    "run[preview]/case.html + run[preview]/proof.html": ["The steps", "What the evidence establishes"],
+    "run[r11]/case.html + run[r11]/proof.html": ["The steps", "What the evidence establishes"],
+}
+for _page, _texts in _SCROLL_LABEL_10_PAGES.items():
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(dict.fromkeys(_texts, _SCROLL_LABEL_10))

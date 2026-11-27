@@ -74,3 +74,28 @@ def test_b12_reads_p1_s_kept_input_text_and_its_example_data_label(examined):
     #: As the receipt page writes it: escaped, its apostrophes as &#x27;.
     assert html.escape(EXAMPLE_RECORD, quote=True) in text
     assert "B12" in _statements(text)
+
+
+def test_b3_finds_the_gear_by_its_label_and_not_by_the_frame_s_folds(examined):
+    """B3 holds that a public page draws no settings gear. It finds the gear by its label, the button's
+    `aria-label`: every page's frame folds its banner and its menu with popovers on narrow screens, so a popover
+    is not a gear."""
+    from onetrace_console.frame import fill
+    from onetrace_console.settings_menu import NAME
+    from onetrace_console.viewer.page import FRAME_NAV
+
+    text = SCRIPT.read_text(encoding="utf-8")
+    line = re.search(r"^\$gear = .*$", text, re.M)
+    assert line, "B3's match"
+    marks = re.findall(r"\.Contains\('([^']*)'\)", line.group(0)) + re.findall(
+        r'\.Contains\("([^"]*)"\)', line.group(0)
+    )
+    public = fill(FRAME_NAV.encode(), "home.html", onedoor=False, user=None, public=True, setup_link=True).decode()
+    local = fill(FRAME_NAV.encode(), "home.html", onedoor=False, user=None, setup_link=True).decode()
+    examined(len(marks) + 2, "B3's marks, a public frame and a local one")
+    assert marks == [f'aria-label="{NAME}"'], marks
+    #: A public page's frame draws its folds, and no gear: B3 passes on it.
+    assert 'popovertarget="frame-banner"' in public and 'popovertarget="frame-menu"' in public
+    assert not any(m in public for m in marks)
+    #: A local console's gear is found: B3 would fail on a page that drew it.
+    assert all(m in local for m in marks)

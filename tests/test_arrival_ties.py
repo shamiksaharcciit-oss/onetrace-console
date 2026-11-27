@@ -187,7 +187,7 @@ def test_two_runs_ingested_in_one_second_p1_is_the_first_run_name_across_renders
     from onetrace_console.checks import run_and_record
     from onetrace_console.ingest import accept
     from onetrace_console.overview import pipelines
-    from onetrace_console.render import HOME, render_all, shown_name
+    from onetrace_console.render import PIPELINES, render_all, shown_name
     from onetrace_console.serve import _render_startup_pages
     from onetrace_console.store import Store
     from tests.conftest import REPO, _delivery_paths, make_tar
@@ -219,13 +219,13 @@ def test_two_runs_ingested_in_one_second_p1_is_the_first_run_name_across_renders
     assert [p.label for p in found] == ["P1", "P2"]
     assert [r.key for r in found[0].runs] == [lower.key], "P1 is not the first run name's"
 
-    renders = [_pipeline_rows(render_all(store, generated_at=GENERATED_AT)[HOME]) for _ in range(3)]
+    renders = [_pipeline_rows(render_all(store, generated_at=GENERATED_AT)[PIPELINES]) for _ in range(3)]
     assert renders[0][0] == ("P1", p1_stages), renders[0]
     assert renders[1] == renders[0] and renders[2] == renders[0], "the labels moved between renders"
 
     restarted = Store(root / "store")
     _render_startup_pages(restarted, root)
-    after = _pipeline_rows((root / "pages" / HOME).read_text(encoding="utf-8"))
+    after = _pipeline_rows((root / "pages" / PIPELINES).read_text(encoding="utf-8"))
     assert after == renders[0], "the labels moved across a restart"
 
 

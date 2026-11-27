@@ -1,0 +1,1 @@
+{"assistant_message":{"content":"The claim of 120.00 EUR is within the travel limit of 150.00 EUR: approve it. ","role":"assistant","tool_calls":[]},"finish_reason":"stop","model":"example-scripted-model","usage":{"cache_read_tokens":0,"cache_write_tokens":0,"input_tokens":40,"output_tokens":16,"prompt_tokens":40,"reasoning_tokens":0,"request_count":1,"total_tokens":56}}

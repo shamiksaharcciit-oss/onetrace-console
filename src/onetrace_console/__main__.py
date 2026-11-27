@@ -111,6 +111,11 @@ onetrace-console {version}
   onetrace-console run assign <run key> <team>
                                move one held run to another team, keyed with it;
                                its old address leads to the new for its team.
+  onetrace-console index rebuild | check
+                               with the postgres extra and ONETRACE_CONSOLE_INDEX__DSN
+                               set: build the index from every record in the store, or
+                               print each difference between it and the store (exit 1
+                               on any).
   onetrace-console export-static --runs <key> [<key> ...] --out <new folder>
                                [--fence-terms <file>]
                                the pages the local console serves for those stored runs,
@@ -159,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
         return _scim_recovery(argv[1:])
     if argv and argv[:1] == ["export-static"]:
         return _export_static(argv[1:])
+    if argv[:1] == ["index"]:
+        return _index(argv[1:])
     if argv and argv[0] == "demo":
         from onetrace_console.folder_load import main as load_main
 
@@ -360,6 +367,29 @@ def _cli_audit(config):
         print(f"refusing: {refused[0]}\nfix: {refused[1]}", file=sys.stderr)
         return None
     return audit.audit_for(config, store_root)
+
+
+def _index(argv: list[str]) -> int:
+    """`index rebuild | check`, against the store the configuration names (`index_cli`)."""
+    from onetrace_console import index_cli
+
+    if argv not in (["rebuild"], ["check"]):
+        print(index_cli.USAGE, file=sys.stderr)
+        return 2
+    config = _config_or_none()
+    if config is None:
+        return 2
+    from onetrace_console import index_source
+
+    index_source.use(config)
+    from onetrace_console import pg_auth
+
+    try:
+        pg_auth.start(config)
+    except pg_auth.EntraRefused as e:
+        print(f"refusing: {e}", file=sys.stderr)
+        return 2
+    return index_cli.main(argv, config.store_root)
 
 
 def _config_or_none(*, writes: bool = False):
@@ -649,19 +679,37 @@ def _run_assign(argv: list[str]) -> int:
     from onetrace_console.audit import CLI, AuditRefused
 
     rule = "run assign --unassigned" if argv[0] == "--unassigned" else "run assign"
-    done = []
+    done: list[team_assign.Assigned] = []
     for run in runs:
         new = team_assign.team_key(run, team)
         detail = {"from": run.team or None, "to": team, "rule": rule, "old_key": run.key, "new_key": new}
+        #: `run.assigned` is written only for a move that happened; a refused move is recorded as refused, with its
+        #: reason. A team given a run is a grant of access, never left unrecorded: where its entry can't be written,
+        #: the move is put back.
         try:
-            #: Recorded before the run moves: a team given a run is a grant of access, never made unrecorded.
-            on.record(CLI, "run.assigned", run.key, detail)
-            done.append(team_assign.assign(store, store_root, replace(run), team))
-        except (team_assign.AssignRefused, AuditRefused) as e:
+            got = team_assign.assign(store, store_root, replace(run), team)
+        except team_assign.AssignRefused as e:
+            refused = f"refusing: {e}"
+            try:
+                on.record(CLI, "run.assign_refused", run.key, {**detail, "reason": str(e)})
+            except AuditRefused as not_recorded:
+                refused += f" The refusal is not recorded either: {not_recorded}"
             for got in done:
                 print(f"{got.old_key} -> {got.new_key}: {got.old_team or 'no team'} -> {got.team}")
-            print(f"refusing: {e}", file=sys.stderr)
+            print(refused, file=sys.stderr)
             return 1
+        try:
+            on.record(CLI, "run.assigned", run.key, detail)
+        except AuditRefused as e:
+            team_assign.put_back(store, run, got)
+            for kept in done:
+                print(f"{kept.old_key} -> {kept.new_key}: {kept.old_team or 'no team'} -> {kept.team}")
+            print(
+                f"refusing: {e}; run {run.key} is put back, and stays {run.team or 'without a team'}'s.",
+                file=sys.stderr,
+            )
+            return 1
+        done.append(got)
     for got in done:
         print(f"{got.old_key} -> {got.new_key}: {got.old_team or 'no team'} -> {got.team}")
     print(f"{len(done)} run{'s' if len(done) != 1 else ''} given to {team}; start the console to draw their pages.")

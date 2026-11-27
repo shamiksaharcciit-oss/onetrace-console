@@ -30,3 +30,11 @@ __pycache__/
 
 # The recorder's lock file, left beside a finished run; not part of the run.
 examples/reference-demo/runs/*/.lock
+
+# Terraform's state and working folder: the Azure state holds the Files share's key, so state lives only in a remote,
+# encrypted backend, never in a file here (docs/design/service.md, 4.1).
+*.tfstate
+*.tfstate.*
+# The deployer's backend file, which names their state's bucket or account: kept by the deployer, never committed.
+*.tfbackend
+.terraform/

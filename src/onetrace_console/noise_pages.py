@@ -5,7 +5,7 @@ its build, and no form. Each press is one change, recorded in the audit log befo
 from __future__ import annotations
 
 from onetrace_console import noise
-from onetrace_console.words import escape
+from onetrace_console.words import escape, scroll_region
 
 POST_PATH = "/noise"
 TITLE = "Noise fields · {label}"
@@ -29,6 +29,8 @@ ADDED = "Marked noise: {step} · {path}."
 REMOVED = "No longer noise: {step} · {path}."
 NOT_SAVED = "Not saved: {why}."
 COLUMNS = ("Step", "Path", "Matches")
+#: The table's region, named above it and for a screen reader (`words.scroll_region`).
+REGION = "The fields marked noise"
 
 
 def pipeline_by_label(store, label: str):
@@ -97,8 +99,12 @@ def body(store, pipeline, *, public: bool, said: str = "", refused: str = "") ->
         "" if public else '<th><span class="visually-hidden">Action</span></th>'
     )
     table = (
-        f'<div class="scroll-x"><table class="timeline" data-section="noise-fields"><thead><tr>{head}</tr></thead>'
-        f"<tbody>{''.join(rows)}</tbody></table></div>"
+        scroll_region(
+            f'<table class="timeline" data-section="noise-fields"><thead><tr>{head}</tr></thead>'
+            f"<tbody>{''.join(rows)}</tbody></table>",
+            REGION,
+            "noise-fields",
+        )
         if rows
         else f'<p data-noise="none">{escape(NONE_YET)}</p>'
     )
@@ -129,11 +135,17 @@ def body(store, pipeline, *, public: bool, said: str = "", refused: str = "") ->
 
 
 def page(store, pipeline, *, public: bool, said: str = "", refused: str = "") -> str:
+    from onetrace_console.pipeline_pages import with_tabs
     from onetrace_console.render import _document
 
-    return _document(
-        TITLE.format(label=pipeline.label),
-        f'<div class="cp" data-page="noise">{body(store, pipeline, public=public, said=said, refused=refused)}</div>',
+    return with_tabs(
+        _document(
+            TITLE.format(label=pipeline.label),
+            f'<div class="cp" data-page="noise">{body(store, pipeline, public=public, said=said, refused=refused)}</div>',
+        ),
+        pipeline,
+        "Noise fields",
+        up="../../",
     )
 
 

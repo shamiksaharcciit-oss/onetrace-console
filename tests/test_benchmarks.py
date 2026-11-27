@@ -63,7 +63,10 @@ def test_the_demo_s_benchmarks_are_each_compared_pipeline_s_baseline(demo, exami
     marks = benchmarks.marks(store)
     examined(len(runs), "runs")
     assert set(NAMED) <= set(BENCHMARKS)
-    assert len(BENCHMARKS) == len({a.split("-")[0] for a, _b in COMPARISONS})
+    from onetrace_console.demo_store import runs as specs
+
+    pipeline = {s.folder: s.pipeline for s in specs()}
+    assert len(BENCHMARKS) == len({pipeline[a] for a, _b in COMPARISONS})
     folders = {k: r.folder.rsplit("/", 1)[-1].rsplit("\\", 1)[-1] for k, r in ((r.key, r) for r in runs.values())}
     assert sorted(folders[k] for k in marks) == sorted(BENCHMARKS)
     for _key, m in marks.items():
@@ -369,7 +372,8 @@ def test_mark_and_undo_on_a_local_console(demo, tmp_path, examined):
         c.until("onetrace-console serving on")
         marked = post(f"run={run.key}&mark=yes", json.dumps({"note": "after the firmware change"}).encode())
         mark_file = json.loads((store.root / "benchmarks" / f"{run.key}.json").read_text(encoding="utf-8"))
-        with urllib.request.urlopen(f"{base}/runs/{run.key}/case.html", timeout=limit(60)) as r:
+        #: The run's sealed What changed page is never drawn again: the mark is shown on its unsealed page.
+        with urllib.request.urlopen(f"{base}/runs/{run.key}/compared.html", timeout=limit(60)) as r:
             page = r.read().decode("utf-8")
         refused = [
             post(f"run={run.key}&mark=maybe"),

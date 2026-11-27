@@ -35,6 +35,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
@@ -43,6 +44,7 @@ from typing import cast
 from onetrace_console.bounded_json import TooDeep, ingest_refusal, load_json_bounded
 from onetrace_console.preview import PREVIEW_NOT_INGESTED, is_format_refusal, preview_not_run_row
 from onetrace_console.staging import StagingError, ask_the_verifier, staging, write_delivery
+from onetrace_console.storage import Busy
 from onetrace_console.store import SameFileError, Store, StoredRun, StoreError, digest, folder_key, run_key
 from onetrace_console.viewer.depth import MAX_JSON_DEPTH
 
@@ -74,7 +76,11 @@ from onetrace_console.viewer.depth import MAX_JSON_DEPTH
 #: 0.5 is what onetrace 0.8 writes, and onetrace-verify 0.8 reads it. Its new members are shown as the
 #: check's own rows say them, as 0.3's are. A recovered close receipt (kind `close-recovered`) is not a
 #: close receipt, as the verbs read it, so it is not set aside.
+#: 0.6 is what onetrace 0.10 writes. Only onetrace-verify 0.10 or later checks its new members: 0.9.1 reads a 0.6 run
+#: and passes it without them. So a 0.6 run is stored only where the verifier beside the console checks it
+#: (`NEEDS_VERIFIER`), and refused otherwise, saying which verifier it needs and which is here.
 MANIFEST_FORMATS = (
+    "stage-receipt-chain/0.6",
     "stage-receipt-chain/0.5",
     "stage-receipt-chain/0.4",
     "stage-receipt-chain/0.3",
@@ -83,6 +89,7 @@ MANIFEST_FORMATS = (
     "stage-receipt-chain/0.0-preview",
 )
 RECEIPT_FORMATS = (
+    "stage-receipt/0.6",
     "stage-receipt/0.5",
     "stage-receipt/0.4",
     "stage-receipt/0.3",
@@ -90,6 +97,40 @@ RECEIPT_FORMATS = (
     "stage-receipt/0.1",
     "stage-receipt/0.0-preview",
 )
+
+#: A format, and the onetrace-verify release that first checks it.
+NEEDS_VERIFIER = {"stage-receipt-chain/0.6": (0, 10), "stage-receipt/0.6": (0, 10)}
+VERIFIER_TOO_OLD = "{fmt!r} is checked only by onetrace-verify {need} or later; this console has {have}"
+
+
+def verifier_version() -> str:
+    """The version of onetrace-verify installed beside the console, or "" where none is."""
+    import importlib.metadata as md
+
+    try:
+        return md.version("onetrace-verify")
+    except md.PackageNotFoundError:
+        return ""
+
+
+def verifier_refusal(fmt: object) -> str | None:
+    """Why a run of `fmt` can't be checked here, or None where the verifier beside the console checks it."""
+    need = NEEDS_VERIFIER.get(fmt) if isinstance(fmt, str) else None
+    if need is None:
+        return None
+    have = verifier_version()
+    try:
+        got = tuple(int(x) for x in have.split(".")[:2])
+    except ValueError:
+        got = ()
+    if len(got) == 2 and got >= need:
+        return None
+    return VERIFIER_TOO_OLD.format(
+        fmt=fmt,
+        need=".".join(map(str, need)),
+        have=f"onetrace-verify {have}" if have else "no onetrace-verify",
+    )
+
 
 SUMS_NAME = "SHA256SUMS"
 MANIFEST_NAME = "MANIFEST.json"
@@ -120,6 +161,19 @@ HELD_MISSING = (
     "Not stored: this run is already held, but the console is missing {objects} for "
     "it. A held record is never repaired. Remove the held run, then deliver it again."
 )
+#: A delivery under a held key whose files are not the held run's, byte for byte.
+HELD_OTHER_BYTES = (
+    "Not stored: a run with this run id and chain head is already held, with other bytes. The held run is kept as it "
+    "was. Deliver a changed run under a new run id."
+)
+STORE_BUSY = (
+    "Not stored: the store's folder was in use by another process for longer than this console waits. Deliver it "
+    "again in a moment."
+)
+BEING_WRITTEN = (
+    "Not stored by this replica: another replica of this console is writing this run now. Deliver it again in a "
+    "moment; it will be answered as held."
+)
 
 
 def row(subject: str, check: str, detail: str = "", result: str = "FAIL") -> str:
@@ -147,7 +201,7 @@ class Rejection:
 
 @dataclass(frozen=True, slots=True)
 class Accepted:
-    """201, or 200 for a delivery that was already held.
+    """200, for a run stored now and for one that was already held alike: the answer's `stored` says which.
 
     `created` is False when the identity `(run_id, chain_head)` was already stored: the
     note says a repeat delivery is "acknowledged and not stored again".
@@ -155,7 +209,19 @@ class Accepted:
 
     run: StoredRun
     created: bool
-    status: int = 201
+    status: int = 200
+
+
+def _other_bytes(files: dict[str, bytes], held: StoredRun) -> bool:
+    """True where the delivered files are not the held run's: each path and its bytes' sha256 against the held
+    record's listing, which keys every file by that sha256. The archive's own bytes are not compared: two tools
+    packing the same folder write different archives of the same files."""
+    return sorted((path, digest(blob)) for path, blob in files.items()) != sorted(held.listing)
+
+
+def _held_with_other_bytes() -> Rejection:
+    rows = [row("store", "a delivery under a held run's key holds that run's files, byte for byte")]
+    return Rejection(tuple(rows), body=HELD_OTHER_BYTES + "\n", status=409)
 
 
 #: Refused unconditionally -- not "if the target escapes",
@@ -607,6 +673,8 @@ def accept(
     run_folder: str = "",
     shared_head: bool = False,
     team: str = "",
+    claim: Callable[[str], bool] | None = None,
+    release: Callable[[str], None] | None = None,
 ) -> Accepted | Rejection:
     """Validate a delivery completely, then store it completely, or store nothing.
 
@@ -627,6 +695,10 @@ def accept(
     `team`: the team the delivery is the run of, with teams configured: its token's, or the watched
     folder's. The run is keyed with it, and "already held" and "run_id reused" are read within it alone, so neither
     answer tells one team that another holds the run.
+
+    `claim`, with replicas: taken with the run's key before anything of a new run is written, True for the one replica
+    that writes it. Where another holds it, the run is answered as held if it is stored by then, and otherwise refused
+    with 503, to be delivered again. Where the write fails after the claim, `release` lets the claim go.
     """
     headers = {k.lower(): v for k, v in (headers or {}).items()}
     try:
@@ -641,6 +713,8 @@ def accept(
         rows.append(
             row(MANIFEST_NAME, "format is one this store implements", f"{fmt!r} is not among {list(MANIFEST_FORMATS)}")
         )
+    elif (too_old := verifier_refusal(fmt)) is not None:
+        rows.append(row(MANIFEST_NAME, "format is one this console's verifier checks", too_old))
     #: `run_id` and `chain_head` ABSENT is case (b), "the format cannot be parsed": the
     #: declared format requires both, and a manifest without them cannot be read as that
     #: format at all -- there is no identity to store the run under. That is a different
@@ -726,6 +800,8 @@ def accept(
                     f"{receipt_format!r} is not among {list(RECEIPT_FORMATS)}",
                 )
             )
+        elif (too_old := verifier_refusal(receipt_format)) is not None:
+            rows.append(row(held, "format is one this console's verifier checks", too_old))
         if receipt_format in RECEIPT_FORMATS and i == last_entry and i > 0 and is_close(receipt):
             pass
         elif receipt_format in RECEIPT_FORMATS:
@@ -863,6 +939,8 @@ def accept(
             #: nothing is stored: a held record is never repaired.
             rows = [row("store", "the stored record of this run holds every object it names", ", ".join(gone))]
             return Rejection(tuple(rows), body=HELD_MISSING.format(objects=", ".join(gone)) + "\n", status=409)
+        if _other_bytes(files, stored):
+            return _held_with_other_bytes()
         # "A second delivery with the same identity is acknowledged and not stored again."
         return Accepted(run=stored, created=False, status=200)
 
@@ -878,32 +956,53 @@ def accept(
     #: every run's record.
     from onetrace_console.viewer.model import LIST_CAP
 
-    listing: list[tuple[str, str]] = []
-    for path, blob in files.items():
-        listing.append((path, store.put(blob)))
+    if claim is not None and not claim(key):
+        #: Another replica holds this delivery's claim and writes it: held where it has, else said, and retryable.
+        stored = store.get_run(key)
+        if stored is not None:
+            if _other_bytes(files, stored):
+                return _held_with_other_bytes()
+            return Accepted(run=stored, created=False, status=200)
+        rows = [row("store", "one replica writes a run delivered to several", "another replica is writing it now")]
+        return Rejection(tuple(rows), body=BEING_WRITTEN + "\n", status=503)
+    try:
+        listing: list[tuple[str, str]] = []
+        for path, blob in files.items():
+            listing.append((path, store.put(blob)))
 
-    run = StoredRun(
-        key=key,
-        run_id=run_id,
-        chain_head=chain_head,
-        format=fmt,
-        listing=tuple(listing),
-        received_at=received_at or datetime.now(UTC).isoformat(timespec="seconds"),
-        flags=tuple(flags),
-        pipeline=digest(files[MANIFEST_NAME]),
-        declared_stages=tuple(declared[:LIST_CAP]),
-        declared_digest=digest(json.dumps(declared).encode("ascii")) if declared else "",
-        stage_count=len(declared),
-        #: The receipts delivered: files the chain names that the delivery holds and that are
-        #: receipts, each once. Not the chain's entries -- a run missing two receipt files read
-        #: "3 of 3" on Home -- nor any file it names.
-        recorded_count=len(receipts),
-        **delivered_and_retries(attempts, seen_declared),
-        folder=run_folder,
-        team=team,
-    )
-    store.put_run(run)
-    return Accepted(run=run, created=True)
+        run = StoredRun(
+            key=key,
+            run_id=run_id,
+            chain_head=chain_head,
+            format=fmt,
+            listing=tuple(listing),
+            received_at=received_at or datetime.now(UTC).isoformat(timespec="seconds"),
+            flags=tuple(flags),
+            pipeline=digest(files[MANIFEST_NAME]),
+            declared_stages=tuple(declared[:LIST_CAP]),
+            declared_digest=digest(json.dumps(declared).encode("ascii")) if declared else "",
+            stage_count=len(declared),
+            #: The receipts delivered: files the chain names that the delivery holds and that are
+            #: receipts, each once. Not the chain's entries -- a run missing two receipt files read
+            #: "3 of 3" on Home -- nor any file it names.
+            recorded_count=len(receipts),
+            **delivered_and_retries(attempts, seen_declared),
+            folder=run_folder,
+            team=team,
+        )
+        store.put_run(run)
+        return Accepted(run=run, created=True)
+    except Busy as e:
+        #: Another process held a name in the store's folder past the bound (Windows): nothing of the run is recorded,
+        #: and it can be delivered again.
+        if claim is not None and release is not None:
+            release(key)
+        rows = [row("store", "the store's folder can be written", str(e))]
+        return Rejection(tuple(rows), body=STORE_BUSY + "\n", status=503)
+    except BaseException:
+        if claim is not None and release is not None:
+            release(key)
+        raise
 
 
 def bundle(run: StoredRun, store: Store, *, public: bool = False) -> bytes:

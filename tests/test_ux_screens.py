@@ -97,12 +97,18 @@ _ENGINE_CORE_ROW = re.compile(
 ENGINE_CORE_FIELD = re.compile(r"(?<![A-Za-z0-9_.])engine\.settings\.engine_core(?![A-Za-z0-9_]|\.[A-Za-z0-9_])")
 
 
+#: The one distribution name holding the word that a page shows as a record lists it: a hooked library in a run's
+#: `auto.hooks` (P15's runs, recorded by onetrace-auto, list LangChain's base library), passed over whole and only so.
+HOOKED_LIBRARY = re.compile(r"\blangchain-co" r"re\b")
+
+
 def scanned_text(html: str) -> str:
     """A page's text as the word scan reads it (`NOT_ON_A_PAGE`): `_text`, less exactly the verifier's own
-    engine-setting label in a row of the verifier's output the page quotes as written, and less that setting's field
-    name whole (`ENGINE_CORE_FIELD`). Nowhere else is the word passed over."""
+    engine-setting label in a row of the verifier's output the page quotes as written, less that setting's field
+    name whole (`ENGINE_CORE_FIELD`), and less the one hooked library's name that holds the word (`HOOKED_LIBRARY`).
+    Nowhere else is the word passed over."""
     text = _text(_VERIFIER_OUTPUT.sub(lambda m: m[1] + _ENGINE_CORE_ROW.sub(r"\1\2", m[2]) + m[3], html))
-    return ENGINE_CORE_FIELD.sub(" ", text)
+    return HOOKED_LIBRARY.sub(" ", ENGINE_CORE_FIELD.sub(" ", text))
 
 
 def split_words(text: str) -> list[str]:
@@ -216,8 +222,10 @@ def test_a_topology_note_raises_no_incident(demo, examined):
 
 def test_where_it_changed_names_the_first_difference_the_graph_marks(demo, examined):
     _base, root, keys, _cmp = demo
-    html = (root / "pages" / "runs" / keys["query-day2"] / "case.html").read_text(encoding="utf-8")
-    examined(1, "the compared run's page")
+    #: The run's sealed What changed page is fixed when the run is stored; the comparison made after it is drawn on the
+    #: run's unsealed page (`sealed`).
+    html = (root / "pages" / "runs" / keys["query-day2"] / "compared.html").read_text(encoding="utf-8")
+    examined(1, "the compared run's unsealed page")
     section = _section(html, "changed")
     assert "These verdicts come from the latest comparison" in _text(html)
     assert "No comparison with another run was made" not in section, section
@@ -266,8 +274,13 @@ def test_no_page_names_a_person(demo, examined):
 
 def _less_this_python(text: str, python: str) -> str:
     """`text` with the path of the Python the console runs from read as `<python>`: a local console's
-    install line names it, and it is the host's path, not words the console writes."""
-    return text.replace(python, "<python>") if python else text
+    install line names it, and it is the host's path, not words the console writes. It is passed over as written
+    and as the scan reads it (`tools.visible_text.normalise`), where a run of hex digits in it reads `<hex>`."""
+    from tools.visible_text import normalise
+
+    if not python:
+        return text
+    return text.replace(python, "<python>").replace(normalise(python), "<python>")
 
 
 @pytest.mark.parametrize("what", sorted(NOT_ON_A_PAGE))
@@ -290,6 +303,17 @@ def test_sabotage_only_this_python_s_own_path_is_passed_over(examined):
     assert not scan.findall(_less_this_python(said, python))
     assert scan.findall(_less_this_python(f"{said} (the {word} build)", python))
     assert scan.findall(_less_this_python(said, "/usr/bin/python3"))
+
+
+def test_a_python_path_the_scan_reads_with_a_marker_is_still_passed_over(examined):
+    """A page is read with each run of 8 or more hex digits as `<hex>` (`tools/visible_text.py`); a Python whose
+    path holds such a run is still this Python, and is passed over as the scan reads it, and nothing beside it is."""
+    word, scan = "AADP", NOT_ON_A_PAGE["AADP"]
+    python = f"/opt/{word}/run-0123abcd/venv/bin/python"
+    examined(2, "pages read")
+    page = f"<main><p>Install it into the Python this console runs from:</p><pre><code>{python} -m pip install x</code></pre>"
+    assert not scan.findall(_less_this_python(scanned_text(page + "</main>"), python))
+    assert scan.findall(_less_this_python(scanned_text(f"{page}<p>the {word} build</p></main>"), python))
 
 
 def month_problems(pages: dict[str, str]) -> dict[str, list[str]]:

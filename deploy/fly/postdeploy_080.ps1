@@ -104,7 +104,9 @@ Check "B1 Lead badge: each kept explanation reads 'Lead: where to look first'" (
 $code = @($kept | Where-Object { $pages[$_] -match '<p data-claim-text>[^<]*(?:<(?!/p>)[^<]*)*<code>' })
 Check "B2 backticks as code: each kept explanation's claims hold <code>" ($code.Count -eq $expectKept) "$($code.Count)"
 $all = @{ "/" = $front.Body; "/comparisons.html" = $comps.Body } + $pages
-$gear = @($all.Keys | Where-Object { $all[$_].Contains("popovertarget") -or $all[$_].Contains("gear-mark") })
+# B3 finds the gear by its label: every page's frame folds its banner and its menu with popovers on narrow screens,
+# so a popover is not a gear.
+$gear = @($all.Keys | Where-Object { $all[$_].Contains('aria-label="Settings"') })
 Check "B3 no settings gear on a public page (home, comparisons, $($diffs.Count) comparisons)" ($gear.Count -eq 0) ($gear -join ", ")
 $r = Get-Page "/neighbours/setup"
 Check "B4 a public console has no neighbours setup page: /neighbours/setup answers 404" ($r.Status -eq 404) "$($r.Status)"

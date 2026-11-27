@@ -11,3 +11,20 @@ ruff==0.17.4
 mypy==2.4.1
 # The [otlp] extra's package, so the suite sends a trace in protobuf: the newest of the extra's range.
 opentelemetry-proto==1.45.2
+# The S3 backend's conformance suite (tests/test_storage_s3.py) runs against moto, S3 in process, with boto3 and
+# botocore as the [s3] extra pins them, and cryptography, cffi and pycparser as requirements.lock does.
+boto3==1.43.125
+botocore==1.43.125
+moto[s3]==5.2.5
+cryptography==50.0.1
+cffi==2.1.1
+pycparser==3.0
+# The Azure Blob backend's conformance suite (tests/test_storage_azure.py) runs against a fake of the Azure SDK's
+# transport, with azure-storage-blob as the [azure] extra pins it.
+azure-storage-blob==12.31.1
+azure-core==1.41.0
+# The Postgres index's tests (tests/test_index_pg.py) run against a PostgreSQL, with psycopg as the [postgres] extra
+# pins it.
+psycopg[binary]==3.3.8
+# The deploy files' tests (tests/test_deploy_service.py) parse the Terraform as HCL.
+python-hcl2==8.1.4

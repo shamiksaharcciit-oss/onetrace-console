@@ -2,6 +2,348 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-27
+
+### Console 1.0 at a glance
+
+These are the release notes for console 1.0; every change is set out under Added, Changed and Fixed below. Its
+version and date are in the heading above.
+
+- **What 1.0 adds.** Sealed pages written once and never changed, with each run's unsealed page beside them; the
+  answer trail and the finding card on every run and comparison; format 0.6, what onetrace 0.10 writes; a service
+  mode, below; sign-in behind a TLS-terminating load balancer; and Settings as a page.
+- **Upgrading: sealed pages.** A run's What changed, Proof and answer trail are sealed. Console 0.9.x sealed them
+  again at every start and on every comparison stored, so a fingerprint 0.9.x printed can be stale before any
+  upgrade. From 1.0 a sealed page is written once and never changed, and a page last sealed by 0.9.x keeps that seal.
+  The whole note is under Changed, "Sealed pages are written once and never changed".
+- **Format 0.6.** 1.0 stores formats 0.3 to 0.6. It checks a 0.6 run with onetrace 0.10 or later beside it, and
+  refuses one (422) with an older verifier, saying which it needs. Console 0.9.x refuses every 0.6 run (422).
+- **The service mode.** The package runs the console as a service: the store kept through one storage interface, in
+  S3 or Azure Blob Storage as well as a folder; a PostgreSQL index; several replicas that share sign-in, ingest and
+  forwarding through PostgreSQL; a trusted TLS proxy in front of them (`tls_proxy.trusted`); and, on Azure, signing in
+  to PostgreSQL with a Microsoft Entra ID token in place of a password. Each part is tested in CI against fakes and
+  service containers. Deployment templates and guides for Azure, AWS and Kubernetes come with 1.1.
+- **The `[azure]` extra is supported on Linux only in 1.0.**
+
+### Added
+
+- **Signing in to PostgreSQL with a Microsoft Entra ID token: `index.auth` and `replicas.auth`.** Each is
+  `"password"` by default, unchanged. With `"entra"`, the connection string holds no password; the console gets a
+  token for Azure Database for PostgreSQL from the platform's managed identity (`AZURE_CLIENT_ID`; a workload identity
+  where `AZURE_FEDERATED_TOKEN_FILE` is set) and gives it as each new connection's password, fetching another five
+  minutes before it expires. At start it fetches one and says the identity's client id and the scope, never the
+  token. It refuses to start where it gets none, saying why, and where the connection string holds a password or
+  another Azure credential is set. It needs the `[azure]` extra, which now pins azure-identity, and is supported on
+  Linux only in 1.0.
+- **A console behind a TLS-terminating load balancer: `tls_proxy.trusted`.** With sign-in on, a console that listens on
+  plain HTTP beyond loopback still refuses to start, unless `tls_proxy.trusted` names the load balancer's CIDR ranges.
+  Then it serves only requests from those ranges that say `X-Forwarded-Proto: https`, and refuses any other with 403
+  before reading its body. Its client is the rightmost `X-Forwarded-For` entry that isn't trusted. Cookies stay
+  `Secure`, HSTS is sent, and redirects go to `sign_in.public_url`, which must then be https. A range holding every
+  address is refused. Empty by default: nothing changes without it.
+- **Format 0.6, what onetrace 0.10 writes.** Console 1.0 stores formats 0.3 to 0.6. It needs onetrace 0.10 or later
+  to check a 0.6 run: with an older verifier beside it, a 0.6 run is refused (422), saying which verifier it needs and
+  which is there. Console 0.9.x refuses every 0.6 run with 422. A later format is still refused, naming every format
+  this console stores.
+- **Settings, the page.** The menu ends with Settings, at `/settings.html`: the gear's four rows (Explain, Neighbours,
+  Tokenizers, Forwarding), each with its state as the gear gives it and a link to its own page. The gear stays, and its
+  menu links the page at its foot. On a public console each row says "not offered on a public console", with no link; a
+  static export writes the page saying none is offered in an export.
+- **A pipeline's tabs.** A pipeline's page, its drift, its first run to leave the reference, its Memory tab and its
+  noise fields carry the pipeline's tabs under their crumbs: Runs, Memory (where its runs hold store state), Drift,
+  First run to leave the reference, Noise fields, each a link to its existing address, the page's own marked.
+- **The trail on every page of a run.** Three steps under the run's head or crumbs: locate the change, inspect the
+  model, check the record, the page's own marked current. Each says one short line in words its page already says: on a
+  sealed page, the run step by step and its comparisons; on one that isn't, the comparison What changed? picks, its
+  headline and "1 of N comparisons" (a pair withheld says its record state and no headline); the steps that record model
+  calls; the integrity line's own words. Pages sealed before 1.0 carry none.
+- **The finding card.** Each comparison page, and each stored comparison of a run on that run's unsealed page, gains a
+  card that restates the page and links to what says each line: tagged "From the record · no AI summary", covering every
+  line; for a pair withheld, its record states and no headline; otherwise its headline, where it first differs ("in the
+  record" where noise fields are set aside, with where it first differs once they are), what kind of change, each run's
+  record state, and, for a demo run, "Signed with the demo key" with whether this console's own check checked it and
+  what the demo key shows. The sections the trail and the card link to gain anchors.
+- **onetrace's own lines on a withheld comparison's Proof wrap and mark what is masked.** The box wraps at spaces and
+  never scrolls sideways; each masked span is marked, and the box says it is verbatim except the marked spans.
+- **Explain's packet carries the runs' memory.** Preparing a packet writes `memory.json` beside the two runs and the
+  report: each run's store reads and writes, its upstream and downstream to 2 hops, and the flags its entries carry,
+  from the store's runs, indexed as the pages index them. An interface for onetrace-explain 0.4.0; onetrace-explain
+  0.3.2 reads none of it, and nothing more is sent.
+- **Incidents say which later runs may be affected.** An incident's page on a run that wrote a store lists, under
+  "Later runs that may be affected", the later runs that read a value equal to one it wrote, and the runs that read what those
+  wrote, as far as 2 hops reach, each once, at its nearest hop, linked to the step that read it: equality of recorded
+  values, not a cause. Where none read one, it says so.
+- **A run's memory across runs, hop by hop.** A run's memory page, and each step's page that reads or writes a
+  store, gain "Across runs, hop by hop": upstream, the earlier runs that wrote, with an equal digest or version, what
+  it read; downstream, the later runs that read what it wrote; then their own, as far as the reader chooses, 1 to 4
+  hops, 2 by default. The four views are on the page and the default shows without a script; the reader's choice is
+  kept in the browser only, never in the store. Each run listed links to its step's page; on the run's memory page,
+  with the flags its entry carries. A step's page links to its run's memory page.
+- **A withheld comparison's Proof shows onetrace's own state lines.** Where a comparison's step-by-step verdicts
+  are withheld (a record it compares doesn't hold up, or couldn't be checked), its Proof page says so in one sentence,
+  then shows the `state:` lines onetrace's diff printed when the comparison was stored, verbatim, in a box labelled as
+  onetrace's words: which step read which store, and which recorded run, if any, wrote what it read. A local path in
+  a line is masked.
+- **A pipeline's Memory tab.** Where a pipeline's runs read or write a store, its page links "Memory across its
+  runs" (`pipeline-p<N>-memory.html`): a table for each store and key, every read and write in the order its step was
+  recorded, linked to the step's page, with the value's digest, the version where the store gives one, and the flags
+  read from the record (written by a run that didn't hold up, or read after one; written after untrusted input, not
+  proof the text was copied; written after input of unknown trust). Rows with an equal digest hold equal recorded
+  values: the page says equality, never a cause. Above them: how many of the runs' inputs carry a recorded trust
+  class, their store reads counted apart, and what each store reports of its own ids and versions. A key's table
+  shows its 200 most recent rows and says how many it leaves out.
+- **P15, a LangGraph agent, in the demo.** The demo now records 66 runs from 16 small example pipelines and
+  stores 19 comparisons. P15 is an expense-claim agent as a LangGraph graph (`examples/langgraph-demo/app.py`): it
+  reads the travel policy from the graph's store, asks a model through the openai client, and writes the decision
+  back, recorded by onetrace-auto against a scripted endpoint on 127.0.0.1. Its three runs ship as recorded
+  (`demo_store/recorded/p15/`), copied byte for byte and signed by the build: a good one; one where the policy in
+  memory changed, and the answer with it; one where the model call's temperature changed, and the answer did not.
+  Each reads "Couldn't check", and the public Overview says why in a line of its own: onetrace-auto records a
+  LangGraph store's values by digest only, so the check can't confirm the policy read or the decision written.
+  The two comparisons are as onetrace reports them: the memory change diverges; the temperature change can't be
+  compared, the model call carrying a declared boundary.
+- **P16, a Hermes Agent turn, in the demo.** P16 is one turn of Hermes Agent 0.19.0 asked about an expense claim, recorded by onetrace's
+  Hermes plugin against a scripted endpoint on 127.0.0.1, with its request and response kept. Hermes runs in an
+  environment of its own, so the console ships the run as recorded (`demo_store/recorded/p16/`) and the build copies
+  it byte for byte and signs it, as it signs the runs it records. It was recorded on the demo's own machine details,
+  not the recording machine's: home `/home/demo`, working folder `/demo`, kernel version `demo`. Its run id is the
+  one the plugin gave it, the time it was recorded: the plugin has no way to set one.
+- **The demo's Hermes Agent run can be recorded again.** `tools/record_hermes_demo.py` runs one turn of Hermes Agent
+  0.19.0 (`hermes -z`) with onetrace's own Hermes plugin, its model a scripted endpoint on 127.0.0.1
+  (`examples/hermes-demo/endpoint.py`): no model is called, no key is used, and every proxy variable names a closed
+  port on 127.0.0.1, so a request Hermes made elsewhere would fail rather than leave the machine. Hermes writes the
+  machine it runs on into its system prompt, so the run is recorded on the demo's own: home `/home/demo`, working
+  folder `/demo`, kernel version `demo` (`examples/hermes-demo/harness/sitecustomize.py`), no Python toolchain line,
+  Hermes' code unchanged. It keeps its request and response, and is refused unless it verifies with its output files
+  required and no FAIL row, and holds none of the recording machine's own details. Its run id is the plugin's, the
+  time it was recorded. Hermes 0.19.0 loads an entry point as a module, so
+  onetrace's entry point `onetrace.hermes:register` does not load there: the example loads the installed plugin from
+  a plugin folder of its own name (`examples/hermes-demo/onetrace-recorder`). Hermes 0.19.0 has no human-input
+  hooks, so a wait for a person is not observed on it. Hermes runs from an environment of its own,
+  `requirements-demo-hermes.lock`, every distribution pinned with its hashes: hermes-agent pins cryptography 46.0.7,
+  and the console's verifier 50.0.1, so the two can't share one. The console installs none of it.
+- **The demo's LangGraph agent can be recorded again.** `examples/langgraph-demo/app.py` is an expense-claim agent
+  as a LangGraph graph (recall the policy from the graph's store, ask a model, write the decision back), recorded by
+  onetrace-auto with nothing of onetrace's in the graph. Its model is a scripted endpoint the app serves on
+  127.0.0.1: no model is called, no key is used, and nothing leaves the machine. `tools/record_langgraph_demo.py`
+  records its three runs (good; the policy in memory changed, as the good run's `remember` node wrote it back; the
+  model call's temperature changed), each checked
+  with `onetrace-verify --require-artifacts`, and refuses to replace anything when one is not intact. It runs in an
+  environment of its own: the `[demo-langgraph]` extra, every distribution pinned with its hashes in
+  `requirements-demo-langgraph.lock`. The console itself installs none of it. Outputs are kept and inputs recorded
+  by digest: with inputs kept, onetrace-auto 0.9.1 writes an assertion onetrace-verify 0.9.1 does not accept.
+- **Every field that differs, on a comparison.** A comparison has a Fields tab: for each step, each place the two runs' JSON outputs differ, read all the way down, with both values. A value is read only from an output whose bytes match the digest its receipt gives; where an output isn't kept, isn't JSON, or its kept bytes don't match, the tab says which and compares the two digests only. A step whose outputs are equal by digest is one line. A field marked as noise is listed, marked noise and folded; nothing is hidden, and the first difference stays as before. Each path links to the runs with the same value there.
+- **Search a pipeline's runs by a field.** A pipeline's page links "Search runs by a field", `/pipelines/<label>/fields`: a step and its output, a path, and a condition: equals a value, differs from a run's value, is present, is absent. The value is read as JSON where it parses as JSON, else as a string, and the page says which. Matching is exact. The runs are listed in three, each counted and linked with the value or values found: those that match, those that don't, and those where it can't be told, with why (not kept, not JSON, kept bytes that don't match their digest, no such step). A path with `*` names every index, each shown. The page says how many of the pipeline's runs it read, of how many: the newest 1000 at most, with how many older ones it did not read. A public console serves the search from its build; a static export has none.
+- **Runs with the same value here.** From every path on a comparison's Fields tab, and from each path of a step page's kept JSON output, a page lists the runs of the same pipeline by their value at that step, output and path, each counted: the same value; another value, shown; the same output by digest, where an output isn't read but its digest equals this run's; and those where it can't be told, with the reason. Where this run's own output isn't read, the page says so and compares digests only. The page says how many of the pipeline's other runs it read, as the search does. A public console serves it from its build; a static export has none.
+- **A store kept through one storage interface, in S3 or Azure Blob.** The store keeps its objects, runs, comparisons
+  and the reports over them through one interface: its folder, laid out on disk as before; an S3 bucket, with the `[s3]`
+  extra (boto3); or an Azure Blob container, with the `[azure]` extra (azure-storage-blob); each under a prefix. Each
+  passes one conformance suite: writes and reads, listing, a missing name, a write cut off part way, bytes that don't
+  match their digest, and concurrent writers, of which exactly one wins. Every object is still checked against its
+  digest when read. The `storage` setting chooses: `backend` `folder` (the default), `s3` with `bucket`, or `azure`
+  with `account_url` and `container` (and azure-identity installed), each under `prefix`; the folder console keeps
+  its store in its folder.
+- **A Postgres index of the store, rebuilt and checked.** With the `[postgres]` extra (psycopg),
+  `onetrace-console index rebuild` builds an index of every run, step, comparison, team and search term from the
+  store's records, in a schema of its own, and makes it the live one in one transaction; a run that arrives meanwhile is
+  indexed too. `onetrace-console index check` prints every difference between the index and the store, and exits 1 on
+  any. Each row names its record by sha256; the index is never evidence, and a page that states evidence reads the
+  record. The index's connection string is read from `ONETRACE_CONSOLE_INDEX__DSN` alone. With one named, the Runs page
+  and the search read the index, each team its own runs, and a delivered run is indexed as it arrives; where the index
+  can't be read, they read the run index beside the store, as before, and the page says so above the list; a list read
+  from the index says at its foot when the index was built.
+- **Several consoles serving one store, as replicas.** With the `[postgres]` extra and `ONETRACE_CONSOLE_REPLICAS__DSN`
+  naming a PostgreSQL database, `onetrace-console serve` runs as one of several replicas sharing one store. They
+  coordinate there, and keep no evidence there: a session made on one is accepted on every other, the sign-in rate
+  limit counts across all of them, a sign-in through Entra ID finishes on whichever replica its callback reaches, a run
+  delivered to two at once is recorded once, each queued trace is claimed by one replica at a time (a trace can be
+  sent more than once where a send outlives its lease or a replica stops mid-send), and the audit log's appends,
+  still in the store with its head on the other location, are one chain. Each replica keeps its own access log. A
+  replica refuses to start where the database can't be reached, where the device key isn't made yet, and with the
+  neighbours feature on while another replica is live. The folder console stays one process, with no database.
+- **Every setting from the environment, too.** Each setting the configuration file holds can also come from a
+  variable: `ONETRACE_CONSOLE_` then its path in capitals, nested keys joined by `__` (`ONETRACE_CONSOLE_PORT`,
+  `ONETRACE_CONSOLE_SIGN_IN__SESSION_IDLE_TIMEOUT_SECONDS`), read as the setting's own type, over the file's value. A
+  variable with that prefix that names no setting is refused, as an unknown key in the file is. The start says each
+  setting a variable gave, by the variable's name, never its value. A secret still comes only from the variable a
+  setting names.
+- **P13 and P14, one request across two services, in the demo.** Two pipelines join the demo, with four runs.
+  P13 is an order desk whose step asks P14, a pricing service,
+  for a quote: each is recorded as its own pipeline and linked by onetrace's cross-service link, the desk's step
+  naming the pricing run it called and the pricing run naming the desk's run and step. One request whose records
+  agree, and one where the price list the desk asked for is no longer the one the pricing service holds. Each
+  request's page draws it across the two services. Everything is invented example data.
+- **A request drawn across services.** The page of every run from one request (`origin-<run id>.html`) draws it
+  across services: a lane a service, each the pipeline its runs are recorded under, its runs in the order they
+  arrived; then each link from a caller's step to the run it called, said as checked where onetrace-verify, given both
+  runs' folders, finds the two records match, as stated where the caller isn't held or the pair isn't checked, and not
+  drawn where that check FAILs. Only what the records hold.
+- **The container's probes.** `/healthz` says the process answers, reading and writing nothing; `/readyz` says
+  whether the store, the index and the replicas' database each answer (200), or which did not (503). Neither writes the
+  access log; `/health` stays as it is.
+
+### Changed
+
+- **A graph comparison names its whole frontier.** Where two graph-shaped runs first differ at several steps with
+  nothing upstream of them differing, the comparison page, its finding card and the run's trail list every one, in
+  onetrace's order: "First differs in the record at these N steps, in no order in time". The card no longer names one
+  of them alone. One such step is named as before; a linear comparison is unchanged. The comparison reads onetrace
+  0.10's graph report, which names a first difference beside the frontier, and 0.9.1's, which doesn't.
+- **Narrow screens from 1024 px down.** The menu, and the demo's banner, fold behind their buttons below 1024 px, where
+  they folded below 600. Below 1024 px a comparison's text diff opens in its Inline view; its switch still shows the two
+  side by side. Every table in a scroll box shows its name above it, the same words its region is named by for a screen
+  reader; the name no longer says it scrolls sideways, as below 1024 px its rows stack. A comparison's field tables and
+  a pipeline's noise fields sit in named boxes too.
+- **Sealed pages are written once and never changed.** A run's What changed, Proof and answer trail are sealed when
+  first drawn and never written again: not at start-up, not on upgrade, not when a comparison is stored. Each says
+  "Sealed <time>; menu and footer as they were then", and beside its fingerprint: "This fingerprint covers this page's
+  bytes only. The run's evidence is checked by its record digest and receipt." Each section drawn from more than the
+  run's own record (the comparisons and their pick, the reference's verdict, the benchmark, the configuration compared,
+  the runs that called it, incidents, the console's own check, the policy, onedoor's decisions) says "As at sealing" and
+  links to its current state on the run's new unsealed page, `runs/<key>/compared.html`. A sealed page whose bytes no
+  longer match its own fingerprint is said as failing its check in the log, on the run's unsealed page and on its
+  receipt page, never inside its own bytes, which are left as they are.
+- **Runs lists are not sealed.** `executions-*.html` and `comparisons.html` change as runs and comparisons are stored;
+  each now says "This list isn't sealed: it changes as runs and comparisons are stored. Each run's own pages are
+  sealed.", in place of a fingerprint.
+- **Upgrading from 0.9.x: fingerprints.** The receipt page's help says the same:
+  - The pages sealed are a run's What changed (case.html), Proof (proof.html) and answer trail (answer.html). Runs lists
+    are no longer sealed at all.
+  - Console 0.9.x sealed those pages again at every start and on every comparison stored, so a fingerprint printed by
+    0.9.x can be stale before any upgrade.
+  - From 1.0 a sealed page is written once and never changed. A page last sealed by 0.9.x keeps that seal: 1.0 serves it
+    as it is.
+  - A page failing its check means its bytes no longer match the fingerprint it prints itself, and nothing else: it is
+    not compared with a fingerprint a reader wrote down.
+  - The run's evidence still checks without the pages: its record digest, and its receipt's signature, as the receipt
+    page's Check it yourself says.
+- **The run index is `onetrace-console-run-index/0.4`.** Each step's entry gains its store reads, kept as its
+  store writes are, and each input's trust class with whether its stage marks it undeclared. Memory lineage across
+  runs reads them (`memory_lineage`): a run's reads joined to earlier runs' writes, and its writes to later runs'
+  reads, by equal digest or equal version, hop by hop, 1 to 4, 2 by default; and the flags read from the record
+  alone: written by a run that didn't hold up (and read after it), written after untrusted input, written after
+  input of unknown trust. A local console writes the index again in the new format when it next draws its pages; a
+  public console's build is made again with this release.
+- **onetrace 0.10.0 and onetrace-verify 0.10.0.** The console pins `onetrace==0.10.0` and
+  `onetrace-verify[crypto]==0.10.0`, each by the sha256 of its wheel and its sdist as PyPI serves them (`PINS.md`),
+  in place of 0.9.0; the verifier's `crypto` extra pins the same versions, so that part of the lock is unchanged.
+  onetrace-auto 0.10.0 and onetrace-explain 0.3.3 install beside it in one environment; 0.3.2 no longer does.
+- **Runs recorded with onetrace 0.10 (format 0.6).** Console 1.0 is the first console to read them. Console 0.9.x
+  refuses them at delivery, by name: it answers 422, and says the format `stage-receipt-chain/0.6` is not one its store
+  implements.
+- **A comparison page's sections are in its tabs.** What "What changed" drew below the tabs is now in them: diff's
+  own part (its verdict, the graph, a graph-shaped pair's table, the set it localized and how to repeat it) in a new
+  "Step by step" tab, the same change in other runs in "Kind of change", and each run's tokens and cost in a new
+  "Tokens and cost" tab. Nothing is left out: each section is on the page once. A link to a part in a closed tab opens
+  that tab. "Proof" keeps its own parts, and a pair whose records don't agree, or couldn't be checked, keeps its page
+  as before, its tabs on "Proof".
+
+### Fixed
+
+- **The runs list, the Runs page and the pipelines list fit their frame at 1280 px.** A run name with no hyphen
+  to break at, a "Declined at <step>" chip and a pipeline's dotted stage names each took its table past the frame;
+  each now breaks where it must.
+- **On Windows, the folder store's lock raises an error it can't wait out, and a name refuses a colon.** The lock
+  tried again on any error until its bound, then said the folder was in use; it now tries again only where another
+  process holds the lock, and raises any other error at once. A name's part such as `C:x` (outside the folder) or `a:b`
+  (a file's hidden stream) is refused there. No name the console makes holds a colon.
+- **A create and a replace expecting a name absent can't both succeed.** The folder store's `create` takes no lock, so
+  one landing between a conditional replace's read of the name and its write let both report success, the replace's
+  bytes kept. A replace expecting the name absent now writes it as `create` does, by a hard link that fails where a
+  file is there, so the later of the two is refused as stale. Nothing in the console passes that expectation yet.
+- **One index rebuild at a time.** Two `index rebuild`s at once took the same generation, so the second's `DROP SCHEMA`
+  could take the first's build, and nothing stopped them. A rebuild now holds a lock from its first step to its swap,
+  and a second, while one runs, refuses with exit 1 ("another rebuild of this index is running; run it again once it
+  has ended") and changes nothing.
+- **A comparison made is listed from the index at once.** Where an index is named, only a run's own rows were indexed
+  as it arrived, so a comparison made after a rebuild was missing from the pages listing from the index until the next
+  rebuild, and `index check` named it. A comparison the console makes is now indexed as it is made, its row read from
+  that comparison alone; where the index can't be written, the store holds it as always, the error stream says so, and
+  `index check` names it.
+- **An arrival is indexed from its own record, never the whole store.** A run arriving where an index is named was
+  indexed by deriving every row the whole store gives. Its rows are now read from its own record and from the entries
+  the index holds: its order counts the runs indexed before it, and its pipeline and label are found among them. What
+  needs other runs' records is marked not current in its entry until the next `index rebuild` writes it whole: its
+  drift always; its verdict against its pipeline's benchmark, and its gated steps, where its pipeline has other runs;
+  where it arrived in the same second as an indexed run earlier by name, its order and that run's; and where it began a
+  pipeline in the same second as another earlier by name, its pipeline's label and that pipeline's. The Runs page says
+  "The index is not current for this run" on such a row, and `index check` names it until the rebuild. An operator
+  brings them current by running `onetrace-console index rebuild`; this release does not rebuild them by itself.
+- **A page waits a bounded time to reach the index, a setting.** The Runs page and the search connected to the index
+  with no connect timeout, so an index host that never answered held each request for the system's TCP timeout before
+  the page read the run index beside the store. Every connection to the index (a page's read, a run's arrival,
+  `/readyz`, `index rebuild | check`) now gives up after `index_connect_timeout_seconds`, 5 by default, and the page
+  then reads the run index beside the store and says so, as it does where the index can't be read.
+- **The replicas' lock on the audit log is a transaction's.** It was a session's lock, taken and let go by hand: where
+  the connection holding it ended mid-append, the lock went while the append went on, unsaid; and behind a proxy
+  pooling by transaction it was not held at all. It is now taken in a transaction the append runs inside, with its wait
+  set for that transaction alone, so such a proxy holds it and it ends with the transaction. Where the connection is
+  lost before the append ends, the entry stays and the error stream says the lock was lost, and that
+  `onetrace-console audit verify` shows whether the chain holds.
+- **No secret a browser holds is kept in the coordination database.** Its rows kept a session's CSRF token, and an
+  OIDC flow's state, nonce and PKCE verifier, in clear (only the session's and flow's ids were hashed), so someone who
+  read the database and held an intercepted code had the verifier. Each is now worked out from its session's or flow's
+  id, which the database never holds, so no row holds any of them. Starting a console over a database an earlier one
+  wrote clears its CSRF tokens and drops any OIDC flow it began; a sign-in under way then starts again.
+- **The folder store on Windows, where another process holds the same name.** On Windows a file another process is
+  reading or replacing can't be replaced, or read, for that moment, and the folder store's replace and read raised
+  `PermissionError` (WinError 5): a run delivered to several console processes at once could fail in one of them, and
+  the conditional write's lock waited without end where another process kept it. Now the replace and the read try again
+  for up to 2 seconds, and the lock is tried for as long; past that the store raises `Busy`, and an upload meeting it is
+  answered 503 with `Retry-After`, to be delivered again, its claim let go. A reader still sees the old bytes or the
+  new, never part. Off Windows a `PermissionError` is the folder's own and is raised at once. A 503 upload answer now
+  carries `Retry-After: 1` in both its cases. The windows-check job runs the three-process ingest test and a short
+  probe, `tools/folder_race.py`. The choice is in `docs/design/storage_windows.md`.
+- **The noise fields' words, and the headline card where noise moves the first difference.** Marking noise never changed
+  the headline card, the step cards or the short answer, which stay on the record's first difference, while the words
+  said it changed what the console points to first. They now say: "Marking noise adds the first difference that matters
+  beside the record's; the headline, every step's verdict, the record and every check stay as they are." Where noise
+  moves the first difference, the headline card gains one line, "With the noise fields set aside, the first difference
+  that matters is at" that step, linked to its row. Where every difference is in a field marked noise, the line names
+  those fields, each linked to its row, and says the runs are the same at every stage only with them set aside: those
+  steps' cards say "Noise only", never "Same", each giving the record's verdict as its reason, and the comparison's
+  verdict stays the record's.
+- **A static export of runs linked across services.** A console keeps the cross-service link's check of each linked
+  pair it holds, and `export-static` refused any store holding one: "the store holds what this export does not know how
+  to filter: ['linked_checks']". It now exports it: a pair's check is copied where both its runs are listed, as a
+  comparison is, and drawn on their pages as the console draws it.
+- **The search box shows the whole query on a narrow screen.** Since 0.8.0 its field kept its default width, so on a
+  phone a query longer than about twenty characters was cut off in it. The field now takes the row it is in, up to
+  44rem, on the search page, a run's page and the Runs page, light and dark.
+- **An expectations file is read from one folder alone.** "Check against an expectations file" on a local console's
+  run page read any file on the machine its path named. It now reads one only from the folder the new setting
+  `expectations_folder` names: a file outside it, or a link inside it that leads outside, is refused, and the refusal
+  names the setting; with no folder named, it says to name one.
+- **Before sign-in, every route reads alike.** With sign-in on, a request with no credential to a path the console
+  does not have answered "no such route", where a route it has sent it to sign in: it now gets the same answer as any
+  route, the sign-in page for a GET and 401 otherwise, and SCIM's paths, off or from a source it does not allow, read
+  as any path the console does not have. A signed-in person still meets "no such route".
+- **Two captures' settings not compared have a table of their own.** On a model call's token levels, the settings one
+  record states and the other doesn't, or neither does, sat in the table marked identical; they are now in a table of
+  their own, marked not compared, and the fold holding both is marked by what it holds.
+- **The hosted demo's post-deploy check finds the settings gear by its label.** Its check that a public page draws no settings gear failed on every page of 0.9.0: it took any popover for the gear, and the frame folds its banner and its menu with popovers on narrow screens. It now looks for the gear's own label, the button named "Settings", which a public console never draws.
+
+### Where it was tested
+
+Each storage backend, the index and the replicas were tested as below for this release. "In CI" names the job and
+the image it starts, pinned by digest; these changes have not yet been run there.
+
+- **The folder store:** the conformance suite (`tests/test_storage_folder.py`), in process on Linux, its concurrent
+  writers as separate processes; the Windows path run on Linux by planted errors (`tests/test_storage_windows.py`). In
+  CI, `windows-check.yml` runs the three-process ingest test, the Windows tests and a short contention probe
+  (`tools/folder_race.py`) on a Windows runner.
+- **S3:** the conformance suite in process against moto, a stand-in that answers one request at a time, so it shows
+  the backend asks for the right conditions, not that a server keeps them. In CI, `storage-check.yml` runs it against
+  SeaweedFS 4.54's S3 gateway.
+- **Azure Blob Storage:** the conformance suite in process against a fake of the service (`tests/azure_blob_fake.py`),
+  never against Azure. In CI, `storage-check.yml` runs it against Azurite 3.37.0.
+- **The index (PostgreSQL):** in process against stand-in connections, and the rows' derivation without a database.
+  The tests that need PostgreSQL skip there; in CI, `index-check.yml` runs them against PostgreSQL 18.7, with the job
+  that checks each such fix's test fails before it.
+- **Replicas:** in process, the coordination and audit lock against stand-ins (`tests/test_replica_pg.py`'s tests
+  without a database, and a file lock standing for the database's in `tests/test_replica_audit.py`). Their PostgreSQL
+  tests run in CI in `index-check.yml` against PostgreSQL 18.7.
+
 ## [0.9.1] - 2026-11-21
 
 ### Added

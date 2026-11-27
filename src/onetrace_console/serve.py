@@ -30,6 +30,8 @@ second volume is a second thing to mount and back up for no reason -- so they ar
 ROUTES
 ------
     GET  /health                    "ok", for the container's HEALTHCHECK
+    GET  /healthz                   "ok": the process answers; nothing read or written, nothing logged
+    GET  /readyz                    the store, the index and the replicas' database answer (200), or which not (503)
     GET  /                          the Home page
     GET  /<anything else>           a file under <store-root>/pages/<path>, verbatim
     POST /v1/runs                    body: a delivery (tar bytes, the same shape
@@ -154,12 +156,24 @@ def _team_sets(store, root, config: Config | None, only=None) -> list:
     return [(view_of(store, t), team_set(root, t)) for t in config.teams if only is None or t in only]
 
 
+def _storage_busy() -> type[Exception]:
+    """The store's Busy (`storage.Busy`)."""
+    from onetrace_console import storage
+
+    return storage.Busy
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _write(root: Path, rel: str, html: str) -> None:
+    from onetrace_console import sealed
+
     target = _pages(root) / rel
+    #: A sealed page held already keeps its bytes (`sealed`).
+    if sealed.keep(target, html):
+        return
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         html.encode("utf-8")
@@ -171,8 +185,11 @@ def _write(root: Path, rel: str, html: str) -> None:
 
         html = render_failed_page(refusal(e)[0], generated_at=_now())
     #: The page's own bytes, not text mode: on Windows text mode wrote CRLF after the page was
-    #: sealed, and no run page's fingerprint checked.
-    target.write_bytes(html.encode("utf-8"))
+    #: sealed, and no run page's fingerprint checked. Whole or not at all, as the store writes (`_atomic_write`): a
+    #: temporary file beside it, fsynced, then moved into place, so a sealed page is never torn.
+    from onetrace_console.store import _atomic_write
+
+    _atomic_write(target, html.encode("utf-8"))
 
 
 def _remove_policy_pages_not_in(root: Path, keep: set[str]) -> None:
@@ -231,7 +248,7 @@ def _render_run_pages_read(run, store: Store, root: Path, config: Config | None 
 def _render_run_pages_one(run, store: Store, root: Path, config: Config | None = None) -> None:
     from contextlib import nullcontext
 
-    from onetrace_console import run_index
+    from onetrace_console import run_index, sealed
     from onetrace_console.pages import ANSWER, AUTHORIZATION, CASE, RUN_PROOF, PageError, render_execution
 
     #: A run's pages drawn alone read the index the console last wrote: lineage from an index written before it held
@@ -239,8 +256,10 @@ def _render_run_pages_one(run, store: Store, root: Path, config: Config | None =
     drawn = run_index.drawn_with()
     index = drawn or run_index.read(root)
     written = "" if drawn is not None else run_index.written_at(root)
+    failing = sealed.check_run(_pages(root), run.key)
     try:
         with (
+            sealed.failing_while_drawn(failing),
             _rendering(config, root),
             run_index.drawing(index, written) if index is not None and drawn is None else nullcontext(),
         ):
@@ -405,8 +424,13 @@ def _render_diff_page_one(comparison, store: Store, root: Path, *, public: bool 
         views.WITHHELD_PAIR,
         tuple(tabs[2:]),
     )
+    #: A withheld pair's Proof carries onetrace's own state lines, as stored (`views.with_state_lines`).
+    proof = views.with_state_lines(proof, comparison, store, state)
+    from onetrace_console import finding_card, trail
     from onetrace_console.render import SKIP_TO_FIRST, with_skip
 
+    #: The finding card heads the What changed tab (`finding_card`).
+    what = trail.with_ids(finding_card.heading(what, finding_card.render(comparison, store, on_page=True, up="../")))
     #: The What changed tab's first focusable item: a skip link to its short answer.
     _write(root, rel, with_skip(what, SKIP_TO_FIRST))
     _write(root, f"diff/{views.proof_name(comparison.key + '.html')}", proof)
@@ -468,8 +492,30 @@ def _render_neighbour_pages(store: Store, root: Path, config: Config | None) -> 
         _render_all_pages_read(store, root, config)
 
 
+#: A page's temporary file older than this, at start, is a write a crash cut off, never another replica's in progress.
+UNFINISHED_WRITE_SECONDS = 300
+
+
+def clear_unfinished_writes(pages: Path) -> list[Path]:
+    """The temporary files under `pages` that a write cut off before its move left (`_write`), older than
+    `UNFINISHED_WRITE_SECONDS`, removed; each said. A page itself is never touched."""
+    cleared = []
+    cutoff = time.time() - UNFINISHED_WRITE_SECONDS
+    for tmp in sorted(pages.rglob(".tmp-*")) if pages.is_dir() else []:
+        try:
+            if tmp.is_file() and not tmp.is_symlink() and tmp.stat().st_mtime < cutoff:
+                tmp.unlink()
+                cleared.append(tmp)
+                print(f"removed a page's unfinished write: {tmp.relative_to(pages).as_posix()}", file=sys.stderr)
+        except FileNotFoundError:
+            continue
+    return cleared
+
+
 def _render_startup_pages(store: Store, root: Path, config: Config | None = None) -> None:
-    """`_render_startup_pages_read`, in one reading of the store (`Store.reading`)."""
+    """`_render_startup_pages_read`, in one reading of the store (`Store.reading`), after the temporary files a cut-off
+    write left are cleared (`clear_unfinished_writes`)."""
+    clear_unfinished_writes(_pages(root))
     with store.reading():
         _render_startup_pages_read(store, root, config)
 
@@ -741,6 +787,8 @@ class Handler(BaseHTTPRequestHandler):
     local_port: int | None = None
     #: The folder watcher (`watch.py`), in `onetrace-console <runs folder>` mode only.
     watcher: Watcher = None  # type: ignore[assignment]  # None outside folder mode, where nothing lists a folder to read
+    #: The replicas' coordination (`replica_pg.Coordination`), or None on one console.
+    coordination = None
     #: A public console's Compare limiter (`visitor_compare.Limiter`); None on any other console.
     visitor_limiter: Limiter = None  # type: ignore[assignment]  # None but on a public console, the only one with a Compare route
     #: Entra ID sign-in's settings and credential (`oidc_settings.load`), where `sign_in.method` is
@@ -1032,7 +1080,7 @@ class Handler(BaseHTTPRequestHandler):
         except AuditRefused as e:
             if undo is not None:
                 undo()
-            self._respond(503, f"Not done: {e}.\n".encode(), "text/plain; charset=utf-8")
+            self._respond(503, f"Not done: {e}.\n".encode(), "text/plain; charset=utf-8", [("Retry-After", "1")])
             return False
         return True
 
@@ -1159,10 +1207,14 @@ class Handler(BaseHTTPRequestHandler):
             )
         except roles.NoRouteTableEntry:
             #: A route (or a page shape) this table has never heard of -- refused
-            #: outright, never silently served open. Reads to the client exactly
-            #: like an unknown route, which it is, from the role table's own
-            #: point of view.
-            self._respond(404, b"no such route\n", "text/plain")
+            #: outright, never silently served open. Before sign-in it reads exactly
+            #: as a route that exists does, so a request with no credential learns
+            #: nothing of which routes there are; a signed-in person is told it is
+            #: no route.
+            if self._request_role is None:
+                self._refuse_unsigned(method)
+            else:
+                self._respond(404, b"no such route\n", "text/plain")
             return False
         if required is None:
             return True
@@ -1170,12 +1222,7 @@ class Handler(BaseHTTPRequestHandler):
         if granted_role is not None and roles.role_includes(granted_role, required):
             return True
         if granted_role is None:
-            #: No credential at all: redirect a browser, 401 a script (the two audiences
-            #: are told apart, a person to sign in and a script to authenticate).
-            if method == "GET":
-                self._respond(303, b"", "text/plain", [("Location", self._signin_location())])
-            else:
-                self._respond(401, b"sign-in or a bearer token is required\n", "text/plain")
+            self._refuse_unsigned(method)
             return False
         #: A real credential, just not one that grants this route's role (the
         #: three cases item 8's own tests name: a token on a viewer page, a
@@ -1183,6 +1230,26 @@ class Handler(BaseHTTPRequestHandler):
         #: since `required_role` would have raised above -- anything else).
         self._respond(403, b"this credential does not grant the required role\n", "text/plain")
         return False
+
+    def _unsigned(self) -> bool:
+        """Sign-in is on and this request carries no credential at all: it is answered the same for every path."""
+        return bool(self.config.sign_in.get("enabled")) and self._request_role is None
+
+    def _no_such_route(self, method: str) -> None:
+        """A route this console does not have: "no such route", except before sign-in, where it reads as any route
+        does (`_refuse_unsigned`), so no request without a credential learns which routes there are."""
+        if self._unsigned():
+            self._refuse_unsigned(method)
+        else:
+            self._respond(404, b"no such route\n", "text/plain")
+
+    def _refuse_unsigned(self, method: str) -> None:
+        """No credential at all: redirect a browser, 401 a script (the two audiences are told apart, a person to sign
+        in and a script to authenticate), the same for every path."""
+        if method == "GET":
+            self._respond(303, b"", "text/plain", [("Location", self._signin_location())])
+        else:
+            self._respond(401, b"sign-in or a bearer token is required\n", "text/plain")
 
     def _submitted_csrf_token(self, *, body: bytes | None = None, query: dict | None = None) -> str:
         """Where a CSRF value may travel for an already-authenticated action
@@ -1240,6 +1307,10 @@ class Handler(BaseHTTPRequestHandler):
         return store.reading() if store is not None else nullcontext()
 
     def do_GET(self) -> None:  # noqa: N802
+        if urlsplit(self.path).path in ("/healthz", "/readyz"):
+            #: The container's probes: answered before anything is read for the request, and never logged.
+            self._probe()
+            return
         with self._reading(), self._answering():
             if not self._scim("GET"):
                 self._do_get()
@@ -1258,6 +1329,14 @@ class Handler(BaseHTTPRequestHandler):
         with self._reading(), self._answering():
             if not self._scim("DELETE"):
                 self._unsupported()
+
+    def _as_unknown(self) -> None:
+        """A SCIM path, answered as any path the console does not have, by this request's method: a GET or a POST as
+        no such route (`_no_such_route`), anything else as a method with no handler (`_unsupported`)."""
+        if self.command in ("GET", "POST"):
+            self._no_such_route(self.command)
+        else:
+            self._unsupported()
 
     def _unsupported(self) -> None:
         """A PUT, PATCH or DELETE outside `/scim/v2`: the console serves none, so it is answered as the standard server
@@ -1286,11 +1365,11 @@ class Handler(BaseHTTPRequestHandler):
         settings = self.config.scim
         self._request_role, self._request_principal = None, "anonymous"
         if not settings.get("enabled") or self.config.public:
-            self._respond(404, b"no such route\n", "text/plain")
+            self._as_unknown()
             return True
         if not scim.allowed_from(settings, self.client_address[0] if self.client_address else ""):
             type(self).scim_refused_sources += 1
-            self._respond(404, b"no such route\n", "text/plain")
+            self._as_unknown()
             return True
         query = urlsplit(self.path).query
         raw = scim.bearer(self.headers.get("Authorization"))
@@ -1392,6 +1471,24 @@ class Handler(BaseHTTPRequestHandler):
                 ]
         self._scim_answer(answer)
         return True
+
+    def _probe(self) -> None:
+        """`/healthz`: the process answers, reading and writing nothing. `/readyz` (`readiness`): the store, the index
+        and the replicas' database each answer, its body saying which did not. Neither writes the access log, so a
+        full disk fails neither; `/health` stays as it is."""
+        import json as _json
+
+        if urlsplit(self.path).path == "/healthz":
+            status, body, kind = 200, b"ok\n", "text/plain"
+        else:
+            status, said = readiness(self.store, self.coordination)
+            body, kind = (_json.dumps(said, sort_keys=True) + "\n").encode("utf-8"), "application/json"
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def _scim_answer(self, answer) -> None:
         import json as _json
@@ -1496,6 +1593,17 @@ class Handler(BaseHTTPRequestHandler):
         if record:
             self._handle_record(record.group(1))
             return
+        same_page = _SAME_VALUE_PATH.fullmatch(rel)
+        if same_page:
+            #: A run's pipeline's runs with the same value at one field (`field_pages`), drawn as asked.
+            self._same_value(same_page.group(1))
+            return
+        fields_page = _FIELDS_PATH.fullmatch(rel)
+        if fields_page:
+            #: A pipeline's search by a field (`field_pages`), drawn as asked from the requester's view of the store; a
+            #: public console's from its build.
+            self._field_search(fields_page.group(1))
+            return
         noise_page = _NOISE_PATH.fullmatch(rel)
         if noise_page:
             #: A pipeline's noise fields (`noise_pages`), drawn as asked from the store: a public console's read from
@@ -1577,6 +1685,27 @@ class Handler(BaseHTTPRequestHandler):
                 "text/html; charset=utf-8",
             )
             return
+        if rel == "settings.html":
+            #: Settings, the page (`settings_page`): the gear's rows with their states; on a public console, each
+            #: row says it isn't offered there.
+            from onetrace_console import settings_page
+            from onetrace_console.frame import fill
+
+            self._respond(
+                200,
+                fill(
+                    settings_page.render(self.store, public=self.config.public).encode("utf-8"),
+                    rel,
+                    onedoor=bool(self.config.extensions.get("onedoor")),
+                    user=self._signed_in_as(),
+                    public=self.config.public,
+                    csrf=self._session_csrf(),
+                    setup_link=True,
+                    store=self.store,
+                ),
+                "text/html; charset=utf-8",
+            )
+            return
         if rel == "model-tokenizers":
             #: The tokenizers this console keeps, with Remove: a local console's only.
             if self.config.public:
@@ -1621,7 +1750,7 @@ class Handler(BaseHTTPRequestHandler):
 
             key = (parse_qs(urlsplit(self.path).query).get("c") or [""])[0]
             try:
-                said = explain.state(self._seen, key)
+                said = explain.state(self._seen, key, settled=True)
             except ValueError:
                 self._respond_json(400, {"error": "unknown or malformed comparison key"})
                 return
@@ -1712,6 +1841,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self._same_origin_guard():
             return
         split = urlsplit(self.path)
+        #: With sign-in off no credential is checked, so a delivery is taken only on a loopback listener; on any other
+        #: address it is refused before its body is read, and the connection closed.
+        if split.path == "/v1/runs" and not self.config.sign_in.get("enabled"):
+            bound = self.server.server_address
+            address = str(bound[0]) if isinstance(bound, tuple) else str(bound)
+            if not _loopback_listener(address):
+                self.close_connection = True
+                said = UNSIGNED_DELIVERY_REFUSED.format(address=address)
+                self._respond(403, (said + "\n").encode("utf-8"), "text/plain; charset=utf-8")
+                return
 
         raw_length = self.headers.get("Content-Length", "0") or "0"
         try:
@@ -1872,7 +2011,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 self._handle_signout()
             else:
-                self._respond(404, b"no such route\n", "text/plain")
+                self._no_such_route("POST")
         except Exception:  # noqa: BLE001 - reported, not swallowed
             #: An error reading the accounts during `POST /signin`, which needs no session, can name a path on this
             #: machine: answered as any request's unhandled error is.
@@ -1935,12 +2074,7 @@ class Handler(BaseHTTPRequestHandler):
 
         username = form.get("username", "")
         password = form.get("password", "").encode("utf-8")
-        from onetrace_console.rate_limit import client_address
-
-        peer = self.client_address[0] if self.client_address else "unknown"
-        client_key = client_address(
-            peer, self.headers.get_all("X-Forwarded-For") or [], self.config.sign_in.get("trusted_proxies") or []
-        )
+        client_key = self._client()
 
         #: Rate limits, item 3: per account AND per client, checked before the
         #: password is ever touched -- a limited-out request never reaches scrypt.
@@ -2274,8 +2408,24 @@ class Handler(BaseHTTPRequestHandler):
                     },
                 )
                 return
-        accepted = accept(body, self.store, limits=self.config, team=team)
+        claim = release = None
+        if self.coordination is not None:
+            #: With replicas, one writes and records a delivery: its claim is taken before the run is written, and let
+            #: go where the run is taken back, so the same delivery sent again is recorded.
+            from onetrace_console import replica_pg
+
+            coordination = self.coordination
+
+            def claim(key: str) -> bool:
+                return replica_pg.claim_ingest(coordination, key)
+
+            def release(key: str) -> None:
+                replica_pg.release_ingest(coordination, key)
+
+        accepted = accept(body, self.store, limits=self.config, team=team, claim=claim, release=release)
         if isinstance(accepted, Rejection):
+            #: A 503 is to be delivered again: another replica writing the run, or the store's folder busy.
+            again = [("Retry-After", "1")] if accepted.status == 503 else None
             self._respond_json(
                 accepted.status,
                 {
@@ -2284,6 +2434,7 @@ class Handler(BaseHTTPRequestHandler):
                     "body": accepted.body,
                     "from_verifier": accepted.from_verifier,
                 },
+                again,
             )
             return
         from onetrace_console.checks import check_options
@@ -2302,10 +2453,18 @@ class Handler(BaseHTTPRequestHandler):
                 "verdict": run.check_verdict,
             }
             actor = f"ingester:{held.token_id}" if held is not None else None
-            if not self._audited(
-                "run.uploaded", run.key, detail, actor=actor, undo=lambda: type(self).store.withdraw_run(run.key)
-            ):
+
+            def undo() -> None:
+                type(self).store.withdraw_run(run.key)
+                if release is not None:
+                    release(run.key)
+
+            if not self._audited("run.uploaded", run.key, detail, actor=actor, undo=undo):
                 return
+            #: Where a Postgres index is named, the run is indexed as it arrives (`index_source`).
+            from onetrace_console import index_source
+
+            index_source.arrived(self.store, run.key)
         #: A new run's kept texts embedded first, where neighbours are on: its page and its group's
         #: are drawn with them.
         if _neighbours_on(self.store, self.config):
@@ -2319,6 +2478,7 @@ class Handler(BaseHTTPRequestHandler):
             200,
             {
                 "accepted": True,
+                "stored": "new" if accepted.created else "held",
                 "run_key": run.key,
                 "run_id": run.run_id,
                 "check_verdict": run.check_verdict,
@@ -2514,9 +2674,15 @@ class Handler(BaseHTTPRequestHandler):
             except AuditRefused as e:
                 type(self).store.withdraw_comparison(comparison.key)
                 return 503, {"error": f"Not done: {e}."}
+            #: Where a Postgres index is named, the comparison is indexed as it is made (`index_source`).
+            from onetrace_console import index_source
+
+            index_source.compared(self.store, comparison.key)
         rel = _render_diff_page(comparison, self.store, self.store_root, public=self.config.public, config=self.config)
-        #: Storing a comparison re-renders its candidate's pages, whose
-        #: graph is marked from it; nothing else re-renders them but start-up.
+        #: Storing a comparison draws its candidate's pages again: its unsealed page shows the graph marked from it. The
+        #: run's sealed pages keep their bytes (`sealed`), as on every other path that draws run pages again: start-up,
+        #: a run delivered with neighbours on, neighbours turned on or off, a benchmark mark, an expectations file, a
+        #: tokenizer added or removed.
         _render_run_pages(b_run, self.store, self.store_root, self.config)
         _render_all_pages(self.store, self.store_root, self.config, only=(a_run.team, b_run.team))
         return 200, {"comparison_key": comparison.key, "pages": {"diff": f"/{rel}"}}
@@ -2533,6 +2699,9 @@ class Handler(BaseHTTPRequestHandler):
         allowed = {"content-length"} | (
             {self.config.compare_client_header.lower()} if self.config.compare_client_header else set()
         )
+        #: The client, worked out before the headers are put out of reach: behind a trusted proxy, from its
+        #: X-Forwarded-For (`_client`).
+        client = self._client()
         headers, self.headers = self.headers, OnlyHeaders(self.headers, allowed)  # type: ignore[assignment]  # a stand-in reading only `allowed`, put back after
         pair, outcome = ("", ""), "refused"
         try:
@@ -2560,7 +2729,7 @@ class Handler(BaseHTTPRequestHandler):
             if rel is not None:
                 outcome = "held"
             else:
-                address = vc.client_address(self.config, self.headers, self.client_address[0])
+                address = vc.client_address(self.config, self.headers, client)
                 with self.visitor_limiter.slot(address) as got:
                     if not got:
                         outcome = "busy"
@@ -2605,7 +2774,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_search(self) -> None:
         """The index's search results (`search_page`): the index the store root holds, read and
         never written, and the page drawn as asked. Nothing is run, on either console."""
-        from onetrace_console import run_index, search_page
+        from onetrace_console import index_source, run_index, search_page
         from onetrace_console.frame import fill
 
         query = parse_qs(urlsplit(self.path).query)
@@ -2614,7 +2783,7 @@ class Handler(BaseHTTPRequestHandler):
         run_key = run_key if re.fullmatch(r"[0-9a-f]{64}", run_key) else ""
         with self.store.reading():
             #: The current team's index, or the all-teams index.
-            index = run_index.read(self._seen_root)
+            index = index_source.read(self._seen_root, getattr(self._seen, "team", None), store=self.store)
             html = search_page.page(
                 index,
                 q,
@@ -2643,7 +2812,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_runs(self) -> None:
         """The Runs page (`runs_page`): the index the store root holds, read and never written, and the page drawn as
         asked, its filters and page from the query. Nothing is run, on either console."""
-        from onetrace_console import run_index, runs_page
+        from onetrace_console import index_source, run_index, runs_page
         from onetrace_console.frame import fill
 
         query = parse_qs(urlsplit(self.path).query)
@@ -2652,7 +2821,7 @@ class Handler(BaseHTTPRequestHandler):
             for name in ("q", "page", *(p for p, _f, _l in runs_page.FILTERS), *runs_page.PAIR_PARAMS)
         }
         with self.store.reading():
-            index = run_index.read(self._seen_root)
+            index = index_source.read(self._seen_root, getattr(self._seen, "team", None), store=self.store)
             html = runs_page.page(
                 index,
                 params,
@@ -2853,6 +3022,56 @@ class Handler(BaseHTTPRequestHandler):
                 pass  # noted by the log, and said on the error stream (`Audit.record`)
 
         return done
+
+    def _framed(self, drawn: str, rel: str, store) -> bytes:
+        """A page drawn as asked, framed as every page is."""
+        from onetrace_console.frame import fill
+
+        return fill(
+            drawn.encode("utf-8"),
+            rel,
+            onedoor=bool(self.config.extensions.get("onedoor")),
+            user=self._signed_in_as(),
+            csrf=self._session_csrf(),
+            public=self.config.public,
+            setup_link=not self.config.public,
+            store=store,
+            team=self._team_frame(),
+        )
+
+    def _field_search(self, label: str) -> None:
+        """A pipeline's search by a field (`field_pages`): its form, and the runs found, read and never written."""
+        from onetrace_console import field_pages, noise_pages
+        from onetrace_console.runs_page import MOST_CHARS
+
+        store = getattr(self, "_seen", None) or self.store
+        pipeline = noise_pages.pipeline_by_label(store, label)
+        if pipeline is None:
+            self._respond(404, f"no pipeline {label}\n".encode(), "text/plain")
+            return
+        query = parse_qs(urlsplit(self.path).query)
+        params = {k: (query.get(k) or [""])[0][:MOST_CHARS] for k in ("where", "path", "condition", "value", "run")}
+        with store.reading():
+            drawn = field_pages.search_page(store, pipeline, params, public=self.config.public)
+        rel = f"pipelines/{pipeline.label.lower()}/fields"
+        self._respond(200, self._framed(drawn, rel, store), "text/html; charset=utf-8")
+
+    def _same_value(self, key: str) -> None:
+        """A run's pipeline's runs with the same value at a step, output and path (`field_pages`), read and never
+        written; 404 where the run is not one this person can see."""
+        from onetrace_console import field_pages
+        from onetrace_console.runs_page import MOST_CHARS
+
+        store = getattr(self, "_seen", None) or self.store
+        run = store.get_run(key)
+        if run is None:
+            self._respond(404, b"no such run\n", "text/plain")
+            return
+        query = parse_qs(urlsplit(self.path).query)
+        params = {k: (query.get(k) or [""])[0][:MOST_CHARS] for k in ("step", "output", "path")}
+        with store.reading():
+            drawn = field_pages.same_value_page(store, run, params, public=self.config.public)
+        self._respond(200, self._framed(drawn, f"runs/{key}/same-value", store), "text/html; charset=utf-8")
 
     def _noise_page(self, label: str, status: int = 200, said: str = "", refused: str = "") -> None:
         """A pipeline's noise fields page, framed as every page is; 404 where no pipeline has that label."""
@@ -3097,7 +3316,7 @@ class Handler(BaseHTTPRequestHandler):
         kept = self.store.kept_path(expectations_after.FOLDER, run.key, f"{run.key}.json")
         undo = _undo_of(kept, self.store) if kept is not None else (lambda: None)
         try:
-            entry = expectations_after.check(self.store, run, named.strip())
+            entry = expectations_after.check(self.store, run, named.strip(), folder=self.config.expectations_folder)
         except expectations_after.ExpectationsError as e:
             self._respond_json(400, {"error": str(e)})
             return
@@ -3346,7 +3565,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        behind_proxy = config is not None and bool(config.tls_proxy.get("trusted"))
         for name, value in extra_headers or ():
+            if behind_proxy and name == "Location" and value.startswith("/") and not value.startswith("//"):
+                #: Behind a TLS proxy a redirect names the configured https origin, never the request's Host.
+                from onetrace_console.config import origin_of
+
+                value = f"{origin_of(self.config.sign_in['public_url'])}{value}"
             self.send_header(name, value)
         if self.local_port is not None and not self.config.public:
             #: Local mode has no sign-in, so a page from another site must not be able to
@@ -3361,10 +3586,62 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def parse_request(self) -> bool:
+        """The request line and headers read, nothing of the body: behind a TLS proxy, refused here unless it came
+        through it (`_through_tls_proxy`)."""
+        return super().parse_request() and self._through_tls_proxy()
+
+    def _through_tls_proxy(self) -> bool:
+        """With `tls_proxy.trusted` set, a request is served only from those ranges, saying `X-Forwarded-Proto:
+        https`; any other is refused with 403 before its body is read, and its connection closed. The container's
+        probes (`/healthz`, `/readyz`, GET) are answered to the platform's own checks, from loopback or a trusted
+        range, which send no such header. `True` if the request may proceed."""
+        from onetrace_console.rate_limit import in_ranges
+        from onetrace_console.signin import proxy_ranges
+
+        ranges = proxy_ranges(self.config)
+        if not ranges:
+            return True
+        peer = self.client_address[0] if self.client_address else ""
+        trusted = in_ranges(peer, ranges)
+        if self.command == "GET" and urlsplit(self.path).path in ("/healthz", "/readyz"):
+            if trusted or in_ranges(peer, ["127.0.0.0/8", "::1/128"]):
+                return True
+        if not trusted:
+            why = f"from {peer}, outside tls_proxy.trusted"
+        elif [p.strip().lower() for p in self.headers.get_all("X-Forwarded-Proto") or []] != ["https"]:
+            why = f"from {peer}, the proxy not saying X-Forwarded-Proto: https"
+        else:
+            return True
+        sys.stderr.write(f"refused a request {why}\n")
+        self.close_connection = True
+        self._respond(403, b"refused: this console is reached through its TLS proxy alone\n", "text/plain")
+        return False
+
+    def _client(self) -> str:
+        """The client's address: the connection's peer, or behind the proxies this console trusts
+        (`tls_proxy.trusted`, `sign_in.trusted_proxies`) the rightmost `X-Forwarded-For` entry that isn't one."""
+        from onetrace_console.rate_limit import client_address
+        from onetrace_console.signin import proxy_ranges
+
+        peer = self.client_address[0] if self.client_address else "unknown"
+        trusted = proxy_ranges(self.config) + list(self.config.sign_in.get("trusted_proxies") or [])
+        if not trusted:
+            return peer
+        return client_address(peer, self.headers.get_all("X-Forwarded-For") or [], trusted)
+
+    def address_string(self) -> str:
+        """The request line's address: the client's (`_client`)."""
+        return self._client() if getattr(self, "headers", None) is not None else super().address_string()
+
     def end_headers(self) -> None:
         """A public console's security headers, on every response it sends -- `_respond`'s and
         the standard server's own error answers alike, since both end here."""
         config = getattr(type(self), "config", None)
+        if config is not None and not config.public and config.tls_proxy.get("trusted"):
+            #: Behind a TLS proxy every page is reached over HTTPS: the browser is told to keep to it. (A public
+            #: console's own headers carry it already.)
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         if config is not None and config.public:
             from onetrace_console.public import security_headers
 
@@ -3392,6 +3669,12 @@ class Handler(BaseHTTPRequestHandler):
             yield
         except (BrokenPipeError, ConnectionResetError):
             raise
+        except _storage_busy() as e:
+            #: The store's Busy (a name, or a sealed page, held by another process past the bounded wait): nothing
+            #: was written or rewritten, and the request can be made again.
+            if self._answer_started:
+                raise
+            self._respond(503, f"{e}\n".encode(), "text/plain; charset=utf-8", [("Retry-After", "1")])
         except Exception:  # noqa: BLE001 - answered and logged, never dropped
             self._unhandled()
 
@@ -3474,6 +3757,10 @@ _MOVED_RUN_PATH = re.compile(r"runs/([0-9a-f]{64})/(.*)")
 #: The run's own record: `runs/<key>/record.tar`, the key a sha256 run key.
 #: A pipeline's noise fields page (`noise_pages`), by the pipeline's label as its page's address has it.
 _NOISE_PATH = re.compile(r"pipelines/(p[0-9]+)/noise")
+#: A pipeline's search by a field (`field_pages`), by the pipeline's label.
+_FIELDS_PATH = re.compile(r"pipelines/(p[0-9]+)/fields")
+#: A run's runs with the same value at one field (`field_pages`), by the run's key.
+_SAME_VALUE_PATH = re.compile(r"runs/([0-9a-f]{64})/same-value")
 _RECORD_PATH = re.compile(r"runs/([0-9a-f]{64})/record\.tar")
 #: `t/<team>/<page>`: a team's name (`store.TEAM_NAME`), then the page; `t/<team>/` alone is the team's Overview.
 _TEAM_PREFIX = re.compile(r"t/([a-z][a-z0-9-]{0,62})/(.*)", re.S)
@@ -3494,26 +3781,132 @@ SIGNIN_LIMIT_WORDS = {
 }
 
 
-def signin_limiters(config: Config) -> dict:
-    """The sign-in limiters the configuration's `sign_in` settings make, by Handler attribute."""
+#: The variable naming the database replicas coordinate in (`replica_pg`): with it set, this console is one of several
+#: serving one address. Read from the environment alone, never from a file, and never printed.
+REPLICAS_DSN_VARIABLE = "ONETRACE_CONSOLE_REPLICAS__DSN"
+
+
+def readiness(store, coordination=None) -> tuple[int, dict]:
+    """Whether this console is ready to serve, as `/readyz` answers: 200 where each part answers, 503 where one does
+    not, and a body naming each part and what it found. The store answers a listing; the index, where one is named,
+    answers and holds a row for every run the store holds (`index_pg`); the replicas' database, where one is named,
+    answers. Said by what failed, never by a connection string."""
+    from onetrace_console import index_cli, storage
+
+    said: dict[str, str] = {}
+    try:
+        runs = sum(1 for n in storage.names(store.backend, "runs/") if n.endswith(".json") and n.count("/") == 1)
+        said["store"] = f"ok: {runs} runs"
+    except Exception as e:  # noqa: BLE001 - said by its type
+        runs, said["store"] = -1, f"no answer ({type(e).__name__})"
+    dsn = os.environ.get(index_cli.DSN_VARIABLE, "")
+    if not dsn:
+        said["index"] = "none named"
+    else:
+        try:
+            from onetrace_console import index_pg, index_source, pg_auth
+
+            with pg_auth.connect("index", dsn, connect_timeout=index_source.CONNECT_SECONDS) as conn:
+                now = index_pg.live(conn)
+                if now is None:
+                    said["index"] = "not built: run onetrace-console index rebuild"
+                else:
+                    got = conn.execute(f'SELECT count(*) FROM "{now[0]}".runs').fetchone()
+                    held = got[0] if got is not None else 0
+                    said["index"] = (
+                        f"ok: {held} runs, live as {now[0]}"
+                        if held == runs
+                        else f"not current: {held} runs indexed, {runs} in the store"
+                    )
+        except Exception as e:  # noqa: BLE001 - said by its type
+            said["index"] = f"no answer ({type(e).__name__})"
+    if coordination is None:
+        said["replicas"] = "one console"
+    else:
+        try:
+            with coordination.connect() as conn:
+                conn.execute("SELECT 1")
+            said["replicas"] = f"ok: this replica is {coordination.replica}"
+        except Exception as e:  # noqa: BLE001 - said by its type
+            said["replicas"] = f"no answer ({type(e).__name__})"
+    ready = all(v.startswith("ok") or v in ("none named", "one console") for v in said.values())
+    return (200 if ready else 503), {"ready": ready, **said}
+
+
+def audit_replica_lock(log, coordination):
+    """The replicas' lock on the audit log (`replica_pg.advisory_lock`), waited for as long as the log's own lock."""
+    from onetrace_console import replica_pg
+
+    return lambda: replica_pg.advisory_lock(coordination, wait=log.wait_seconds())
+
+
+def coordination_for(config: Config, *, folder_mode: bool):
+    """(the replicas' coordination, None) where `REPLICAS_DSN_VARIABLE` is set; (None, None) where it isn't, as on one
+    console; (None, (refusal, fix)) where replicas can't be. The folder console is one process with no Postgres, and a
+    public console writes nothing to share. Nothing is connected here."""
+    dsn = os.environ.get(REPLICAS_DSN_VARIABLE, "")
+    if not dsn:
+        return None, None
+    if folder_mode:
+        return None, (
+            "the folder console runs as one process: it reads a local folder and keeps its run locks by process",
+            f"unset {REPLICAS_DSN_VARIABLE}, or serve the store with `onetrace-console serve`",
+        )
+    if config.public:
+        return None, ("a public console writes nothing replicas would share", f"unset {REPLICAS_DSN_VARIABLE}")
+    try:
+        import psycopg  # noqa: F401
+    except ImportError:
+        return None, (
+            "replicas coordinate in PostgreSQL, which needs the postgres extra",
+            "python -m pip install --require-hashes -r requirements-postgres.lock",
+        )
+    from onetrace_console import replica_pg
+
+    return replica_pg.Coordination(dsn), None
+
+
+def signin_limiters(config: Config, coordination=None) -> dict:
+    """The sign-in limiters the configuration's `sign_in` settings make, by Handler attribute: with replicas, each
+    counted across every replica (`replica_pg.RateLimiter`); the concurrency of password hashes stays each process's
+    own, as it bounds that process's CPU."""
     from onetrace_console.rate_limit import ConcurrencyLimiter, RateLimiter
 
     s = config.sign_in
+
+    def limiter(name: str, max_attempts: int, window_seconds: float):
+        if coordination is not None:
+            from onetrace_console import replica_pg
+
+            return replica_pg.RateLimiter(coordination, name, max_attempts=max_attempts, window_seconds=window_seconds)
+        return RateLimiter(max_attempts=max_attempts, window_seconds=window_seconds)
+
     return {
-        "rate_limit_per_client": RateLimiter(
-            max_attempts=s["rate_limit_max_attempts_per_client"], window_seconds=s["rate_limit_window_seconds"]
+        "rate_limit_per_client": limiter(
+            "per_client", s["rate_limit_max_attempts_per_client"], s["rate_limit_window_seconds"]
         ),
-        "rate_limit_per_device": RateLimiter(
-            max_attempts=s["rate_limit_max_attempts_per_device"], window_seconds=s["rate_limit_pair_window_seconds"]
+        "rate_limit_per_device": limiter(
+            "per_device", s["rate_limit_max_attempts_per_device"], s["rate_limit_pair_window_seconds"]
         ),
-        "rate_limit_per_pair": RateLimiter(
-            max_attempts=s["rate_limit_max_attempts_per_pair"], window_seconds=s["rate_limit_pair_window_seconds"]
+        "rate_limit_per_pair": limiter(
+            "per_pair", s["rate_limit_max_attempts_per_pair"], s["rate_limit_pair_window_seconds"]
         ),
-        "rate_limit_per_account": RateLimiter(
-            max_attempts=s["rate_limit_max_attempts_per_account"], window_seconds=s["rate_limit_account_window_seconds"]
+        "rate_limit_per_account": limiter(
+            "per_account", s["rate_limit_max_attempts_per_account"], s["rate_limit_account_window_seconds"]
         ),
         "rate_limit_concurrent_hashes": ConcurrencyLimiter(max_concurrent=s["rate_limit_max_concurrent_hashes"]),
     }
+
+
+def flow_store_for(coordination=None):
+    """The OIDC flows: with replicas, kept where any replica's callback finds them (`replica_pg.FlowStore`)."""
+    if coordination is not None:
+        from onetrace_console import replica_pg
+
+        return replica_pg.FlowStore(coordination)
+    from onetrace_console.oidc_flow import FlowStore
+
+    return FlowStore()
 
 
 def _build_identity() -> str:
@@ -3559,7 +3952,9 @@ def _sent_detail(store, key: str) -> dict:
     }
 
 
-def session_store_for(config: Config, accounts, *, store_root: Path | None = None, on_ended=None, on_end=None):
+def session_store_for(
+    config: Config, accounts, *, store_root: Path | None = None, on_ended=None, on_end=None, coordination=None
+):
     """The console's sessions, as its configuration bounds them: the idle and absolute timeouts,
     `max_sessions_per_account`, and the end time `admin sessions end` writes (`session_ends`, under `store_root`;
     0.8.0's, beside the accounts, is read too). `on_ended` is told how many sessions an end time ended."""
@@ -3573,6 +3968,19 @@ def session_store_for(config: Config, accounts, *, store_root: Path | None = Non
         found = [accounts.sessions_ended_at(principal), times.read(principal)]
         return max((t for t in found if t is not None), default=None)
 
+    if coordination is not None:
+        #: With replicas, a session made on one is accepted on every other (`replica_pg.SessionStore`).
+        from onetrace_console import replica_pg
+
+        return replica_pg.SessionStore(
+            coordination,
+            idle_timeout_seconds=config.sign_in["session_idle_timeout_seconds"],
+            absolute_timeout_seconds=config.sign_in["session_absolute_timeout_seconds"],
+            max_per_account=config.sign_in.get("max_sessions_per_account", 3),
+            ended=ended,
+            on_ended=on_ended,
+            on_end=on_end,
+        )
     return SessionStore(
         idle_timeout_seconds=config.sign_in["session_idle_timeout_seconds"],
         absolute_timeout_seconds=config.sign_in["session_absolute_timeout_seconds"],
@@ -3591,7 +3999,7 @@ def _local_config(base: Config) -> Config:
     return replace(base, host=LOCAL_HOST, sign_in={**base.sign_in, "enabled": False})
 
 
-def _writable_store(store_root: Path, config: Config):
+def _writable_store(store_root: Path, config: Config, replica: str | None = None):
     """The store and the access log of a console that writes: the root made and write-tested."""
     from onetrace_console.access_log import AccessLog
 
@@ -3603,26 +4011,59 @@ def _writable_store(store_root: Path, config: Config):
     written.unlink()
     #: `Store(root)` makes `root/objects` and `root/runs` itself, so this names the STORE's
     #: own root as a sibling of `pages/` under the one mounted volume -- not nested in it.
-    store = Store(store_root / "store")
+    store = Store(store_root / "store", backend=_backend(store_root, config))
     (store_root / PAGES_DIRNAME).mkdir(exist_ok=True)
-    return store, AccessLog(store_root / "access_log", max_segment_bytes=config.access_log_max_segment_bytes)
+    #: With replicas, each keeps its own access log, its own chain, named by its id: never shared.
+    where = store_root / "access_log" if replica is None else store_root / "access_log" / replica
+    return store, AccessLog(where, max_segment_bytes=config.access_log_max_segment_bytes)
 
 
-def _public_store(store_root: Path):
+def _backend(store_root: Path, config: Config):
+    """The store's backend, as the `storage` setting names it: None (the store folder, as always) for `folder`."""
+    if config.storage.get("backend", "folder") == "folder":
+        return None
+    from onetrace_console import storage
+
+    return storage.from_settings(config.storage, store_root / "store")
+
+
+def _public_store(store_root: Path, config: Config | None = None):
     """A public console's store, read as it was built -- it may be read-only on disk -- and its
     access log, on standard output. Nothing is made or written."""
     from onetrace_console.public import StdoutAccessLog
 
-    return Store(store_root / "store"), StdoutAccessLog()
+    backend = _backend(store_root, config) if config is not None else None
+    return Store(store_root / "store", backend=backend), StdoutAccessLog()
 
 
-def start_forwarding(store_root: Path, store: Store, config: Config):
-    """Trace forwarding's sender, started; None on a public console, which forwards nothing."""
+def start_forwarding(store_root: Path, store: Store, config: Config, coordination=None):
+    """Trace forwarding's sender, started; None on a public console, which forwards nothing. With replicas, each entry
+    is tried by the replica that claims it (`replica_pg.claim_forward`), its lease renewed while its send runs."""
     if config.public:
         return None
     from onetrace_console import forwarding
 
-    sender = forwarding.Forwarder(store_root, store, console_url=config.forwarding.get("console_url", ""))
+    claim = release = renew = None
+    if coordination is not None:
+        from onetrace_console import replica_pg
+
+        def claim(d: str, k: str) -> bool:
+            return replica_pg.claim_forward(coordination, d, k)
+
+        def release(d: str, k: str) -> None:
+            replica_pg.release_forward(coordination, d, k)
+
+        def renew(d: str, k: str) -> bool:
+            return replica_pg.renew_forward(coordination, d, k)
+
+    sender = forwarding.Forwarder(
+        store_root,
+        store,
+        console_url=config.forwarding.get("console_url", ""),
+        claim=claim,
+        release=release,
+        renew=renew,
+    )
     sender.start()
     return sender
 
@@ -3763,6 +4204,11 @@ def main(
         )
         print(f"{e}\nfix: {fix}", file=sys.stderr)
         return 1
+    from onetrace_console.signin import listener_said
+
+    where_tls_ends = listener_said(config)
+    if where_tls_ends:
+        print(where_tls_ends, file=sys.stderr)
 
     if local and any((store_root / ACCOUNTS_DIRNAME).glob("*.json")):
         #: A store with accounts was set up with sign-in; local mode would serve it open.
@@ -3773,8 +4219,63 @@ def main(
             file=sys.stderr,
         )
         return 1
+    #: With replicas (`REPLICAS_DSN_VARIABLE`): the coordination database reached, this replica's row written and the
+    #: other live replicas read, before anything is served; what can't be shared is refused below.
+    if watch is not None and config.storage.get("backend", "folder") != "folder":
+        print(
+            f"refusing to start: the folder console keeps its store in its folder, and storage.backend is "
+            f"{config.storage['backend']}\nfix: remove storage from the configuration, or serve the store with "
+            f"`onetrace-console serve`",
+            file=sys.stderr,
+        )
+        return 1
+    #: Signing in to PostgreSQL with Entra ID (`index.auth`, `replicas.auth`): the identity's first token fetched, or
+    #: the reason said, before either database is reached (`pg_auth`).
+    from onetrace_console import pg_auth
+
     try:
-        store, access_log = _public_store(store_root) if config.public else _writable_store(store_root, config)
+        for line in pg_auth.start(config):
+            print(line, file=sys.stderr)
+    except pg_auth.EntraRefused as e:
+        print(
+            f"refusing to start: {e}\nfix: see docs/design/service.md, section 4.1, for the connection strings' form",
+            file=sys.stderr,
+        )
+        return 1
+    coordination, replicas_refused = coordination_for(config, folder_mode=watch is not None)
+    if replicas_refused is not None:
+        print(f"refusing to start: {replicas_refused[0]}\nfix: {replicas_refused[1]}", file=sys.stderr)
+        return 1
+    replicas, other_replicas = None, []
+    if coordination is not None:
+        from onetrace_console import replica_pg
+
+        try:
+            coordination.ensure()
+            other_replicas = replica_pg.others_live(coordination)
+        except Exception as e:  # noqa: BLE001 - said by its type alone: the driver's words never carry the password
+            print(
+                f"refusing to start: the replicas' database could not be reached ({type(e).__name__})\n"
+                f"fix: check {REPLICAS_DSN_VARIABLE}",
+                file=sys.stderr,
+            )
+            return 1
+    Handler.coordination = coordination
+    try:
+        _backend(store_root, config)
+    except RuntimeError as e:
+        #: A bucket or container the `storage` setting names that this console can't reach: said as the backend says.
+        print(
+            f"refusing to start: storage: {e}\nfix: correct the storage setting, or install what it names",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        store, access_log = (
+            _public_store(store_root, config)
+            if config.public
+            else _writable_store(store_root, config, coordination.replica if coordination is not None else None)
+        )
     except (OSError, ValueError, KeyError, TypeError, RecursionError) as e:
         #: ValueError, KeyError, TypeError: an access_log/HEAD.json that is not the access
         #: log's own ended in a traceback; RecursionError, one nested
@@ -3799,6 +4300,9 @@ def main(
     Handler.store_root = store_root
     Handler.store = store
     Handler.config = config
+    from onetrace_console import index_source
+
+    index_source.use(config)
     Handler.access_log = access_log
     if config.public:
         from onetrace_console.visitor_compare import Limiter
@@ -3831,11 +4335,22 @@ def main(
     #: The audit log: on, it needs its head's second location, off the store's volume.
     from onetrace_console import audit as audit_log
 
+    if other_replicas and _neighbours_on(store, config):
+        #: The neighbours feature fetches its model into the store with one writer: it runs with one replica.
+        print(
+            f"refusing to start: the neighbours feature runs with one replica, and {len(other_replicas)} other "
+            f"replica{'s are' if len(other_replicas) != 1 else ' is'} live\nfix: turn neighbours off, or run one replica",
+            file=sys.stderr,
+        )
+        return 1
     audit_refused = audit_log.required_refusal(config) or audit_log.start_refusal(config, store_root)
     if audit_refused is not None:
         print(f"refusing to start: {audit_refused[0]}\nfix: {audit_refused[1]}", file=sys.stderr)
         return 1
     Handler.audit = audit_log.audit_for(config, store_root)
+    if coordination is not None and Handler.audit.log is not None:
+        #: Replicas' appends are one chain: each takes the advisory lock before the file lock.
+        Handler.audit.log.replica_lock = audit_replica_lock(Handler.audit.log, coordination)
     try:
         said_audit = audit_log.start_line(Handler.audit)
     except (OSError, ValueError, audit_log.AuditUnavailable) as e:
@@ -3934,13 +4449,23 @@ def main(
             on_end=lambda session, how: Handler.audit.record(
                 CONSOLE, "signout", session.username, {"how": how}, removes_access=True
             ),
+            coordination=coordination,
         )
-        for name, limiter in signin_limiters(config).items():
+        for name, limiter in signin_limiters(config, coordination).items():
             setattr(Handler, name, limiter)
         #: The device key, made at first start beside the accounts.
-        from onetrace_console.device_cookie import ensure_key
+        from onetrace_console.device_cookie import ensure_key, read_key
 
-        ensure_key(store_root / ACCOUNTS_DIRNAME)
+        if coordination is None:
+            ensure_key(store_root / ACCOUNTS_DIRNAME)
+        elif read_key(store_root / ACCOUNTS_DIRNAME) is None:
+            #: A replica never makes the device key: two making it at once would each sign with its own.
+            print(
+                "refusing to start: with replicas, the device key must be there before the first replica starts\n"
+                "fix: run `onetrace-console admin device-key rotate` once against the store, then start the replicas",
+                file=sys.stderr,
+            )
+            return 1
 
     #: The order: everything that
     #: can refuse -- the TLS files, the host, the port -- refuses BEFORE any page is drawn, so
@@ -3998,7 +4523,7 @@ def main(
         Handler.oidc_issuer = Issuer(Handler.oidc_settings.issuer)
         from onetrace_console.oidc_flow import FlowStore
 
-        Handler.oidc_flows = FlowStore()
+        Handler.oidc_flows = flow_store_for(coordination) if coordination is not None else FlowStore()
     try:
         server_class = ConsoleServer6 if ":" in config.host else ConsoleServer
         server = server_class((config.host, config.port), Handler)
@@ -4080,6 +4605,10 @@ def main(
     shown_host = f"[{config.host}]" if ":" in config.host else config.host
     base = f"{scheme}://{shown_host}:{config.port}"
     print(startup_line(base, store_root), flush=True)
+    from onetrace_console import config_env
+
+    for line in config_env.said(config_env.LAST):
+        print(line, flush=True)
     lines, opened = ready
     for text, path in lines[:-1]:
         print(text if path is None else f"{text} {base}/{path}", flush=True)
@@ -4099,7 +4628,13 @@ def main(
         Handler.watcher = watcher
         watcher.start()
     #: Trace forwarding's sender (`forwarding`), on a thread of its own; never on a public console.
-    forwarder = start_forwarding(store_root, store, config)
+    forwarder = start_forwarding(store_root, store, config, coordination)
+    if coordination is not None:
+        from onetrace_console import replica_pg
+
+        #: This replica's row, written now and refreshed until it stops (`replica_pg.Replicas`).
+        replicas = replica_pg.Replicas(coordination)
+        replicas.start()
     try:
         with _sigterm_as_interrupt():
             server.serve_forever()
@@ -4108,6 +4643,8 @@ def main(
     finally:
         if forwarder is not None:
             forwarder.stop()
+        if replicas is not None:
+            replicas.stop()
         if watcher is not None:
             watcher.stop()
             Handler.watcher = None  # type: ignore[assignment]  # back to unset, as before main()
@@ -4150,3 +4687,23 @@ def startup_line(base: str, store_root) -> str:
     """The line a console prints when it listens: its address, and the folder its store is in --
     the store root's `store`, where `x/` and every record are, as an explanation's paths name it."""
     return f"onetrace-console serving on {base} (store: {os.path.join(str(store_root), 'store')})"
+
+
+#: With sign-in off, what a delivery to a listener that is not loopback is answered (`_do_post`): 403, and its fix.
+UNSIGNED_DELIVERY_REFUSED = (
+    "Not stored: sign-in is off, so this console takes a delivery only on a loopback address, and it listens on "
+    "{address}. Turn sign-in on (sign_in.enabled true) and deliver with an ingester token, or listen on 127.0.0.1."
+)
+
+
+def _loopback_listener(address: str) -> bool:
+    """True where the address a listener is bound to is a loopback address (127.0.0.0/8, ::1, or ::1's IPv4-mapped
+    form of a 127 address). A name, `localhost` included, is never taken for one: the server holds the address."""
+    import ipaddress
+
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    mapped = getattr(ip, "ipv4_mapped", None)
+    return (mapped or ip).is_loopback

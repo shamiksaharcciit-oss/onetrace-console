@@ -159,6 +159,19 @@ def _trusted(address: str, networks) -> bool:
     return any(ip in n for n in networks)
 
 
+def in_ranges(address: str, ranges: list[str]) -> bool:
+    """Whether `address` is in one of `ranges` (addresses and CIDR ranges); an IPv4 address mapped into IPv6, as a
+    dual-stack listener gives it, as itself. False for anything that isn't an address."""
+    import ipaddress
+
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    mapped = getattr(ip, "ipv4_mapped", None)
+    return _trusted(str(mapped or ip), [ipaddress.ip_network(r, strict=False) for r in ranges])
+
+
 def client_address(peer: str, forwarded: list[str], trusted_proxies: list[str]) -> str:
     """The client address a sign-in limit counts: the connection's peer, unless the peer is one of
     `trusted_proxies` (addresses and CIDR ranges). Then the rightmost `X-Forwarded-For` entry (over

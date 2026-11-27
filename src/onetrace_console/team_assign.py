@@ -200,15 +200,29 @@ def assign(store: Store, store_root: Path, run, team: str) -> Assigned:
     its key, the comparisons and kept records that name it, and the map from its old key to the new. Its pages, under
     the old key, are taken away, and so is every other page, in every set, that names the old key (a pipeline's
     choose page, an incidents page): a set the run has left would serve it otherwise, since the next start draws no
-    page there for it. The next start draws what still applies, under the new key, in its team's set."""
+    page there for it. The next start draws what still applies, under the new key, in its team's set. Where an index is
+    named, the run moves there in the same step (`index_source.moved`); where the index can't be reached, the run is not
+    moved, and where it can't be written, the run is put back. Either way it says so."""
     import shutil
+    from dataclasses import replace
 
+    from onetrace_console import index_source
     from onetrace_console.serve import PAGES_DIRNAME
 
     old, new = run.key, team_key(run, team)
     if new != old and store.get_run(new) is not None:
         raise AssignRefused(f"run {old} is held in {team} already, as {new}.")
+    try:
+        index_source.writable()
+    except index_source.IndexUnwritable as e:
+        raise AssignRefused(f"{e}; run {old} is not moved, and stays {run.team or 'without a team'}'s.") from e
     store.rekey(run, new, team)
+    try:
+        index_source.moved(store, old, new)
+    except index_source.IndexUnwritable as e:
+        #: Put back: a run the index lists under its old team and the store under its new is never left.
+        store.rekey(replace(run, key=new, team=team), old, run.team)
+        raise AssignRefused(f"{e}; run {old} is put back, and stays {run.team or 'without a team'}'s.") from e
     pages = store_root / PAGES_DIRNAME
     for set_root in (pages, *((pages / "t").iterdir() if (pages / "t").is_dir() else ())):
         shutil.rmtree(set_root / "runs" / old, ignore_errors=True)
@@ -222,6 +236,19 @@ def assign(store: Store, store_root: Path, run, team: str) -> Assigned:
 
 class AssignRefused(RuntimeError):
     """`run assign` refused: said, and nothing changed."""
+
+
+def put_back(store: Store, run, assigned: Assigned) -> None:
+    """Take back a move `assign` made, as `assign` puts one back that the index refuses: the run's record and key as
+    they were, and the index moved back where one is named. Its pages, which the move took away, are drawn again at
+    the next start. For a move whose `run.assigned` entry the audit log could not write: a team given a run is a grant
+    of access, never left unrecorded."""
+    from dataclasses import replace
+
+    from onetrace_console import index_source
+
+    store.rekey(replace(run, key=assigned.new_key, team=assigned.team), assigned.old_key, run.team)
+    index_source.moved(store, assigned.new_key, assigned.old_key)
 
 
 def listening(config: Config) -> bool:

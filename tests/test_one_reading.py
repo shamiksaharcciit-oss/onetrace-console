@@ -156,9 +156,11 @@ def receipt_problems(d: Demo) -> list[str]:
         if d.state[r.key] == "no-verdict":
             continue
         want = RECEIPT[d.state[r.key]] + (f" ({d.why[r.key]})" if d.why[r.key] else "")
-        said = re.findall(
-            r"Records agree(?:: [a-z']+(?: [a-z']+)*(?: \([a-z' ]+\))?)?", _text(d.page(f"runs/{r.key}/receipt.html"))
+        #: The receipt's own words: the trail above them restates the state in the integrity line's words (`trail`).
+        page = re.sub(
+            r'<nav class="trail" data-section="trail".*?</nav>', "", d.page(f"runs/{r.key}/receipt.html"), flags=re.S
         )
+        said = re.findall(r"Records agree(?:: [a-z']+(?: [a-z']+)*(?: \([a-z' ]+\))?)?", _text(page))
         if said[:1] != [want]:
             out.append(f"{r.run_id}: the receipt page says {said[:1]}, the one function {want!r}")
     return out
@@ -235,7 +237,7 @@ def table_problems(d: Demo, name: str) -> list[str]:
     from onetrace_console.overview import days, pipelines
     from onetrace_console.records import LABEL, STATES
 
-    home = d.page("home.html")
+    home = d.page("pipelines.html" if name == "pipelines" else "home.html")
     section = re.search(rf'<section data-section="{name}">.*?</section>', home, re.S).group(0)
     head, rows = _table(section)
     groups = [p.runs for p in pipelines(d.store)] if name == "pipelines" else [x.runs for x in days(d.store)]
@@ -406,8 +408,8 @@ def test_the_demo_reads_as_its_table_says(demo, examined):
     counts = {s: _count(demo, s) for s in COUNTED}
     examined(len(demo.runs), "runs read")
     #: Since onetrace 0.5.0: P8 49 and 50 contradict their records; P10's and P11's four agree. P12: three agree,
-    #: and the planted run, whose permit names another amount, contradicts its record.
-    assert counts == {"yes": 51, "no": 6, "couldnt-check": 0, "not-checked": 1, "no-verdict": 0}
+    #: and the planted run, whose permit names another amount, contradicts its record. P13's and P14's four agree.
+    assert counts == {"yes": 56, "no": 6, "couldnt-check": 3, "not-checked": 1, "no-verdict": 0}
     key = by_id["p1-16-candidate-set5-no-artifacts"]
     assert (demo.state[key], demo.why[key]) == ("not-checked", "held without its output files required")
 
@@ -453,9 +455,9 @@ def test_sabotage_the_runs_list_with_its_own_reading_is_named(demo, tmp_path, ex
 
 def test_sabotage_a_table_counting_the_check_s_verdict_is_named(demo, tmp_path, examined):
     """The Pipelines table back on the verifier's verdict: P1's 18 of 20 under Records agree."""
-    home = demo.page("home.html")
+    home = demo.page("pipelines.html")
     row = re.search(r'<tr data-pipeline="P1">.*?</tr>', home, re.S).group(0)
-    bad = _planted(demo, tmp_path, "home.html", row, row.replace(">17 of 20<", ">18 of 20<", 1))
+    bad = _planted(demo, tmp_path, "pipelines.html", row, row.replace(">17 of 20<", ">18 of 20<", 1))
     examined(1, "planted cell")
     assert any("'Records agree' reads '18 of 20'" in p for p in table_problems(bad, "pipelines"))
 

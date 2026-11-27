@@ -144,7 +144,7 @@ FOLDER, KEY_HEX, REPORT, KEY_FILE = "x", 16, "r", "key"
 #: there is `/explain/<run id>/artifacts/_staging/post_check/checked.json.<8>.tmp`, the run id
 #: onetrace-explain's (27 characters), the staging folder and temporary name the SDK's
 #: (tests/test_explain_paths.py measures them, and refuses other versions).
-MEASURED = {"onetrace-explain": "0.3.2", "onetrace": "0.9.0"}
+MEASURED = {"onetrace-explain": "0.3.3", "onetrace": "0.10.0"}
 #: onetrace-explain's run id, as measured with those versions.
 RUN_ID = 27
 MEASURED_BELOW = len("/explain/") + RUN_ID + len("/artifacts/_staging/post_check/checked.json") + len(".12345678.tmp")
@@ -228,14 +228,78 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+#: Beside the two runs and the report: the runs' memory, its lineage and the flags read from it, for onetrace-explain
+#: 0.4.0 to read (`memory_packet`). An interface: onetrace-explain 0.3.2 reads none of it.
+MEMORY_FILE = "memory.json"
+MEMORY_FORMAT = "onetrace-console/explain-memory/0.1"
+
+
+def memory_packet(comparison, store) -> dict:
+    """The two runs' store reads and writes, their upstream and downstream to the default hops, and the flags their
+    entries carry (`memory_lineage`), from the store's runs indexed as the pages index them (`run_index.build`), through
+    the store this console holds, never a file under its root; `index` null where it can't be built."""
+    from onetrace_console import memory_lineage as ml
+    from onetrace_console import run_index
+
+    try:
+        index = run_index.build(store)
+    except (OSError, ValueError):
+        index = None
+    out: dict = {"format": MEMORY_FORMAT, "hops": ml.DEFAULT_HOPS, "words": "equality of recorded values, not a cause"}
+    if not isinstance(index, dict) or index.get(run_index.LINEAGE) != "state_writes":
+        return {**out, "index": None, "runs": {}}
+    found = ml.flags(index, ml.didnt_hold_up(store))
+    runs = {r.get("key"): r for r in index.get("runs") or []}
+
+    def side(entries, key):
+        return [
+            {"step": str(st.get("index", "")), "store": e.get("store"), "key": ml._key(e), "digest": e.get("digest")}
+            for st in (runs.get(key) or {}).get("steps") or []
+            for e in st.get(entries) or []
+        ]
+
+    def hops(levels):
+        return [
+            [
+                {"run_id": o.get("run_id"), "store": t.get("store"), "key": ml._key(t), "equal": how}
+                for _m, _e, o, t, how in lvl
+            ]
+            for lvl in levels
+        ]
+
+    out["index"] = index.get("format")
+    out["runs"] = {
+        name: {
+            "run_id": (runs.get(key) or {}).get("run_id"),
+            "reads": side("state_reads", key),
+            "writes": side("state_writes", key),
+            "upstream": hops(ml.upstream(index, key)),
+            "downstream": hops(ml.downstream(index, key)),
+            "flags": [
+                {"step": s, "side": sd, "entry": e, "flags": sorted(f)}
+                for (k, s, sd, e), f in sorted(found.items())
+                if k == key
+            ],
+        }
+        for name, key in (("a", comparison.run_a), ("b", comparison.run_b))
+    }
+    return out
+
+
 def _prepare(comparison, store, folder: Path) -> None:
-    """The two runs and the report the command reads, laid out once per comparison."""
+    """The two runs and the report the command reads, laid out once per comparison; the runs' memory beside them,
+    written each time (`memory_packet`)."""
     from onetrace_console.checks import materialise
     from onetrace_console.child import utf8_env
 
+    folder.mkdir(parents=True, exist_ok=True)
+    #: As bytes, as the rest of this function writes: text mode would write Windows' newline there, and the file would
+    #: differ by platform for the same comparison.
+    (folder / MEMORY_FILE).write_bytes(
+        (json.dumps(memory_packet(comparison, store), indent=1, sort_keys=True) + "\n").encode("utf-8")
+    )
     if (folder / REPORT).is_dir():
         return
-    folder.mkdir(parents=True, exist_ok=True)
     if not (folder / KEY_FILE).is_file():
         (folder / KEY_FILE).write_bytes(comparison.key.encode("ascii") + b"\n")
     for side, key in (("a", comparison.run_a), ("b", comparison.run_b)):
@@ -297,7 +361,7 @@ def _keep(
         attempt["note"] = note
     if steps is not None:
         attempt["steps"] = {k: f"{v:.1f}" for k, v in steps.items()}
-    (d / f"{n:06d}.json").write_text(json.dumps(attempt, indent=1, sort_keys=True), encoding="utf-8")
+    (d / f"{n:06d}.json").write_bytes(json.dumps(attempt, indent=1, sort_keys=True).encode("utf-8"))
     return attempt
 
 
@@ -573,14 +637,26 @@ def start(comparison, store, *, send: bool = False, done=None, in_place: bool = 
     finished = threading.Event()
 
     def work():
+        #: The press ends once its end's work is done: the running file goes first, so the page drawn again says the
+        #: press is over, then `done` (the page, the audit entry), and only then is the end said (`wait`, `state`).
         try:
             _press(comparison, store, folder, send)
+        except Exception as e:  # noqa: BLE001 - kept as the press's failed attempt, with its reason, not left here
+            _keep(folder, "send" if send else "explain", [], None, note=f"the press stopped: {_said(e)}", command="")
         finally:
-            (folder / RUNNING_FILE).unlink(missing_ok=True)
-            lock.release()
-            finished.set()
-            if done is not None:
-                done()
+            try:
+                (folder / RUNNING_FILE).unlink(missing_ok=True)
+                lock.release()
+                if done is not None:
+                    try:
+                        done()
+                    except Exception as e:  # noqa: BLE001 - the press is over; its page not drawn again is logged
+                        print(
+                            f"the comparison's page could not be drawn again after its press: {_said(e)}",
+                            file=sys.stderr,
+                        )
+            finally:
+                finished.set()
 
     thread = SimpleThread(finished)
     _THREADS[key] = thread
@@ -606,19 +682,38 @@ def wait(key: str, timeout: float | None = None) -> bool:
 
 def _set_state(folder: Path, s: dict) -> None:
     tmp = folder / (RUNNING_FILE + ".tmp")
-    tmp.write_text(json.dumps(s, sort_keys=True), encoding="utf-8")
+    tmp.write_bytes(json.dumps(s, sort_keys=True).encode("utf-8"))
     os.replace(tmp, folder / RUNNING_FILE)
 
 
-def state(store, key: str) -> dict:
+#: How long the panel's poll waits, past a press's running file, for its end's work (the page drawn again): bounded,
+#: so a poll is always answered. Past it the poll says the press is still finishing, and the panel polls again.
+SETTLE_SECONDS = 30.0
+FINISHING_LINE = "Still finishing: this comparison's page is being drawn again"
+
+
+def _said(e: BaseException) -> str:
+    """An error in a line: its type and its words; an OSError's reason alone, never a server path."""
+    from onetrace_console.oserror import said
+
+    text = said(e) if isinstance(e, OSError) else str(e)
+    return f"{type(e).__name__}: {text.splitlines()[0][:200] if text else ''}".rstrip(": ")
+
+
+def state(store, key: str, *, settled: bool = False) -> dict:
     """The press now running on this comparison: its step, in words, when it started and how long
-    ago; {"running": False} where none runs."""
+    ago; {"running": False} where none runs. `settled` (the panel's poll): where the running file
+    is gone but the press's end's work is not done, wait for it (up to SETTLE_SECONDS), so the
+    panel reloads the page drawn again, not the one before it."""
     from onetrace_console.bounded_json import load_json_bounded
 
     path = folder_of(store, key) / RUNNING_FILE
     try:
         s = load_json_bounded(path.read_text(encoding="utf-8"), RUNNING_FILE)
     except (OSError, ValueError):
+        if settled and not wait(key, timeout=SETTLE_SECONDS):
+            return {"running": True, "step": "finishing", "words": FINISHING_LINE, "started": "",
+                    "elapsed": int(SETTLE_SECONDS)}  # fmt: skip
         return {"running": False}
     started = datetime.fromisoformat(s["started_at"])
     if s.get("kind") == "send" and s.get("step") == "preparing":
@@ -928,7 +1023,7 @@ def run_check(store, key: str, record: str, i: int) -> dict:
     }
     d = folder / "checks"
     d.mkdir(parents=True, exist_ok=True)
-    (d / f"{record}-{i}.json").write_text(json.dumps(out, indent=1, sort_keys=True), encoding="utf-8")
+    (d / f"{record}-{i}.json").write_bytes(json.dumps(out, indent=1, sort_keys=True).encode("utf-8"))
     return out
 
 
@@ -975,7 +1070,7 @@ def verified(store, key: str, record: str) -> str:
         pass
     _, said = _record_verifies(run)
     kept.parent.mkdir(parents=True, exist_ok=True)
-    kept.write_text(json.dumps({"chain_head": head, "said": said}, sort_keys=True), encoding="utf-8")
+    kept.write_bytes(json.dumps({"chain_head": head, "said": said}, sort_keys=True).encode("utf-8"))
     return said
 
 
@@ -1813,7 +1908,7 @@ def keep(source: Path, store) -> dict:
     record = {"format": KEPT_FORMAT, "kept": kept, "refused": refused}
     out = Path(store.root) / FOLDER / KEPT_FILE
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    out.write_bytes((json.dumps(record, indent=1, sort_keys=True) + "\n").encode("utf-8"))
     return record
 
 

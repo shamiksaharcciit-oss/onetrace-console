@@ -6,7 +6,8 @@ token from its cookie, and the note, where one is typed, as the JSON body `{"not
 guards as Compare (`_enforce_role`, `_check_action_csrf`). On success only the page's Benchmark section is
 replaced, with the same section of the page the console has drawn again: the page doesn't move,
 and the section's status line says what happened ("Marked as benchmark.", "The benchmark mark is removed."),
-announced to a screen reader; where the section can't be read, the page is loaded again. A refusal is said beside
+announced to a screen reader; where the section can't be read, the page is loaded again. On the run's sealed What
+changed page, which is never drawn again (`sealed`), a press opens the run's unsealed page at its Benchmark section. A refusal is said beside
 the button, in the console's words. Named by hash in the
 local console's Content-Security-Policy only; no public page carries it. Without the script the
 button and the note stay hidden.
@@ -31,7 +32,8 @@ BENCHMARK_SCRIPT = (
     ".then(function(x){if(x.ok){swap(b,yes);return}"
     "b.disabled=false;if(s){s.textContent=String(x.j.error||'Not marked')}},"
     "function(){b.disabled=false;if(s){s.textContent='The console could not be reached.'}})})})}"
-    "function swap(b,yes){var sec=b.closest('section[data-section=benchmark]'),y=window.scrollY;"
+    "function swap(b,yes){if(/\\/case\\.html$/.test(location.pathname)){location.href='compared.html#as-at-benchmark';return}"
+    "var sec=b.closest('section[data-section=benchmark]'),y=window.scrollY;"
     "fetch(location.href,{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.text()})"
     ".then(function(t){var n=new DOMParser().parseFromString(t,'text/html')"
     ".querySelector('section[data-section=benchmark]');if(!n||!sec){location.reload();return}"

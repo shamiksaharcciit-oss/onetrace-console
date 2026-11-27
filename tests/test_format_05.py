@@ -132,7 +132,7 @@ def test_a_0_5_run_is_offered_and_checked_against_an_expectations_file_as_a_0_4_
     pages = render_execution(store.get_run(run.key), store, generated_at="2026-10-04T12:00:00+00:00").pages
     examined(1, f"the {version} expectation run, offered and checked")
     assert expectations_after.PRESS in pages["case.html"]
-    entry = expectations_after.check(store, run, str(expect / "after-the-run.json"))
+    entry = expectations_after.check(store, run, str(expect / "after-the-run.json"), folder=str(expect))
     assert [(r["name"].split(" (")[0], r["result"]) for r in entry["rows"]] == [
         ("expectations file", "PASS"),
         ("expect calibrate.after-under-450", "PASS"),

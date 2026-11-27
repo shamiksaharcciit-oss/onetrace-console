@@ -253,6 +253,13 @@ def _row(r: dict, columns: int, kinds: bool, scale: float, chosen: str, first: s
         f'<td><a href="runs/{escape(r["key"])}/case.html"><span class="mono" data-words="record">'
         f"{_named(r['run_id'])}</span></a>{badge}"
         + (f"<br>{rerun_label.pill(e.get('rerun'))}" if e.get("rerun") else "")
+        #: An entry an arrival wrote alone, with parts only a rebuild writes (`index_rows.NOT_CURRENT`): said, never shown
+        #: as if current.
+        + (
+            f'<br><span class="note" data-index="not-current">{escape(not_current_said(r["not_current"]))}</span>'
+            if r.get("not_current")
+            else ""
+        )
         #: A run whose record names a gated step: marked, leading to its Authorization page.
         + (
             f'<br><a class="pill neu" data-gated="{int(e["gated"])}" href="runs/{escape(r["key"])}/authorization.html">'
@@ -273,10 +280,31 @@ def _row(r: dict, columns: int, kinds: bool, scale: float, chosen: str, first: s
         f'<td data-answer="verdict">{_verdict(e)}</td>'
         f'<td data-answer="closed" data-ending="{closing.state(e["ending"])}">{closing.html(e["ending"])}</td>'
         + (f'<td data-answer="kinds">{step_kinds.cell(e.get("kinds") or "")}</td>' if kinds else "")
-        + (f'<td data-answer="drift">{drift_strip.cell(e.get("drift"), r["key"] == first)}</td>' if chosen else "")
+        + (
+            (
+                '<td data-answer="drift" data-index="not-current">Not current in the index</td>'
+                if "drift" in (r.get("not_current") or ())
+                else f'<td data-answer="drift">{drift_strip.cell(e.get("drift"), r["key"] == first)}</td>'
+            )
+            if chosen
+            else ""
+        )
         + "</tr>"
         f'<tr class="more-row" data-more-of="{escape(r["key"])}"><td colspan="{columns}">'
         f'<details><summary>More</summary><dl class="more">{more}</dl></details></td></tr>'
+    )
+
+
+#: What each not-current part of an entry is, as the page says it.
+_NOT_CURRENT_WORDS = {"drift": "its drift", "order": "its order of arrival", "pipeline_label": "its pipeline's label"}
+
+
+def not_current_said(parts) -> str:
+    """The sentence a row drawn from an entry with not-current parts carries."""
+    named = [_NOT_CURRENT_WORDS.get(p, p) for p in parts]
+    return (
+        f"The index is not current for this run ({', '.join(named)}): "
+        "onetrace-console index rebuild writes it whole; the run's own page reads its record."
     )
 
 
@@ -374,6 +402,16 @@ def _not_held(index: dict | None, *, public: bool, found: str | None) -> str:
 
 
 def body(
+    index: dict | None, params: dict[str, str], *, public: bool, found: str | None = None, exported: bool = False
+) -> str:
+    """The page's content (`_body`), saying where its list was read from where it was read from the index or fell back
+    from it (`index_source.framed`)."""
+    from onetrace_console import index_source
+
+    return index_source.framed(_body(index, params, public=public, found=found, exported=exported), index)
+
+
+def _body(
     index: dict | None, params: dict[str, str], *, public: bool, found: str | None = None, exported: bool = False
 ) -> str:
     """The page's content. `params`: the filters (`FILTERS`), `q` and `page` (a number from 1, or `all`). `found`:

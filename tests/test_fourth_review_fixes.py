@@ -40,7 +40,7 @@ import pytest
 from onetrace_console.checks import run_and_record
 from onetrace_console.ingest import Accepted, Rejection, accept
 from onetrace_console.pages import ANSWER, AUTHORIZATION, CASE, RUN_PROOF, render_execution, render_executions
-from onetrace_console.render import COUNTS, HOME, render_all
+from onetrace_console.render import COUNTS, HOME, PIPELINES, render_all
 from tests.conftest import make_tar
 from tests.test_checks import FIXED_RAN_AT, _require_installed
 from tests.test_pages import GENERATED_AT, checked  # noqa: F401  (fixture)
@@ -181,7 +181,7 @@ def test_a_run_that_stopped_early_is_missing_a_stage_on_home_as_on_its_own_page(
     assert "Needs attention first · 1 of 1" in attention and "A declared stage missing" in attention
     recent = _text(re.search(r'<tr data-recent="[^"]*">(.*?)</tr>', home, re.S).group(1))
     assert "2 of 3" in recent, recent
-    pipeline = _text(re.search(r'<tr data-pipeline="[^"]*">(.*?)</tr>', home, re.S).group(1))
+    pipeline = _text(re.search(r'<tr data-pipeline="[^"]*">(.*?)</tr>', pages[PIPELINES], re.S).group(1))
     assert "load → clean → publish" in pipeline, pipeline
 
 
@@ -329,7 +329,7 @@ def test_the_39_mb_upload_of_a_million_gaps_is_stored_and_draws_small_pages(file
 
 
 def test_twenty_thousand_declared_stages_draw_a_hundred_and_a_count(files, store):
-    """A probe's 47.8 KB upload. The Overview's pipelines table names the first hundred."""
+    """A probe's 47.8 KB upload. The pipelines table (its own page) names the first hundred."""
     from onetrace_console.viewer.model import LIST_CAP
     from onetrace_console.viewer.sentences import template
 
@@ -341,7 +341,7 @@ def test_twenty_thousand_declared_stages_draw_a_hundred_and_a_count(files, store
         store,
     )
     assert run.stage_count == 20_003 and len(run.declared_stages) == LIST_CAP
-    home = render_all(store, generated_at=GENERATED_AT)[HOME]
+    home = render_all(store, generated_at=GENERATED_AT)[PIPELINES]
     cell = _text(re.search(r'<tr data-pipeline="[^"]*">(.*?)</tr>', home, re.S).group(1))
     assert template("list.more").format(n=str(20_003 - LIST_CAP)) in cell, cell[:300]
     assert "s19999" not in cell and len(home) < 200_000
@@ -679,9 +679,9 @@ def test_stage_names_with_bidi_characters_are_shown_escaped_on_home(files, store
         d["coverage"]["declared_stages"] = d["coverage"]["declared_stages"] + ["re‮load"]
 
     _stored(_with_receipt(files, declare, "bidi-stages"), store)
-    home = render_all(store, generated_at=GENERATED_AT)[HOME]
-    assert _raw(home) == []
-    assert "re\\u202eload" in _section(home, "pipelines")
+    pages = render_all(store, generated_at=GENERATED_AT)
+    assert _raw(pages[HOME]) == [] and _raw(pages[PIPELINES]) == []
+    assert "re\\u202eload" in _section(pages[PIPELINES], "pipelines")
 
 
 def test_the_diff_pages_record_words_are_shown_escaped():

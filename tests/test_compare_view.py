@@ -212,8 +212,9 @@ def test_l3_kept_has_the_model_rows_tab(tmp_path_factory, examined):
     s = structure(page)
     assert s["tabs"][-1] == "model"
     #: The comparator's own result for this pair's model-call records: their batch context differs, so it could not
-    #: compare them, and the page says that rather than "identical".
-    assert s["here"]["Model identity"] == "could not compare"
+    #: compare them, and the page says that rather than "identical", and why, in the comparator's words.
+    assert s["here"]["Model identity"].startswith("could not compare The comparator could not compare"), s["here"]
+    assert "batch context" in s["here"]["Model identity"], s["here"]
 
 
 def test_public_and_local(demo, examined):

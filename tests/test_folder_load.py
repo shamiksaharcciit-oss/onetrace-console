@@ -185,7 +185,15 @@ def test_the_package_data_names_the_demo(examined):
         for p in SHIPPED.rglob("*")
         if p.is_file() and p.suffix != ".py" and "__pycache__" not in p.parts
     ]
-    assert shipped == ["demo_store/trust.json"], shipped
+    #: The trust file, and the runs shipped as recorded (`demo_store.RECORDED`), every file of each.
+    recorded = sorted(p for p in shipped if p.startswith("demo_store/recorded/"))
+    assert sorted(set(shipped) - set(recorded)) == ["demo_store/trust.json"], shipped
+    assert recorded and {p.split("/")[3] for p in recorded} == {
+        "pzz-73-langgraph-claim-good",
+        "pzz-74-langgraph-claim-memory-changed",
+        "pzz-75-langgraph-claim-setting-changed",
+        "pzz-76-hermes-claim",
+    }, recorded
     assert all(any(fnmatch(p, g) for g in globs) for p in shipped), shipped
 
 

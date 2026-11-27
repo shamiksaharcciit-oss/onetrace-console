@@ -8,7 +8,8 @@ cannot drive it (no scroll timelines), there is no fade and the drawn scrollbar 
 
 The comparison page's table of changes scrolls inside its own panel too, so a phone-width screen
 never scrolls the whole page sideways. Each scroll panel can be reached with Tab and is named for a
-screen reader: what scrolls, and that it scrolls sideways.
+screen reader: the graph's with what scrolls and that it scrolls sideways; a table's with the label shown above it
+(`words.scroll_region`), which doesn't say it scrolls, as on a narrow screen its rows stack.
 
 The CSS and the HTML are read here; a browser check run beside the suite, at 1280 and 390,
 measures them.
@@ -129,7 +130,10 @@ def test_each_graph_panel_is_a_named_region_a_keyboard_reaches(pages, examined):
     #: comparison page draws one graph, a straight-line pair's as a line, and it is the named region.
     shaped = [h for h in compare if 'data-shape="dag"' in h]
     assert shaped and len(shaped) < len(compare), "both shapes are among the demo's comparisons"
-    for html in compare:
+    from tests.test_short_answer import withholds
+
+    #: A page that withholds its verdicts (P15's pairs, `test_short_answer.WITHHELD`) draws no graph.
+    for html in [h for h in compare if not withholds(h)]:
         assert html.count('class="graph-box"') == 1
         assert _REGION.findall(html) == [template("graph.region.comparison")]
     for html in runs:
@@ -149,16 +153,20 @@ def test_the_changes_table_scrolls_in_its_own_named_region(pages, examined):
         if rel.startswith("diff/") and not rel.endswith((TEXT_PAGE, PROOF_PAGE, AUTHORIZATION_PAGE))
     ]
     examined(len(compare), "comparison pages")
-    for html in compare:
+    from tests.test_short_answer import withholds
+
+    #: A page that withholds its verdicts draws no changes table (`test_short_answer.WITHHELD`).
+    for html in [h for h in compare if not withholds(h)]:
         wrapped = re.findall(
-            r'<div class="scroll-frame"><div class="scroll-x" data-scroll="changes" '
+            r'<div class="scroll-frame"><p class="scroll-label" data-scroll-label="changes" aria-hidden="true">[^<]*</p>'
+            r'<div class="scroll-x" data-scroll="changes" '
             r'tabindex="0" role="region" aria-label="([^"]+)"><table data-section="changes"',
             html,
         )
         #: One changes table per verb that draws one: the graph-shaped pair's, the straight-line
         #: pair's two (diff and localize) -- each in its own region.
         tables = html.count('<table data-section="changes"')
-        assert tables >= 1 and wrapped == [CHANGES_REGION] * tables
+        assert tables >= 1 and wrapped == [CHANGES_REGION.removesuffix(", scrolls sideways")] * tables
     assert CHANGES_REGION == "Changes, scrolls sideways"
     assert re.search(r"(^|\n)\.scroll-x\{overflow-x:auto;max-width:100%\}", CSS)
     assert re.search(r"(^|\n)\.scroll-x::-webkit-scrollbar\{height:12px\}", CSS)

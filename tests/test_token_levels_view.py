@@ -106,11 +106,11 @@ def test_the_settings_fold_when_identical_and_open_where_one_differs(examined):
     rb = {**rb, "batch.batch_invariant": {"status": "observed", "value": "off", "source": "x"}}
     differ = tl.pair_block("model_call.json", (ra, da), (rb, db), (True, True), public=False)
     examined(2, "pairs")
-    folded = re.search(r'<details data-settings="identical"><summary>(.*?)</summary>', same)
+    folded = re.search(r'<details data-settings="(?:identical|folded)"><summary>(.*?)</summary>', same)
     assert folded and _text(folded.group(1)).startswith("Capture settings:") and "all identical" in folded.group(1)
     opened = re.search(r'<table [^>]*data-settings="differ"[^>]*>(.*?)</table>', differ, re.S)
     assert opened and "batch-invariant mode" in _text(opened.group(1)) and 'data-differs="yes"' in opened.group(1)
-    assert '<details data-settings="identical">' in differ
+    assert re.search(r'<details data-settings="(?:identical|folded)">', differ)
 
 
 def test_a_cell_gives_the_value_only_and_not_recorded_where_absent(built, examined):  # noqa: F811
@@ -240,3 +240,28 @@ def test_the_capture_settings_are_identical_only_in_those_both_records_state(exa
     assert said(ra, rb) == "Capture settings: 2 recorded by both, all identical; 2 not recorded by both, not compared"
     assert said(runner, rb) == said(ra, rb)
     assert said(on, off) == ("Capture settings: 1 of the 3 recorded by both differ, shown here; the rest folded below.")
+
+
+def test_settings_not_compared_never_sit_in_a_table_marked_identical(examined):
+    """A setting not compared (stated by one record or neither) has a table of its own, marked not compared; a table
+    marked identical holds only settings both records state alike; and a fold holding both is marked by what it
+    holds."""
+    from onetrace_console import token_levels as tl
+
+    ra, _ = _side()
+    rb, _ = _side()
+    on = {**ra, "batch.batch_invariant": {"status": "observed", "value": "on", "source": "x"}}
+    off = {**rb, "batch.batch_invariant": {"status": "observed", "value": "off", "source": "x"}}
+    blocks = [tl._capture_rows(ra, rb, tl.L3_CAPTURE), tl._capture_rows(on, off, tl.L3_CAPTURE)]
+    examined(len(blocks), "capture settings blocks")
+    for block in blocks:
+        tables = re.findall(r'<table [^>]*data-settings="([a-z-]+)"[^>]*>(.*?)</table>', block, re.S)
+        for kind, body in tables:
+            cells = re.findall(r'<th scope="row">.*?</th><td>(.*?)</td><td>(.*?)</td>', body, re.S)
+            if kind == "identical":
+                assert all(a == b and _text(a) != "not recorded" for a, b in cells), cells
+            if kind == "not-compared":
+                assert all("not recorded" in (_text(a), _text(b)) for a, b in cells), cells
+        assert "not-compared" in [k for k, _ in tables]
+        fold = re.search(r'<details data-settings="([a-z]+)">', block)
+        assert fold and fold.group(1) == "folded"

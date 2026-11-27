@@ -62,6 +62,8 @@ _VIEWER_GET_PATTERNS = tuple(
         #: The All counts page, the Overview's counts moved whole: it had no row, so
         #: with sign-in on it answered 404.
         r"^counts\.html$",
+        #: The pipelines table, on a page of its own (`render.render_pipelines`), the left menu's Pipelines.
+        r"^pipelines\.html$",
         r"^executions-[\w-]+\.html$",
         r"^incidents\.html$",
         #: The monitoring view (`verdicts`), a local console's: each run's verdict against its reference.
@@ -77,17 +79,25 @@ _VIEWER_GET_PATTERNS = tuple(
         r"^runs/[0-9a-f]{64}/stage-[0-9]+\.html$",
         #: The run receipt.
         r"^runs/[0-9a-f]{64}/receipt\.html$",
+        #: The run's unsealed page: what its sealed pages fixed at sealing, as it is now (`sealed`).
+        r"^runs/[0-9a-f]{64}/compared\.html$",
         #: The run's own record, the delivery byte for byte (`ingest.bundle`): what a page that
         #: shortens a run's words offers for download.
         r"^runs/[0-9a-f]{64}/record\.tar$",
         r"^diff/[^/]+\.html$",
         r"^comparisons\.html$",
+        #: Settings, the page (`settings_page`).
+        r"^settings\.html$",
         #: The console's Authorization page: every run with a gated step (`authorization_list`), read as the Runs list.
         r"^authorization\.html$",
         #: A pipeline's page, and its two filters.
         r"^pipeline-p[0-9]+(-agree|-attention)?\.html$",
         #: A pipeline's noise fields (`noise_pages`), drawn as asked: the list a comparison links.
         r"^pipelines/p[0-9]+/noise$",
+        #: A pipeline's search by a field (`field_pages`), drawn as asked.
+        r"^pipelines/p[0-9]+/fields$",
+        #: A run's runs with the same value at one field (`field_pages`), drawn as asked.
+        r"^runs/[0-9a-f]{64}/same-value$",
         #: A pipeline's drift page, against the first run or each run's previous.
         r"^drift-p[0-9]+(-previous)?\.html$",
         #: A pipeline's first run to leave the reference (`bisect_page`), and its window form, drawn as asked.
@@ -242,8 +252,11 @@ _OIDC_GET_ROLES = {
 #:   loopback, behind the local guard, no sign-in); with a configuration file it is a viewer's, its row above;
 #: - `/` and `""`, the Overview's own address, answered as `home.html` through the role check, a viewer's;
 #: - `/robots.txt`, before any role is asked for and on a public console only: what search engines may crawl, which
-#:   holds no data.
-SERVED_BEFORE_ROLES = frozenset({"/static/", "/v1/folder", "/", "", "/robots.txt"})
+#:   holds no data;
+#: - `/healthz` and `/readyz`, the container's probes, before anything is read for the request: the first says only
+#:   that the process answers, the second which of the store, the index and the replicas' database did not, never a
+#:   run's data.
+SERVED_BEFORE_ROLES = frozenset({"/static/", "/v1/folder", "/", "", "/robots.txt", "/healthz", "/readyz"})
 
 
 #: SCIM's routes: each route and method its own row, discovery included,
@@ -350,3 +363,18 @@ def role_includes(granted: str, required: str) -> bool:
     if granted in _NESTED and required in _NESTED:
         return _NESTED.index(granted) >= _NESTED.index(required)
     return False
+
+
+#: Pages the console draws that the table above never named, so a signed-in console answered each "no such route"
+#: (`tests/test_every_drawn_page_is_routed.py`): a run's Memory page and its model-call pages, an incident's own
+#: page, a pipeline's Memory tab, and a request's origin page. Each is drawn per team set, so scoped by run. At the
+#: file's end: the intake note (docs/intake.md) names this file's lines, and none of them moves.
+_DRAWN_LATER = (
+    r"^runs/[0-9a-f]{64}/memory\.html$",
+    r"^runs/[0-9a-f]{64}/call-[0-9]+(?:-[0-9]+)*(?:-(?:io|compare|decode|receipt))?\.html$",
+    r"^incidents/i-[a-z-]+-[0-9a-f]{16}\.html$",
+    r"^pipeline-p[0-9]+-memory\.html$",
+    r"^origin-[\w.-]+\.html$",
+)
+_VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, *(re.compile(p) for p in _DRAWN_LATER))
+_GET_TEAM_RULES.update(dict.fromkeys(_DRAWN_LATER, SCOPED_BY_RUN))

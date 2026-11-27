@@ -28,7 +28,7 @@ FILE_FORMAT = "onetrace-expectations/1"
 MAX_BYTES = 1_000_000
 #: The formats whose runs the press is offered on: those onetrace-verify reads `--expectations` on, 0.4 (onetrace
 #: 0.7) and 0.5 (onetrace 0.8, the same rows for the same file). An earlier run is not offered it.
-FORMATS = ("stage-receipt-chain/0.4", "stage-receipt-chain/0.5")
+FORMATS = ("stage-receipt-chain/0.4", "stage-receipt-chain/0.5", "stage-receipt-chain/0.6")
 LABEL = "declared after the run"
 HEADING = "Expectations declared after the run"
 #: The manual's own words (16.22).
@@ -39,6 +39,10 @@ FIELD = "The file's path on this machine (an onetrace-expectations/1 file, as on
 ROW_FILE = "expectations file"
 AFTER = "(declared after the run"
 _KEY = re.compile(r"[0-9a-f]{64}")
+
+
+#: The setting naming the one folder an expectations file may be read from.
+SETTING = "expectations_folder"
 
 
 class ExpectationsError(ValueError):
@@ -72,13 +76,29 @@ def kept(store, key: str) -> dict | None:
     return doc
 
 
-def read_file(named: str) -> tuple[bytes, dict]:
-    """The named file's bytes and its JSON, or `ExpectationsError` saying why it is refused."""
+def read_file(named: str, folder: str = "") -> tuple[bytes, dict]:
+    """The named file's bytes and its JSON, or `ExpectationsError` saying why it is refused. The file must lie in
+    `folder` (the `expectations_folder` setting), its path and the folder's each read with every link followed, so a
+    link can't lead a name outside it."""
+    if not folder:
+        raise ExpectationsError(
+            f"this console reads an expectations file only from the folder its setting {SETTING} names, and none is "
+            f"named: set {SETTING} to the folder that holds the file"
+        )
     path = Path(named).expanduser()
     if not named or not path.is_absolute():
         raise ExpectationsError("name the file by its whole path on this machine")
     if not path.is_file():
         raise ExpectationsError(f"there is no file at {named}")
+    try:
+        inside = path.resolve(strict=True).is_relative_to(Path(folder).expanduser().resolve(strict=True))
+    except OSError:
+        raise ExpectationsError(f"the folder {SETTING} names, {folder}, is not there") from None
+    if not inside:
+        raise ExpectationsError(
+            f"the file is outside the folder {SETTING} names ({folder}): this console reads expectations files from "
+            f"there alone"
+        )
     size = path.stat().st_size
     if size > MAX_BYTES:
         raise ExpectationsError(f"the file holds {size} bytes; an expectations file here holds at most {MAX_BYTES}")
@@ -106,7 +126,7 @@ def rows_of(envelope: dict) -> list[dict]:
     ]
 
 
-def check(store, run, named: str, *, when: str | None = None) -> dict:
+def check(store, run, named: str, *, folder: str = "", when: str | None = None) -> dict:
     """Check `run` against the named file and keep what the verifier said. Refused, with
     `ExpectationsError`, for a file it does not read; the check's own rows otherwise."""
     from onetrace_console.checks import check as verify
@@ -117,11 +137,11 @@ def check(store, run, named: str, *, when: str | None = None) -> dict:
         raise ExpectationsError(
             f"this run is recorded in {run.format}; expectations are read on {', '.join(FORMATS)} runs"
         )
-    data, doc = read_file(named)
+    data, doc = read_file(named, folder)
     with tempfile.TemporaryDirectory(prefix="onetrace-expectations-") as tmp:
-        folder = materialise(run, store, Path(tmp) / "run")
+        run_folder = materialise(run, store, Path(tmp) / "run")
         (Path(tmp) / "expectations.json").write_bytes(data)
-        envelope = verify(folder, extra=("--expectations", "../expectations.json")).envelope
+        envelope = verify(run_folder, extra=("--expectations", "../expectations.json")).envelope
     rows = rows_of(envelope)
     if not rows:
         raise ExpectationsError("the check gave no row about the file")

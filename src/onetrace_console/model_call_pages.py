@@ -329,8 +329,11 @@ def _badges(agree: str, signed, anchored) -> str:
 
 
 def _head(ctx: dict, tab: str, page_title: str) -> str:
+    from onetrace_console.model_call import DECLARED, DECLARED_MARK, named_model
+
     record = ctx["record"]
-    model, kind = value(record, "model.reported"), record.get("call.kind")
+    model, state = named_model(record)
+    kind = record.get("call.kind")
     crumbs = (
         '<p class="crumbs" data-section="crumbs"><a href="../../executions-all.html">Runs</a>'
         f' / <a href="case.html"><span class="mono">{escape(ctx["run_id"])}</span></a>'
@@ -339,6 +342,11 @@ def _head(ctx: dict, tab: str, page_title: str) -> str:
     return (
         crumbs
         + f'<h1>{escape(page_title)} <small class="call-model">{_shown(model)}'
+        + (
+            f' <span class="declared" data-model-state="declared">({escape(DECLARED_MARK)})</span>'
+            if state == DECLARED
+            else ""
+        )
         + (f" · {escape(str(kind))}" if isinstance(kind, str) else "")
         + "</small></h1>"
         + f'<p data-section="call-of">{_field("format")} {escape(str(record.get("format", "")))} · '
@@ -356,46 +364,76 @@ def _tile(key: str, label: str, shown: str | None, field: str, note: str = "") -
     )
 
 
+#: A timeline bar's widest and narrowest, in CSS pixels: a call with few decode steps draws narrow bars at the card's
+#: left, never slabs stretched across it; a long one narrows them to fit, and scrolls inside its own box only where
+#: even the narrowest are wider than the card.
+BAR_MAX_PX, BAR_MIN_PX = 24, 1
+#: Up to this many decode steps the bars stand 1 px apart; past it they touch, so 400 steps fit a 1024 px card.
+GAPPED_UP_TO = 100
+#: Up to this many decode steps, each step's token and probability are listed open under the bars; past it, folded.
+LISTED_OPEN = 40
+
+
 def timeline(doc: dict | None, divergence: int | None, against: str = "") -> str:
+    """The call's token timeline: a bar per decode step, its height the chosen token's probability on a 0 to 1 scale
+    (or every bar alike where the capture holds none), the first output-token divergence's own bar marked, and every
+    step's token and probability listed on the page, never in a tooltip alone."""
     toks = tokens(doc)
     if toks is None:
         return f"<p data-token-timeline-none>{escape(NO_STEPS)}</p>"
     ps = probabilities(doc)
-    n = max(len(toks), 1)
-    w, h = 4, 60
-    bars = []
-    for i in range(len(toks)):
-        if ps is not None:
-            bh = max(1.0, ps[i] * h)
-            bars.append(
-                f'<rect data-timeline-bar data-p="{ps[i]:.3f}" x="{i * w}" y="{h - bh:.1f}" width="{w - 1}" '
-                f'height="{bh:.1f}"><title>step {i}: {escape(toks[i])}, {ps[i]:.3f}</title></rect>'
-            )
-        else:
-            bars.append(
-                f'<rect data-timeline-bar x="{i * w}" y="{h - 12}" width="{w - 1}" height="12">'
-                f"<title>step {i}: {escape(toks[i])}</title></rect>"
-            )
-    mark = ""
-    if divergence is not None:
-        mark = (
-            f'<line data-divergence="{divergence}" x1="{divergence * w + (w - 1) / 2}" x2="{divergence * w + (w - 1) / 2}" y1="0" '
-            f'y2="{h}" class="divergence"><title>step {divergence}: first output-token divergence'
-            f"{(' against ' + escape(against)) if against else ''}</title></line>"
+    bars, rows = [], []
+    for i, tok in enumerate(toks):
+        at_divergence = i == divergence
+        mark = " data-divergence-bar" if at_divergence else ""
+        p = f"{ps[i]:.3f}" if ps is not None else ""
+        said = (
+            f"step {i}: {tok}"
+            + (f", {p}" if p else "")
+            + (", the first output-token divergence" if at_divergence else "")
+        )
+        height = f' style="height:{max(1.0, ps[i] * 100):.1f}%"' if ps is not None else ""
+        bars.append(
+            f"<span data-timeline-bar{(' data-p=' + chr(34) + p + chr(34)) if p else ''}{mark}{height} "
+            f'title="{escape(said, quote=True)}"></span>'
+        )
+        rows.append(
+            f'<tr data-timeline-step="{i}"{mark}><td>{i}</td><td><span class="mono">{escape(tok)}</span></td>'
+            f"<td>{p or escape(NOT_RECORDED)}</td></tr>"
         )
     said = PROBABILITIES if ps is not None else POSITIONS_ONLY
     marked = (
-        f'<p class="legend">The line marks step {divergence}, the first output-token divergence against '
+        f'<p class="legend">The marked bar is step {divergence}, the first output-token divergence against '
         f"{escape(against)}.</p>"
         if divergence is not None
         else ""
     )
+    axis = (
+        '<div class="timeline-axis" aria-hidden="true"><span>1</span><span>0.5</span><span>0</span></div>'
+        if ps is not None
+        else ""
+    )
+    plot = (
+        f'<div class="timeline-plot"{f" data-divergence={chr(34)}{divergence}{chr(34)}" if divergence is not None else ""}>'
+        f'{axis}<div class="timeline-bars" style="gap:{1 if len(toks) <= GAPPED_UP_TO else 0}px" role="img" '
+        f'aria-label="The token timeline, {len(toks)} decode steps">'
+        f"{''.join(bars)}</div></div>"
+    )
+    table = (
+        '<table class="board"><thead><tr><th>Step</th><th>Token</th><th>Probability</th></tr></thead>'
+        f"<tbody>{''.join(rows)}</tbody></table>"
+    )
+    listed = scroll_region(table, "Each step's token and probability", "call-timeline-steps")
+    if len(toks) > LISTED_OPEN:
+        listed = (
+            f"<details data-timeline-list><summary>Each step's token and probability, {len(toks)} steps</summary>"
+            f"{listed}</details>"
+        )
     return (
         '<section data-section="call-timeline"><h2>Token timeline</h2>'
         f'<p class="label">{escape(said)} {len(toks)} decode steps, from 0.</p>{marked}'
-        f'<svg class="call-timeline" viewBox="0 0 {n * w} {h}" preserveAspectRatio="none" role="img" '
-        f'aria-label="The token timeline, {len(toks)} decode steps">{"".join(bars)}{mark}</svg>'
-        f'<p class="legend">step 0 to step {len(toks) - 1}</p></section>'
+        + scroll_region(plot, "The token timeline, scrolls sideways", "call-timeline")
+        + f'<p class="legend">step 0 to step {len(toks) - 1}</p>{listed}</section>'
     )
 
 
@@ -423,7 +461,59 @@ def overview(ctx: dict) -> str:
     )
     p = ctx["pairs"][0] if ctx["pairs"] else None
     against = (p.name_b if p.this_is_a else p.name_a) if p is not None else ""
-    return f'<div class="tiles call-tiles">{tiles}</div>' + timeline(doc, p.token_at if p else None, against)
+    return (
+        f'<div class="tiles call-tiles">{tiles}</div>'
+        + identity_card(r)
+        + timeline(doc, p.token_at if p else None, against)
+    )
+
+
+#: The card's rows: (its key, its label, the record fields it reads, in order).
+IDENTITY = (
+    ("model", "Model", ("model.reported", "model.requested")),
+    ("engine", "Provider or engine", ("engine.name",)),
+    ("version", "Version", ("engine.version",)),
+    ("temperature", "Temperature", ("sampling.temperature",)),
+    ("top_p", "Top p", ("sampling.top_p",)),
+    ("top_k", "Top k", ("sampling.top_k",)),
+    ("dtype", "Weights' number format", ("dtype",)),
+)
+IDENTITY_HEADING = "Identity, as declared"
+
+
+def identity_card(record: dict) -> str:
+    """The call's identity, as the record states it: each row's value and its state (observed, declared, not observed,
+    not applicable, not recorded), read as the step page's folded line reads them (`model_call.state_of`), so a record
+    of declarations alone is never a page of empty tiles."""
+    from onetrace_console.model_call import DECLARED, NOT_RECORDED_STATE, _stated, named_model, state_of
+
+    rows = []
+    for key, label, fields in IDENTITY:
+        if key == "model":
+            shown, state = named_model(record)
+            field = next((f for f in fields if _stated(record, f) == shown), fields[0]) if shown else fields[0]
+            if shown is None:
+                #: No model named: the reported field's own state (not observed, not applicable), or not recorded.
+                state = state_of(record, field)
+        else:
+            field = fields[0]
+            shown, state = _stated(record, field), state_of(record, field)
+        rows.append(
+            f'<tr data-identity="{key}" data-state="{escape(state)}"><th scope="row">{escape(label)}</th>'
+            f"<td>{_shown(shown) if shown is not None else ''}</td><td>{_field(field)}</td>"
+            f'<td><span class="chip" data-chip="{"declared" if state == DECLARED else escape(state.replace(" ", "-"))}">'
+            f"{escape(state if state != NOT_RECORDED_STATE else NOT_RECORDED_STATE)}</span></td></tr>"
+        )
+    table = (
+        '<table class="board"><thead><tr><th>Field</th><th>Value</th><th>Record field</th><th>State</th></tr></thead>'
+        f"<tbody>{''.join(rows)}</tbody></table>"
+    )
+    #: In a named scroll region, as every wide table: its rows stack on a narrow screen, and nothing passes the edge.
+    return (
+        f'<section data-section="identity-declared" class="call-identity"><h2>{escape(IDENTITY_HEADING)}</h2>'
+        + scroll_region(table, IDENTITY_HEADING, "identity-declared")
+        + "</section>"
+    )
 
 
 def _decode_rows(p: Pair, at: int) -> str:
@@ -630,7 +720,8 @@ def _compare_one(p: Pair, ctx: dict) -> str:
     card = (
         '<section data-section="first-divergence" class="call-card">'
         '<div><p class="eyebrow">First output-token divergence</p>'
-        f'<p class="call-step">{escape(card_head)}</p><p class="eyebrow">Classification</p>'
+        f'<p class="call-step" data-diverged="{"no" if p.token_at is None else "yes"}">{escape(card_head)}</p>'
+        '<p class="eyebrow">Classification</p>'
         f"<p><strong>{escape(kind)}</strong></p></div>"
         f"<div><p>{escape(sentence)}</p>"
         f'<p class="label">Repeat it, in the folder holding both runs ({escape(p.name_a)} as RUN_A, '
@@ -840,10 +931,15 @@ MODEL_CALL_PAGES_CSS = """
 .call-page .tile strong.nr{font-size:var(--fs-body);font-weight:400}
 .call-page .tile .tile-label,.call-page .tile small{font-size:var(--fs-small);color:var(--ink-muted)}
 .call-page .tile .field{white-space:normal;overflow-wrap:anywhere}
-.call-page svg.call-timeline{width:100%;height:120px;display:block;background:var(--surface-sunk);
-  border-radius:var(--r-ctl)}
-.call-page svg.call-timeline rect{fill:var(--ink-soft)}
-.call-page svg.call-timeline line.divergence{stroke:var(--bad-ink);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.call-page .timeline-plot{display:flex;gap:6px;height:120px;background:var(--surface-sunk);border-radius:var(--r-ctl);
+  padding:6px 8px;min-width:min-content}
+.call-page .timeline-axis{display:flex;flex-direction:column;justify-content:space-between;font-size:var(--fs-small);
+  color:var(--ink-muted);text-align:right;min-width:2.5ch}
+.call-page .timeline-bars{display:flex;align-items:flex-end;flex:1 1 auto;justify-content:flex-start}
+.call-page [data-timeline-bar]{flex:0 1 24px;min-width:1px;max-width:24px;height:100%;background:var(--accent)}
+.call-page [data-timeline-bar][data-divergence-bar]{background:var(--bad-ink);outline:2px solid var(--bad-ink);
+  outline-offset:1px}
+.call-page tr[data-divergence-bar] td{font-weight:600;color:var(--bad-ink)}
 .call-page .chip[data-chip=same]{background:var(--ok-bg);color:var(--ok-ink)}
 .call-page .chip:is([data-chip=differs],[data-chip=step],[data-chip=diverged]){background:var(--bad-bg);
   color:var(--bad-ink)}
@@ -852,7 +948,11 @@ MODEL_CALL_PAGES_CSS = """
 .call-page .chip{display:inline-block;font-size:var(--fs-small);padding:1px 8px;border-radius:var(--r-pill)}
 .call-page .call-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:18px;
   border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:14px 16px;margin:0 0 14px}
-.call-page .call-card .call-step{font-size:var(--fs-kpi);font-weight:600;color:var(--bad-ink);margin:2px 0 8px}
+.call-page .call-identity{border:1px solid var(--line);border-radius:var(--r-card);padding:16px 18px;
+  background:var(--surface);margin:14px 0}
+.call-page .call-identity h2{font-size:var(--fs-body);margin:0 0 8px}
+.call-page .call-card .call-step{font-size:var(--fs-kpi);font-weight:600;color:var(--ok-ink);margin:2px 0 8px}
+.call-page .call-card .call-step[data-diverged=yes]{color:var(--bad-ink)}
 .call-page .eyebrow{font-size:var(--fs-small);color:var(--ink-muted);margin:0}
 .call-page ol.levels{list-style:none;padding:0;margin:0}
 .call-page ol.levels li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:7px 0;

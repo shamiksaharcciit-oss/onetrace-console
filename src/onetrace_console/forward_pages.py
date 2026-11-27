@@ -23,7 +23,9 @@ INTRO = (
     "Each run this console takes in is sent once, as one trace, to each destination that is on: onetrace's own export "
     "of the run, the same as onetrace export otel, with one attribute, onetrace.console.check, the console's result "
     "for it, and, where the link back to this console is on, onetrace.console_url. No input or output value, error "
-    "text or path is sent. Nothing a destination answers is used."
+    "text or path is sent. Nothing a destination answers is used. A trace is sent once, unless a replica stops "
+    "between sending it and marking it sent, or a send outlives its lease because a renewal didn't reach the "
+    "database; then it is sent again, and the destination sees the same trace id."
 )
 #: The link back to the console (`forwarding.console_url`), off and on.
 LINK_OFF = (

@@ -148,7 +148,8 @@ def test_each_held_comparison_s_first_difference_is_its_short_answer_s(demo, exa
         first = c["first_diff"]
         headline = short_headline(held[c["key"]], store)
         if first["steps"]:
-            assert any(f"`{s}`" in headline for s in first["steps"]), (headline, first)
+            #: A step named with its instance (`<stage>#<instance>`, a framework's node) in the headline.
+            assert any(f"`{s}`" in headline or f"`{s}#" in headline for s in first["steps"]), (headline, first)
         for name in first["settings"]:
             assert f"`{name}`" in headline, (headline, first)
     p1 = next(
@@ -203,9 +204,12 @@ def _strings(doc):
 
 def test_each_term_answers_the_runs_the_record_says(demo, examined):
     from onetrace_console import run_index as ri
+    from onetrace_console.demo_store import recorded_run_id
 
     _folder, store, index = demo
     by_id = {r["run_id"]: r for r in index["runs"]}
+    #: P16's run, shipped as recorded, under the run id its plugin gave it; it arrives after P14's.
+    HERMES = recorded_run_id("p16", "pzz-76-hermes-claim")
     want = {
         "setting:split.chunk_size=512": [r for r in by_id if r.startswith("p1-") and "candidate" in r],
         "setting:*.chunk_size=1024": [r for r in by_id if r.startswith("p1-") and "baseline" in r],
@@ -213,7 +217,7 @@ def test_each_term_answers_the_runs_the_record_says(demo, examined):
         "first_diff:any:setting": [P1_CANDIDATE, "demo-run-2", "p3-27-t-1-rules2", "p8-43-invoice-tolerance-5pct"],
         "verdict:fail": [r for r, e in by_id.items() if e["verdict"] == "FAIL"],
         "pipeline:p9": ["p9-46-torque-baseline", "p9-47-torque-tool-firmware-changed", "p9-48-torque-one-bolt-low"],
-        "since:pz-53-agent-amount-changed": ["pz-54-agent-amount-changed-subagent"]
+        "since:pz-53-agent-amount-changed": ["pz-54-agent-amount-changed-subagent", HERMES]
         + [r for r in by_id if r.startswith("pzz-")],
         "engine:vllm": ["pz-51-agent-baseline", "pz-53-agent-amount-changed"],
         "benchmark:yes": [r for r, e in by_id.items() if e["benchmark"]],

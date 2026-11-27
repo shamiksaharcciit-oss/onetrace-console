@@ -504,24 +504,25 @@ def test_the_build_s_copy_of_each_kept_file_is_byte_identical_to_deploy_fly_kept
 
 # ------------------------------------------------------------------ the explanation's place on the page
 
-#: Where each part begins on a comparison page: the short answer, the explanation, "What changed
-#: between the two runs", and the line that repeats diff (the last of diff's own sections).
+#: Where each part begins on a comparison page: the short answer, the "Step by step" tab (diff's own sections, "What
+#: changed between the two runs" to the line that repeats diff), the explanation beside the tabs, and the page's
+#: limit line, after them.
 _PLACES = {
     "short": '<section data-section="short-answer"',
+    "steps": 'data-tab-panel="steps"',
     "explain": '<section data-section="explain"',
-    "what": "<h2>What changed between the two runs</h2>",
-    "repeat": 'data-section="diff-repeat"',
+    "limit": 'data-section="limit"',
 }
 
 
 def order_problems(page: str, kept: bool) -> list[str]:
-    """With an explanation shown (kept, or on a local console): the short answer, then the
-    explanation, then "What changed"; with none kept on a public console, the short answer, then
-    "What changed", and the explanation's one line at the foot, after diff's sections."""
+    """With an explanation shown (kept, or on a local console): the short answer, then the tabs with
+    the explanation beside them, before the rest of the page; with none kept on a public console, the
+    explanation's one line at the foot, after the page's limit line."""
     at = {k: page.find(v) for k, v in _PLACES.items()}
     if any(v < 0 for v in at.values()):
         return [f"a part is not on the page: {sorted(k for k, v in at.items() if v < 0)}"]
-    want = ["short", "explain", "what", "repeat"] if kept else ["short", "what", "repeat", "explain"]
+    want = ["short", "steps", "explain", "limit"] if kept else ["short", "steps", "limit", "explain"]
     got = sorted(at, key=at.get)
     return [] if got == want else [f"order {got}"]
 
@@ -595,8 +596,8 @@ def test_sabotage_the_explanation_back_at_the_foot_is_named(built, local_p1, exp
     p1 = _page(folder, pairs[("p1-02-baseline-set2", "p1-08-candidate-set2")])
     local = _local_page(*local_p1)
     examined(2, "pages with the section moved back to the foot")
-    assert order_problems(_foot(p1), True) == ["order ['short', 'what', 'repeat', 'explain']"]
-    assert order_problems(_foot(local), True) == ["order ['short', 'what', 'repeat', 'explain']"]
+    assert order_problems(_foot(p1), True) == ["order ['short', 'steps', 'limit', 'explain']"]
+    assert order_problems(_foot(local), True) == ["order ['short', 'steps', 'limit', 'explain']"]
 
 
 #: How onetrace-verify 0.6 words a model-call record in the earlier draft format: not checked.

@@ -115,6 +115,82 @@ def test_an_upload_the_log_cannot_record_is_refused_and_nothing_is_held(held, de
     examined(2, "a refused delivery, then one recorded after the failure's own entry")
 
 
+def _claims(monkeypatch) -> tuple[set, list]:
+    """With replicas, the ingest claim kept in a stand-in of the replicas' database: (the claims held, runs indexed)."""
+    from onetrace_console import index_source, replica_pg
+    from onetrace_console.serve import Handler
+
+    claims: set[str] = set()
+    indexed: list[str] = []
+
+    def claim(db, key):
+        if key in claims:
+            return False
+        claims.add(key)
+        return True
+
+    monkeypatch.setattr(Handler, "coordination", object())
+    monkeypatch.setattr(replica_pg, "claim_ingest", claim)
+    monkeypatch.setattr(replica_pg, "release_ingest", lambda db, key: claims.discard(key), raising=False)
+    monkeypatch.setattr(index_source, "arrived", lambda store, key: indexed.append(key))
+    return claims, indexed
+
+
+def test_with_replicas_a_delivery_taken_back_lets_its_claim_go_and_its_retry_is_recorded_and_indexed(
+    held, delivery, monkeypatch, examined
+):
+    base, store, _run, log = held
+    claims, indexed = _claims(monkeypatch)
+    _broken(log)
+    status, body = _post(f"{base}/v1/runs", delivery)
+    assert status == 503, body
+    assert claims == set(), "the claim of a run taken back is let go"
+    _mended(log)
+    status, body = _post(f"{base}/v1/runs", delivery)
+    assert status == 200, body
+    key = json.loads(body)["run_key"]
+    assert [e["event"] for e in log.entries()] == ["audit.append_failed", "run.uploaded"]
+    assert indexed == [key] and store.get_run(key) is not None and claims == {key}
+    examined(2, "a delivery taken back, then delivered again")
+
+
+def test_with_replicas_a_claim_another_holds_writes_nothing_and_is_answered_to_be_sent_again(
+    held, delivery, monkeypatch
+):
+    from onetrace_console.ingest import BEING_WRITTEN
+
+    base, store, _run, log = held
+    _held, indexed = _claims(monkeypatch)
+    before = {r.key for r in store.runs()}
+    from onetrace_console import replica_pg
+
+    monkeypatch.setattr(replica_pg, "claim_ingest", lambda db, key: False)
+    status, body = _post(f"{base}/v1/runs", delivery)
+    assert status == 503 and BEING_WRITTEN.encode() in body, body
+    assert {r.key for r in store.runs()} == before, "the replica without the claim writes nothing"
+    assert [e["event"] for e in log.entries()] == [] and indexed == []
+
+
+def test_with_replicas_an_upload_whose_lock_can_t_be_taken_is_refused_503_and_nothing_is_held(held, delivery):
+    from contextlib import contextmanager
+
+    base, store, _run, log = held
+    before = {r.key for r in store.runs()}
+
+    class Unreached(Exception):
+        """Stands for the replicas' database's own error: not an OSError, which the log already said."""
+
+    @contextmanager
+    def unreachable():
+        raise Unreached("planted: the replicas' database is not reached")
+        yield
+
+    log.replica_lock = unreachable
+    status, body = _post(f"{base}/v1/runs", delivery)
+    assert status == 503 and b"Not done: the audit log could not record it" in body, (status, body)
+    assert {r.key for r in store.runs()} == before, "the run taken back"
+
+
 def test_a_benchmark_mark_and_its_undo_are_recorded(held, examined):
     base, store, run, log = held
     marked = _post(f"{base}/benchmark?run={run.key}&mark=yes", json.dumps({"note": "a note kept out"}).encode())
@@ -144,10 +220,15 @@ def test_a_mark_the_log_cannot_record_is_undone(held, examined):
     examined(2, "a mark and an unmark, each refused and undone")
 
 
-def test_an_expectations_check_is_recorded_by_its_seal_never_its_path(held, examined):
-    from tests.test_expectations_after import FILE, SEAL
+def test_an_expectations_check_is_recorded_by_its_seal_never_its_path(held, monkeypatch, examined):
+    from dataclasses import replace
+
+    from onetrace_console.serve import Handler
+    from tests.test_expectations_after import EXPECT, FILE, SEAL
 
     base, _store, run, log = held
+    #: An expectations file is read from the one folder the setting names (`expectations_folder`).
+    monkeypatch.setattr(Handler, "config", replace(Handler.config, expectations_folder=str(EXPECT)))
     status, body = _post(f"{base}/expectations?run={run.key}", json.dumps({"path": str(FILE)}).encode())
     assert status == 200, body
     (entry,) = log.entries()

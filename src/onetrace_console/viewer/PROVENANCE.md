@@ -26,7 +26,7 @@ against the files, and that this table lists every file in the folder.
 | `skin_tokens.py` | added here | `20cbaab61c397f964a0737812f562523acce55317de068e5c2d3e6897c94f6e5` |
 | `slot.py` | `2ea05f47a3063c77e16a873a0e253ba174561431c3d4ee3daf3c87fbe18fed75` | `2ea05f47a3063c77e16a873a0e253ba174561431c3d4ee3daf3c87fbe18fed75` |
 | `tokens.py` | `792b6759de97b9f0b68304d79a1b26fa3e38f2b804f8b3363eaa9475698c9d26` | `2b324f9d44c487b2731730c5dcfbc4e9d48b4bdde8963bf721693cef37d52218` |
-| `verbs.py` | `22d2e2456324cbe990e1e40c68cd8fb8d2bd463853f93b93ba4faeb8e203f64a` | `246eb98c10ade29b2ca89dca900c1538b0247edfb06e19b945a572729be08bf2` |
+| `verbs.py` | `22d2e2456324cbe990e1e40c68cd8fb8d2bd463853f93b93ba4faeb8e203f64a` | `abda5b21287fc35a9908e94a2675520731f0c912fc0610266d96863ad295851e` |
 
 The skin's token block: for 0.8.0 it moved, byte for byte, into `skin_tokens.py` (added here), and the
 note that carried it, with its digest file, left the package. The block's sha256 is unchanged, so `tokens.SPEC_FENCE_DIGEST` is too;

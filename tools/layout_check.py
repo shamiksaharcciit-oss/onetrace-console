@@ -10,7 +10,8 @@ any element outside a scroll region (`.scroll-x`, `.graph-box`, `pre`, and the t
 those) reaches past the window's right edge, or when any element hides or scrolls content wider
 than its own box (`overflow` hidden, auto, scroll or clip, and `scrollWidth > clientWidth + 1`)
 other than the verifier-output and code blocks named in SCROLL_ALLOWED: nothing is cut off, and
-nothing but those scrolls sideways. At desktop width it also fails a runs list whose run name
+nothing but those scrolls sideways. Below 1280 px a wide table may also scroll inside its own named
+scroll box (`.scroll-x[data-scroll]`), as at 768 px and below; the page itself never scrolls sideways. At desktop width it also fails a runs list whose run name
 breaks onto a new line anywhere but after a hyphen. On the Overview's tables of planted runs it fails
 a row whose three cells are not side by side at 1024 px and above, or do not stack below it,
 and a row that reaches past the window's right edge. With --shots DIR it also saves a screenshot of
@@ -49,6 +50,7 @@ REPO = Path(__file__).resolve().parent.parent
 KINDS = {
     "overview": r"home\.html",
     "all-counts": r"counts\.html",
+    "pipelines": r"pipelines\.html",  # the pipelines table, on its own page
     "runs": r"executions-all\.html",
     "runs-filtered": r"executions-contradicts\.html",
     "comparisons": r"comparisons\.html",
@@ -58,6 +60,8 @@ KINDS = {
     "proof": r"runs/[0-9a-f]+/proof\.html",  # a run page's Proof view, its graph
     "answer": r"runs/[0-9a-f]+/answer\.html",
     "stage": r"runs/[0-9a-f]+/stage-1\.html",
+    "memory": r"runs/[0-9a-f]+/memory\.html",  # a run's memory timeline (`memory_view`)
+    "call": r"runs/[0-9a-f]+/call-1\.html",  # a model call's page, its token timeline (`model_call_pages`)
     "receipt": r"runs/[0-9a-f]+/receipt\.html",
     "authorization": r"runs/[0-9a-f]+/authorization\.html",
     "incidents": r"incidents\.html",
@@ -73,6 +77,12 @@ KINDS = {
     "pair-authorization-none": None,  # and a pair where neither run has one
     "comparison-token-levels": None,  # the capture store's: the model's rows and choices at the first difference
     "stage-close-calls": None,  # the capture store's: a model step's page with its close-call view
+    "pipeline-memory": r"pipeline-p[0-9]+-memory\.html",  # a pipeline's Memory tab (`memory_tab`)
+    "run-compared": r"runs/[0-9a-f]+/compared\.html",  # a run's unsealed page, its cards (`sealed`, `finding_card`)
+    "memory-graph": None,  # chosen by content below: a run's memory page with its graph across runs (`memory_graph`),
+    "stage-memory-graph": None,  # a step's page with the graph from that step,
+    "incident-affected": None,  # an incident's page listing the later runs that may be affected,
+    "comparison-state-lines": None,  # and a withheld comparison's Proof with onetrace's own state lines
     "search": None,  # served, not built: the index's results (`SEARCH`)
     "runs-page": None,  # served, not built: the Runs page (`RUNS_PAGES`), unfiltered,
     "runs-page-pipeline": None,  # one pipeline chosen,
@@ -262,9 +272,12 @@ SCROLL_ALLOWED = (
 
 #: Run in the page: every element past the window's right edge that isn't inside a region the
 #: console draws to scroll sideways on purpose; and every element that hides or scrolls content
-#: wider than its own box (overflow hidden, auto, scroll or clip), outside SCROLL_ALLOWED.
+#: wider than its own box (overflow hidden, auto, scroll or clip), outside SCROLL_ALLOWED. Below 1280 px a wide table
+#: may scroll inside its own named scroll box (`.scroll-x[data-scroll]`), as at 768 px and below; the page never does,
+#: and a box with no name never scrolls at any width.
 PROBE = """(allowed) => {
   const w = window.innerWidth;
+  const named = el => w < 1280 && el.matches('.scroll-x[data-scroll]');
   const inRegion = el => el.closest('.scroll-x, .graph-box, pre, details[data-cell=digest], nav[data-section=views]');
   const over = [];
   for (const el of document.querySelectorAll('body *')) {
@@ -280,7 +293,7 @@ PROBE = """(allowed) => {
   for (const el of document.querySelectorAll('body *')) {
     const ox = getComputedStyle(el).overflowX;
     if (!['hidden', 'auto', 'scroll', 'clip'].includes(ox)) continue;
-    if (el.scrollWidth <= el.clientWidth + 1 || el.clientWidth === 0 || ok(el)) continue;
+    if (el.scrollWidth <= el.clientWidth + 1 || el.clientWidth === 0 || ok(el) || named(el)) continue;
     const name = el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\\s+/).join('.') : '')
       + (el.getAttribute('data-section') ? '[' + el.getAttribute('data-section') + ']' : '')
       + (el.getAttribute('data-scroll') ? '[scroll=' + el.getAttribute('data-scroll') + ']' : '');
@@ -597,6 +610,18 @@ def _pick(pages: Path) -> dict[str, str]:
     )
     if close:
         chosen["stage-close-calls"] = close
+    #: Memory across runs: the first page of each kind that draws it.
+    for kind, pattern, mark in (
+        ("memory-graph", KINDS["memory"], 'data-section="memory-graph"'),
+        ("stage-memory-graph", r"runs/[0-9a-f]+/stage-[0-9]+\.html", 'data-section="memory-graph"'),
+        ("incident-affected", KINDS["incident"], 'data-section="may-be-affected"'),
+        ("comparison-state-lines", KINDS["comparison-proof"], 'data-section="sdk-state-lines"'),
+    ):
+        hit = next(
+            (r for r in rels if re.fullmatch(pattern, r) and mark in (pages / r).read_text(encoding="utf-8")), None
+        )
+        if hit:
+            chosen[kind] = hit
     return chosen
 
 
@@ -609,7 +634,8 @@ def _served(base: str) -> dict[str, str]:
         def redirect_request(self, *a, **k):
             return None
 
-    out = {"search": SEARCH, **RUNS_PAGES}
+    #: Settings, drawn as asked (`settings_page`).
+    out = {"search": SEARCH, "settings": "settings.html", **RUNS_PAGES}
     body = urlencode({"a": VISITOR_PAIR[0], "b": VISITOR_PAIR[1]}).encode("ascii")
     req = urllib.request.Request(base + "/compare", data=body, method="POST")
     try:
@@ -649,7 +675,8 @@ def _kinds_of(chosen: dict[str, str]) -> set[str]:
     return out
 
 
-#: The check's own sabotage: planted pages the probe must judge, each with what it must find.
+#: The check's own sabotage: planted pages the probe must judge, each with what it must find, and the window's width
+#: it is judged at where that is not 1280.
 SELF_TEST = (
     ("a clipped box", '<div style="width:100px;overflow:hidden;white-space:nowrap">' + "x" * 400 + "</div>", True),
     (
@@ -712,6 +739,28 @@ SELF_TEST = (
         "</tr></table></div>",
         True,
     ),
+    (
+        "a named scroll box scrolling at 1024, allowed",
+        '<div class="scroll-x" data-scroll="planted" style="overflow-x:auto">'
+        '<table><tr><td style="white-space:nowrap">' + "t" * 300 + "</td></tr></table></div>",
+        False,
+        1024,
+    ),
+    (
+        "a named scroll box scrolling at 1280",
+        '<div class="scroll-x" data-scroll="planted" style="overflow-x:auto">'
+        '<table><tr><td style="white-space:nowrap">' + "t" * 300 + "</td></tr></table></div>",
+        True,
+        1280,
+    ),
+    (
+        "a scroll box with no name scrolling at 1024",
+        '<div class="scroll-x" style="overflow-x:auto">'
+        '<table><tr><td style="white-space:nowrap">' + "t" * 300 + "</td></tr></table></div>",
+        True,
+        1024,
+    ),
+    ("the page wider than the window at 1024", '<div style="width:1400px">wide</div>', True, 1024),
 )
 
 SELF_TEST_BROWSER = r"""
@@ -722,7 +771,8 @@ out = []
 with sync_playwright() as p:
     b = p.chromium.launch()
     page = b.new_page(viewport={"width": 1280, "height": 900})
-    for name, html, _ in cases:
+    for name, html, _, *width in cases:
+        page.set_viewport_size({"width": width[0] if width else 1280, "height": 900})
         page.set_content("<!doctype html><body>" + html + "</body>")
         got = page.evaluate(probe, allowed)
         out.append(bool(got["clipped"] or got["over"] or got["names"] or got["graphs"] or got["planted"]))
@@ -750,7 +800,7 @@ def self_test(browser_python: str) -> int:
         return 2
     judged = json.loads(ran.stdout)
     wrong = 0
-    for (name, _html, want), got in zip(SELF_TEST, judged):
+    for (name, _html, want, *_width), got in zip(SELF_TEST, judged):
         wrong += got != want
         print(f"{'ok  ' if got == want else 'WRONG'} {name}: {'flagged' if got else 'passed'}")
     print(f"self-test: {len(SELF_TEST)} planted pages, {wrong} judged wrongly")

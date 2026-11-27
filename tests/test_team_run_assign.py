@@ -310,3 +310,38 @@ def test_a_run_assign_the_log_cannot_record_moves_no_run(unassigned, tmp_path, m
     assert "could not record it" in capsys.readouterr().err
     assert sorted(r.key for r in Store(root / "store").runs()) == before
     examined(1, "run assign with the log failing")
+
+
+def test_a_refused_move_records_run_assign_refused_with_its_reason_and_no_run_assigned(
+    unassigned, tmp_path, monkeypatch, second, capsys, examined
+):
+    """`run.assigned` is written only for a move that happened. A move the index refuses records
+    `run.assign_refused`, with the reason the operator is told, and the run stays where it was."""
+    from onetrace_console import index_source
+    from onetrace_console.audit import AuditLog
+    from onetrace_console.store import Store
+
+    root, store = unassigned
+    heads = second / "heads.jsonl"
+    _configure(monkeypatch, tmp_path, root, audit={"enabled": True, "head_location": heads.as_posix()})
+    before = sorted(r.key for r in store.runs())
+
+    def unreachable() -> None:
+        raise index_source.IndexUnwritable("the index named can't be reached")
+
+    monkeypatch.setattr(index_source, "writable", unreachable)
+    assert _cli("--unassigned", A) == 1
+    said = capsys.readouterr().err
+    assert "the index named can't be reached" in said, said
+    assert sorted(r.key for r in Store(root / "store").runs()) == before
+    entries = AuditLog(root / "audit_log", head_location=heads).entries()
+    assert [e["event"] for e in entries] == ["run.assign_refused"], [e["event"] for e in entries]
+    [refused] = entries
+    assert refused["actor"] == "cli" and refused["object"] == refused["detail"]["old_key"] in before
+    assert (refused["detail"]["from"], refused["detail"]["to"], refused["detail"]["rule"]) == (
+        None,
+        A,
+        "run assign --unassigned",
+    )
+    assert "the index named can't be reached" in refused["detail"]["reason"], refused["detail"]
+    examined(1, "a move the index refuses")

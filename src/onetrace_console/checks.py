@@ -132,6 +132,13 @@ def shipped_verifier() -> Path:
     )
 
 
+def _on_windows() -> bool:
+    """Whether this host is Windows: asked where a stored run is laid out (`materialise`)."""
+    import os
+
+    return os.name == "nt"
+
+
 def materialise(run: StoredRun, store: Store, dest: Path) -> Path:
     """Write a stored run back to disk, byte for byte, so the verifier can read it.
 
@@ -139,6 +146,16 @@ def materialise(run: StoredRun, store: Store, dest: Path) -> Path:
     folder. The bytes come from the store's objects, verified on the way out by `get`.
     """
     dest = Path(dest)
+    if _on_windows():
+        #: On Windows, a name ingest's own Windows check refuses (`ingest._unholdable`) is refused here too, before
+        #: anything is written: a store written on another host can hold one, since ingest asks Windows' rules only
+        #: on Windows, and writing it would reach a device or a name Windows changes. Said, never written.
+        from onetrace_console.ingest import _unholdable
+
+        for path, _key in run.listing:
+            said = _unholdable(path)
+            if said:
+                raise StoreError(f"the stored path {path!r} {said}")
     for path, key in run.listing:
         target = dest / path
         #: Never outside the run's own folder, whatever the listing says: a
@@ -392,7 +409,12 @@ def check(
 #: The chain formats whose check is run again with `--require-complete` (`check`): those in which a run may
 #: declare optional stages (0.3 on), so that only the verifier's own row says what was left out. 0.5 is one:
 #: onetrace-verify 0.8 reads a 0.5 run's completeness off its last receipt, as it reads 0.4's.
-COMPLETENESS_FORMATS = ("stage-receipt-chain/0.3", "stage-receipt-chain/0.4", "stage-receipt-chain/0.5")
+COMPLETENESS_FORMATS = (
+    "stage-receipt-chain/0.3",
+    "stage-receipt-chain/0.4",
+    "stage-receipt-chain/0.5",
+    "stage-receipt-chain/0.6",
+)
 
 
 def nothing_missing_state(folder: Path, envelope: dict | None = None) -> str:

@@ -53,34 +53,38 @@ def _outcome(**kw) -> tuple[str, object]:
         return "failed", str(e)
 
 
-def test_a_working_ipv6_loopback_gives_its_free_port(monkeypatch):
+def test_a_working_ipv6_loopback_gives_its_free_port(monkeypatch, examined):
     monkeypatch.setattr(socket, "socket", _Socket(None))
+    examined(2, "probe outcomes, off Windows and on")
     assert _outcome(windows=False) == ("returned", 54321)
     assert _outcome(windows=True) == ("returned", 54321)
 
 
-def test_no_ipv6_loopback_off_windows_is_a_skip_naming_the_failure(monkeypatch):
+def test_no_ipv6_loopback_off_windows_is_a_skip_naming_the_failure(monkeypatch, examined):
     monkeypatch.setattr(socket, "socket", _Socket(NO_ADDRESS))
+    examined(1, "probe outcome")
     kind, said = _outcome(windows=False)
     assert kind == "skipped", (kind, said)
     assert said.startswith("this host has no IPv6 loopback (Errno ")
     assert f"Errno {errno.EADDRNOTAVAIL}" in said
 
 
-def test_no_ipv6_loopback_on_windows_is_a_failure_not_a_skip(monkeypatch):
+def test_no_ipv6_loopback_on_windows_is_a_failure_not_a_skip(monkeypatch, examined):
     monkeypatch.setattr(socket, "socket", _Socket(NO_ADDRESS))
+    examined(1, "probe outcome")
     kind, said = _outcome(windows=True)
     assert kind == "failed", (kind, said)
     assert "Windows" in said and f"Errno {errno.EADDRNOTAVAIL}" in said
 
 
-def test_a_host_with_no_ipv6_at_all_is_measured_the_same_way(monkeypatch):
+def test_a_host_with_no_ipv6_at_all_is_measured_the_same_way(monkeypatch, examined):
     """Creating the AF_INET6 socket can itself fail (EAFNOSUPPORT) where IPv6 is compiled out."""
 
     def no_family(family, kind):
         raise OSError(errno.EAFNOSUPPORT, "Address family not supported by protocol")
 
     monkeypatch.setattr(socket, "socket", no_family)
+    examined(2, "probe outcomes, off Windows and on")
     kind, said = _outcome(windows=False)
     assert kind == "skipped" and f"Errno {errno.EAFNOSUPPORT}" in said, (kind, said)
     assert _outcome(windows=True)[0] == "failed"
@@ -93,12 +97,13 @@ def test_a_host_with_no_ipv6_at_all_is_measured_the_same_way(monkeypatch):
         ("tests/test_third_review_fixes.py", "test_an_ipv6_host_is_said_as_a_url"),
     ],
 )
-def test_both_ipv6_tests_take_their_port_from_the_probe(module, test):
+def test_both_ipv6_tests_take_their_port_from_the_probe(module, test, examined):
     """The skip lives in one place: each IPv6 test gets its port from the probe and binds ::1
     nowhere else."""
     from tests.conftest import REPO
 
     source = (REPO / module).read_text(encoding="utf-8")
     body = source.split(f"def {test}(", 1)[1].split("\ndef ", 1)[0]
+    examined(1, "IPv6 test bodies")
     assert "ipv6_loopback_port()" in body
     assert 'bind(("::1"' not in body

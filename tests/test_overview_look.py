@@ -40,7 +40,7 @@ def test_the_overview_is_board_1_s_layout(ten_runs, examined):
         r'by-day|all-counts)"',
         home,
     )
-    assert order == ["cards", "evidence", "needs-attention", "recent-runs", "pipelines", "by-day", "all-counts"], order
+    assert order == ["cards", "evidence", "needs-attention", "recent-runs", "by-day", "all-counts"], order
     examined(len(order), "Overview blocks placed")
 
 
@@ -219,8 +219,9 @@ def test_every_page_the_console_draws_carries_the_skin_and_no_viewer_page_does(t
     #: Each stage page is the console's own too.
     #: And the run receipt.
     from onetrace_console.receipt_page import RECEIPT
+    from onetrace_console.sealed import COMPARED
 
-    stages = sorted(n for n in run_pages if n.startswith("stage-")) + [RECEIPT]
+    stages = sorted(n for n in run_pages if n.startswith("stage-")) + [RECEIPT, COMPARED]
     assert len(stages) > 1, "the run has no stage page, so none is read"
     pages.update({f"run/{n}": run_pages[n] for n in stages})
     console += ["authorization", "unreadable", "unchecked", "failed"] + [f"run/{n}" for n in stages]
@@ -231,7 +232,7 @@ def test_every_page_the_console_draws_carries_the_skin_and_no_viewer_page_does(t
     viewer += [
         html
         for name, html in run_pages.items()
-        if name not in (AUTHORIZATION, RECEIPT) and not name.startswith("stage-")
+        if name not in (AUTHORIZATION, RECEIPT, COMPARED) and not name.startswith("stage-")
     ]
     assert run_pages[CASE] in viewer
     for page in viewer:

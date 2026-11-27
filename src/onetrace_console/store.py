@@ -40,6 +40,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
+from onetrace_console import storage
 from onetrace_console.bounded_json import load_json_bounded
 
 #: A store id is the sha256 of `run_id\x00chain_head`, so identity is
@@ -356,6 +357,10 @@ class Store:
     """
 
     root: Path
+    #: Where the store's records and objects are kept (`storage.Backend`): the folder `root` where none is given, laid
+    #: out as console 0.9.x lays it out. The per-run folders (`OWNED_FOLDERS`), noise fields and neighbours' batches
+    #: stay under `root`.
+    backend: storage.Backend | None = None
     _objects: Path = field(init=False)
     _runs: Path = field(init=False)
     #: The run records the last `runs()` could not read, by file name and what is wrong, and
@@ -375,8 +380,35 @@ class Store:
         self.root = Path(self.root)
         self._objects = self.root / "objects"
         self._runs = self.root / "runs"
-        for d in (self._objects, self._runs):
-            d.mkdir(parents=True, exist_ok=True)
+        if self.backend is None:
+            self.backend = storage.FolderBackend(self.root)
+        if self._folder:
+            for d in (self._objects, self._runs):
+                d.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def _folder(self) -> bool:
+        """The store's backend is its own folder, `root`."""
+        return isinstance(self.backend, storage.FolderBackend) and self.backend.root == self.root
+
+    @property
+    def _b(self) -> storage.Backend:
+        assert self.backend is not None
+        return self.backend
+
+    def _named(self, folder: str, key: str) -> str:
+        """The backend's name of `key`'s record under `folder`; on the folder, the folder is made as 0.9.x made it."""
+        if self._folder:
+            (self.root / folder).mkdir(parents=True, exist_ok=True)
+        return f"{folder}/{key}.json"
+
+    def _records(self, folder: str) -> list[str]:
+        """The names of the records directly under `folder`, sorted."""
+        return [n for n in storage.names(self._b, f"{folder}/") if n.endswith(".json") and n.count("/") == 1]
+
+    def _read_bytes(self, name: str) -> bytes | None:
+        got = self._b.read(name)
+        return None if got is None else got[0]
 
     # ------------------------------------------------------------------ reading
 
@@ -413,34 +445,34 @@ class Store:
 
     # ------------------------------------------------------------------ objects
 
-    def _object_path(self, key: str) -> Path:
+    def _object_name(self, key: str) -> str:
         if not _SHA256.match(key):
             raise StoreError(f"not an object key: {key!r}")
-        return self._objects / key[:2] / key
+        return f"objects/{key[:2]}/{key}"
+
+    def _object_path(self, key: str) -> Path:
+        """Where the folder backend keeps the object `key`."""
+        return self.root / self._object_name(key)
 
     def put(self, data: bytes) -> str:
         """Store bytes, return their key. Idempotent; refuses to overwrite differing bytes."""
         key = digest(data)
-        path = self._object_path(key)
-        if path.exists():
-            existing = path.read_bytes()
-            if existing != data:
-                raise StoreError(
-                    f"object {key} already holds different bytes ({len(existing)} on disk, "
-                    f"{len(data)} offered). A content address cannot mean two things; this "
-                    f"is corruption or a collision and either way it is not repaired here."
-                )
-            return key
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _atomic_write(path, data)
-        self._forget()
+        try:
+            if self._b.create(self._object_name(key), data):
+                self._forget()
+        except storage.Differs:
+            existing = self._read_bytes(self._object_name(key)) or b""
+            raise StoreError(
+                f"object {key} already holds different bytes ({len(existing)} on disk, "
+                f"{len(data)} offered). A content address cannot mean two things; this "
+                f"is corruption or a collision and either way it is not repaired here."
+            ) from None
         return key
 
     def get(self, key: str) -> bytes:
-        path = self._object_path(key)
-        if not path.exists():
+        data = self._read_bytes(self._object_name(key))
+        if data is None:
             raise StoreError(f"no object {key}")
-        data = path.read_bytes()
         got = digest(data)
         if got != key:
             # Read-time verification, because a store that only checks on the way in is a
@@ -449,14 +481,18 @@ class Store:
         return data
 
     def has(self, key: str) -> bool:
-        return self._object_path(key).exists()
+        return storage.exists(self._b, self._object_name(key))
 
     # --------------------------------------------------------------------- runs
 
-    def _run_path(self, key: str) -> Path:
+    def _run_name(self, key: str) -> str:
         if not _SHA256.match(key):
             raise StoreError(f"not a run key: {key!r}")
-        return self._runs / f"{key}.json"
+        return f"runs/{key}.json"
+
+    def _run_path(self, key: str) -> Path:
+        """Where the folder backend keeps the record of the run `key`."""
+        return self.root / self._run_name(key)
 
     def missing(self, run: StoredRun) -> tuple[str, ...]:
         """The record's names for the objects it lists that this store does not hold, in its
@@ -472,7 +508,7 @@ class Store:
             raise StoreError(
                 f"not written: the record of run {run.key} names {', '.join(gone)}, which this store does not hold"
             )
-        _atomic_write(self._run_path(run.key), run.to_json().encode("utf-8"))
+        self._b.replace(self._run_name(run.key), run.to_json().encode("utf-8"))
         self._forget()
 
     def _as_held(self, run: StoredRun) -> StoredRun:
@@ -492,7 +528,7 @@ class Store:
         )
 
     def get_run(self, key: str) -> StoredRun | None:
-        path = self._run_path(key)
+        name = self._run_name(key)
         read = self._read()
         if read is not None:
             #: In a reading: the run as it read it, whether with every run or alone. A key it has
@@ -503,15 +539,16 @@ class Store:
             for held in (read.get("by_key"), read.get("one")):
                 if held is not None and key in held:
                     return held[key]
-        if not path.exists():
+        data = self._read_bytes(name)
+        if data is None:
             return None
         try:
-            run = self._as_held(StoredRun.from_json(path.read_bytes().decode("utf-8")))
+            run = self._as_held(StoredRun.from_json(data.decode("utf-8")))
             if read is not None:
                 read.setdefault("one", {})[key] = run
             return run
         except _UNREADABLE as e:
-            raise StoreError(f"the stored record {path.name} cannot be read: {_why(e)}") from None
+            raise StoreError(f"the stored record {_leaf(name)} cannot be read: {_why(e)}") from None
 
     def runs(self) -> tuple[StoredRun, ...]:
         """Every stored run, newest delivery first; runs sharing an arrival second by run name, A
@@ -529,16 +566,21 @@ class Store:
             return runs
         out, unreadable, keys = [], [], []
         alone = read.get("one", {}) if read is not None else {}
-        for path in sorted(self._runs.glob("*.json")):
-            if path.stem in alone:
+        for name in self._records("runs"):
+            leaf = _leaf(name)
+            stem = leaf[: -len(".json")]
+            if stem in alone:
                 #: Read alone earlier in this reading: that record, not read again.
-                out.append(alone[path.stem])
+                out.append(alone[stem])
                 continue
             try:
-                out.append(self._as_held(StoredRun.from_json(path.read_bytes().decode("utf-8"))))
+                data = self._read_bytes(name)
+                if data is None:
+                    continue
+                out.append(self._as_held(StoredRun.from_json(data.decode("utf-8"))))
             except _UNREADABLE as e:
-                unreadable.append(f"{path.name}: {_why(e)}")
-                keys.append(path.stem)
+                unreadable.append(f"{leaf}: {_why(e)}")
+                keys.append(stem)
         self.unreadable_runs, self.unreadable_run_keys = tuple(unreadable), tuple(keys)
         runs = tuple(arrival_order(out, newest_first=True))
         if read is not None:
@@ -550,12 +592,10 @@ class Store:
 
     # -------------------------------------------------------------- comparisons
 
-    def _comparison_path(self, key: str) -> Path:
+    def _comparison_name(self, key: str) -> str:
         if not _SHA256.match(key):
             raise StoreError(f"not a comparison key: {key!r}")
-        d = self.root / "comparisons"
-        d.mkdir(parents=True, exist_ok=True)
-        return d / f"{key}.json"
+        return self._named("comparisons", key)
 
     def put_comparison(self, comparison) -> None:
         """Write a comparison's record. Separate from runs: a comparison is ABOUT runs.
@@ -564,36 +604,36 @@ class Store:
         Home's numbers are counts of runs, and a count that silently included something else
         would be the exact failure the console's five prohibitions are about.
         """
-        _atomic_write(self._comparison_path(comparison.key), comparison.to_json().encode("utf-8"))
+        self._b.replace(self._comparison_name(comparison.key), comparison.to_json().encode("utf-8"))
         self._forget()
 
     def comparison_names(self) -> set[str]:
         """The keys of the comparisons held, from their files' names alone."""
-        d = self.root / "comparisons"
-        return {p.name[: -len(".json")] for p in d.glob("*.json")} if d.is_dir() else set()
+        return {_leaf(n)[: -len(".json")] for n in self._records("comparisons")}
 
     def withdraw_comparison(self, key: str) -> None:
         """Take back a comparison's record just written: its making could not be recorded (`audit`)."""
-        self._comparison_path(key).unlink(missing_ok=True)
+        self._b.delete(self._comparison_name(key))
         self._forget()
 
     def withdraw_run(self, key: str) -> None:
         """Take back a run's record just written: its delivery could not be recorded (`audit`). Its objects stay, as
         any object does, kept by their digest."""
-        self._run_path(key).unlink(missing_ok=True)
+        self._b.delete(self._run_name(key))
         self._forget()
 
     def get_comparison(self, key: str):
         from onetrace_console.compare import StoredComparison
 
-        path = self._comparison_path(key)
-        if not path.exists():
+        name = self._comparison_name(key)
+        data = self._read_bytes(name)
+        if data is None:
             return None
         try:
-            return StoredComparison.from_json(path.read_bytes().decode("utf-8"))
+            return StoredComparison.from_json(data.decode("utf-8"))
         except _UNREADABLE + (AttributeError,) as e:
             #: As `get_run`: a record it holds and cannot read is said as that, never raised bare.
-            raise StoreError(f"the stored comparison record {path.name} cannot be read: {_why(e)}") from None
+            raise StoreError(f"the stored comparison record {_leaf(name)} cannot be read: {_why(e)}") from None
 
     def comparisons(self) -> tuple:
         from onetrace_console.compare import StoredComparison
@@ -602,18 +642,21 @@ class Store:
         if read is not None and "comparisons" in read:
             comparisons, self.unreadable_comparisons, self.unreadable_comparison_keys = read["comparisons"]
             return comparisons
-        d = self.root / "comparisons"
-        if not d.is_dir():
+        if self._folder and not (self.root / "comparisons").is_dir():
             return ()
         #: As `runs`: a comparison record it cannot read is left out, never repaired -- and
         #: named, never dropped without a word.
         out, unreadable, keys = [], [], []
-        for p in sorted(d.glob("*.json")):
+        for name in self._records("comparisons"):
+            leaf = _leaf(name)
             try:
-                out.append(StoredComparison.from_json(p.read_bytes().decode("utf-8")))
+                data = self._read_bytes(name)
+                if data is None:
+                    continue
+                out.append(StoredComparison.from_json(data.decode("utf-8")))
             except _UNREADABLE + (AttributeError,) as e:
-                unreadable.append(f"{p.name}: {_why(e)}")
-                keys.append(p.stem)
+                unreadable.append(f"{leaf}: {_why(e)}")
+                keys.append(leaf[: -len(".json")])
         self.unreadable_comparisons = tuple(unreadable)
         self.unreadable_comparison_keys = tuple(keys)
         if read is not None:
@@ -622,30 +665,30 @@ class Store:
 
     # ------------------------------------------------------------ drift reports
 
-    def _drift_path(self, key: str) -> Path:
+    def _drift_name(self, key: str) -> str:
         if not _SHA256.match(key):
             raise StoreError(f"not a drift report key: {key!r}")
-        d = self.root / "drift"
-        d.mkdir(parents=True, exist_ok=True)
-        return d / f"{key}.json"
+        return self._named("drift", key)
 
     def put_drift(self, key: str, record: dict) -> None:
         """Keep what `onetrace drift` wrote over a pipeline's runs (`drift.run_drift`). In its own
         directory, as comparisons are: `runs()` never counts it."""
-        _atomic_write(self._drift_path(key), json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+        self._b.replace(
+            self._drift_name(key), json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        )
 
     def get_drift(self, key: str) -> dict | None:
-        path = self._drift_path(key)
-        if not path.exists():
+        name = self._drift_name(key)
+        data = self._read_bytes(name)
+        if data is None:
             return None
-        from onetrace_console.bounded_json import load_json_bounded
-
+        leaf = _leaf(name)
         try:
-            record = load_json_bounded(path.read_bytes().decode("utf-8"), path.name)
+            record = load_json_bounded(data.decode("utf-8"), leaf)
         except _UNREADABLE as e:
-            raise StoreError(f"the stored drift report {path.name} cannot be read: {_why(e)}") from None
+            raise StoreError(f"the stored drift report {leaf} cannot be read: {_why(e)}") from None
         if not isinstance(record, dict):
-            raise StoreError(f"the stored drift report {path.name} is not an object")
+            raise StoreError(f"the stored drift report {leaf} is not an object")
         return record
 
     # --------------------------------------------------------- references, verdicts, profiles
@@ -654,14 +697,12 @@ class Store:
     #: (`verdicts`), each kind in its own directory, as drift reports are: `runs()` never counts them.
     KEPT_KINDS = ("references", "verdicts", "profiles", "linked_checks")
 
-    def _kept_path(self, kind: str, key: str) -> Path:
+    def _kept_name(self, kind: str, key: str) -> str:
         if kind not in self.KEPT_KINDS:
             raise StoreError(f"not a kind of kept report: {kind!r}")
         if not _SHA256.match(key):
             raise StoreError(f"not a {kind} key: {key!r}")
-        d = self.root / kind
-        d.mkdir(parents=True, exist_ok=True)
-        return d / f"{key}.json"
+        return self._named(kind, key)
 
     #: The folders beside the store that hold one file or folder per run or per comparison, by its key, and whose:
     #: a benchmark's mark (`benchmarks`), what was kept beside a run (`beside`), expectations declared after a run
@@ -693,9 +734,11 @@ class Store:
         """The key the run once keyed `key` has now, or None for a key no run was moved from."""
         if not _SHA256.match(key):
             return None
-        path = self.root / self.MOVED / f"{key}.json"
         try:
-            got = load_json_bounded(path.read_text(encoding="utf-8"), "a moved run's key")
+            data = self._read_bytes(f"{self.MOVED}/{key}.json")
+            if data is None:
+                return None
+            got = load_json_bounded(data.decode("utf-8"), "a moved run's key")
         except (OSError, ValueError, UnicodeDecodeError):
             return None
         new = got.get("key") if isinstance(got, dict) else None
@@ -705,14 +748,13 @@ class Store:
         """Keep that the run keyed `old` is now keyed `new`; every old key that led to `old` now leads to `new`."""
         if not (_SHA256.match(old) and _SHA256.match(new)):
             raise StoreError(f"not a pair of run keys: {old!r}, {new!r}")
-        d = self.root / self.MOVED
-        d.mkdir(parents=True, exist_ok=True)
-        for path in sorted(d.glob("*.json")):
-            if self.moved_to(path.stem) == old:
-                _atomic_write(path, json.dumps({"key": new}).encode("utf-8"))
+        self._named(self.MOVED, old)
+        for name in self._records(self.MOVED):
+            if self.moved_to(_leaf(name)[: -len(".json")]) == old:
+                self._b.replace(name, json.dumps({"key": new}).encode("utf-8"))
         if new != old:
-            _atomic_write(d / f"{old}.json", json.dumps({"key": new}).encode("utf-8"))
-        (d / f"{new}.json").unlink(missing_ok=True)
+            self._b.replace(f"{self.MOVED}/{old}.json", json.dumps({"key": new}).encode("utf-8"))
+        self._b.delete(f"{self.MOVED}/{new}.json")
 
     def rekey(self, run: StoredRun, new: str, team: str) -> None:
         """`run`, given `team` and the key `new` (`team_assign.assign`): its record, what is kept by its key under
@@ -723,17 +765,17 @@ class Store:
         self.put_run(replace(run, key=new, team=team))
         if new == old:
             return
-        self._run_path(old).unlink()
+        self._b.delete(self._run_name(old))
         for folder in ("comparisons", "drift", *self.KEPT_KINDS):
-            where = self.root / folder
-            for path in sorted(where.glob("*.json")) if where.is_dir() else ():
-                text = path.read_text(encoding="utf-8")
+            for name in self._records(folder):
+                data = self._read_bytes(name)
+                text = "" if data is None else data.decode("utf-8")
                 if old not in text:
                     continue
                 if folder == "linked_checks":
-                    path.unlink()
+                    self._b.delete(name)
                 else:
-                    _atomic_write(path, text.replace(old, new).encode("utf-8"))
+                    self._b.replace(name, text.replace(old, new).encode("utf-8"))
         for folder, whose in self.OWNED_FOLDERS.items():
             where = self.root / folder
             if whose != "run" or not where.is_dir():
@@ -763,36 +805,36 @@ class Store:
         return self.root / FOLDER
 
     def has_decision_exports(self) -> bool:
-        """Whether any decision export is held."""
-        return (self.root / "decision_exports").is_dir()
+        """Whether any decision export is held: on the folder, as 0.9.x answers it, whether its folder is there."""
+        if self._folder:
+            return (self.root / "decision_exports").is_dir()
+        return bool(self._b.list("decision_exports/", limit=1))
 
     def put_kept(self, kind: str, key: str, record: dict) -> None:
-        _atomic_write(
-            self._kept_path(kind, key), json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        self._b.replace(
+            self._kept_name(kind, key), json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8")
         )
 
     def get_kept(self, kind: str, key: str) -> dict | None:
-        path = self._kept_path(kind, key)
-        if not path.exists():
+        name = self._kept_name(kind, key)
+        data = self._read_bytes(name)
+        if data is None:
             return None
-        from onetrace_console.bounded_json import load_json_bounded
-
+        leaf = _leaf(name)
         try:
-            record = load_json_bounded(path.read_bytes().decode("utf-8"), path.name)
+            record = load_json_bounded(data.decode("utf-8"), leaf)
         except _UNREADABLE as e:
-            raise StoreError(f"the stored {kind} record {path.name} cannot be read: {_why(e)}") from None
+            raise StoreError(f"the stored {kind} record {leaf} cannot be read: {_why(e)}") from None
         if not isinstance(record, dict):
-            raise StoreError(f"the stored {kind} record {path.name} is not an object")
+            raise StoreError(f"the stored {kind} record {leaf} is not an object")
         return record
 
     # --------------------------------------------------------- decision exports
 
-    def _decision_export_path(self, key: str) -> Path:
+    def _decision_export_name(self, key: str) -> str:
         if not _SHA256.match(key):
             raise StoreError(f"not a decision export key: {key!r}")
-        d = self.root / "decision_exports"
-        d.mkdir(parents=True, exist_ok=True)
-        return d / f"{key}.json"
+        return self._named("decision_exports", key)
 
     def put_decision_export(self, export) -> None:
         """Write a decision export's record. Separate from `runs/` and `comparisons/`
@@ -807,42 +849,44 @@ class Store:
         itself -- see `tests/test_onedoor_ext_isolation.py`, which checks the thing
         that actually matters: that the disabled *route* never runs this code.
         """
-        _atomic_write(self._decision_export_path(export.key), export.to_json().encode("utf-8"))
+        self._b.replace(self._decision_export_name(export.key), export.to_json().encode("utf-8"))
 
     def has_decision_export(self, key: str) -> bool:
         """Whether a record is filed under `key`, without reading it: a malformed record
         must not make a re-delivery fail."""
-        return self._decision_export_path(key).exists()
+        return storage.exists(self._b, self._decision_export_name(key))
 
     def get_decision_export(self, key: str):
         from onetrace_console.onedoor_ext.decisions import StoredDecisionExport
 
-        path = self._decision_export_path(key)
-        if not path.exists():
+        data = self._read_bytes(self._decision_export_name(key))
+        if data is None:
             return None
-        return StoredDecisionExport.from_json(path.read_bytes().decode("utf-8"))
+        return StoredDecisionExport.from_json(data.decode("utf-8"))
 
     def decision_exports(self) -> tuple:
         from onetrace_console.onedoor_ext.decisions import StoredDecisionExport
 
-        d = self.root / "decision_exports"
-        if not d.is_dir():
-            return ()
-        return tuple(StoredDecisionExport.from_json(p.read_bytes().decode("utf-8")) for p in sorted(d.glob("*.json")))
+        return tuple(
+            StoredDecisionExport.from_json((self._read_bytes(n) or b"").decode("utf-8"))
+            for n in self._records("decision_exports")
+        )
 
     def decision_export_records(self) -> tuple[tuple[str, bytes], ...]:
         """Every decision record as (its filename's stem, its raw bytes), unparsed. The stem
         is the delivery's content address, which the record's own editable fields are
         checked against; parsing is the caller's, so a malformed record can be reported
         instead of raising here."""
-        d = self.root / "decision_exports"
-        if not d.is_dir():
-            return ()
-        return tuple((p.stem, p.read_bytes()) for p in sorted(d.glob("*.json")))
+        return tuple((_leaf(n)[: -len(".json")], self._read_bytes(n) or b"") for n in self._records("decision_exports"))
 
 
 #: What reading a stored record can raise when the record is not one this version wrote.
-_UNREADABLE = (OSError, ValueError, UnicodeDecodeError, KeyError, TypeError, RecursionError)
+_UNREADABLE = (OSError, ValueError, UnicodeDecodeError, KeyError, TypeError, RecursionError, storage.Busy)
+
+
+def _leaf(name: str) -> str:
+    """A backend name's last part: a record's file name, as a page names it."""
+    return name.rsplit("/", 1)[-1]
 
 
 def _why(e: BaseException) -> str:
@@ -868,7 +912,7 @@ def _atomic_write(path: Path, data: bytes) -> None:
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, path)
+        storage._held_back(str(path), lambda: os.replace(tmp, path), write=True)
     except BaseException:
         try:
             os.unlink(tmp)

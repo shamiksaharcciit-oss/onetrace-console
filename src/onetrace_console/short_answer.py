@@ -243,6 +243,10 @@ def begins(ladder, edges) -> list[str]:
     ]
 
 
+#: A graph's frontier of several nodes, said whole (finding_card says it the same way).
+FRONTIER = "First differs in the record at these {n} steps, in no order in time: "
+
+
 def for_graph(report, annotations: list[dict], edges, inputs_at, input_notes: dict[str, list[str]]) -> Answer:
     """A graph-shaped pair. `annotations` as `render.dag_annotations` gives them (`index` the row's
     place, from 1)."""
@@ -269,7 +273,12 @@ def for_graph(report, annotations: list[dict], edges, inputs_at, input_notes: di
         differs: dict = next((a["differs"] for a in annotations if a["index"] == place), {})
         head = ["The runs first differ at ", Code(starts[0])] + _where(differs, inputs_at(starts[0].split("#", 1)[0]))
     else:
-        head = [f"Differences begin at {len(starts)} stages: "] + _and([Code(s) for s in starts]) + ["."]
+        #: The frontier, every node in onetrace's order: they differ with nothing upstream of them differing, and
+        #: none of them comes first in time.
+        head = [FRONTIER.format(n=len(starts))]
+        for i, s in enumerate(starts):
+            head += ([", "] if i else []) + [Code(s)]
+        head += ["."]
     same = sum(r.verdict in ("same", "reconverged") for r in ladder)
     differ = sum(r.verdict in DIFFERS for r in ladder)
     unchecked = sum(r.verdict == "COULD NOT CHECK" for r in ladder)

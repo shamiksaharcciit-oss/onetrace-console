@@ -277,7 +277,9 @@ def test_each_pipeline_page_on_the_public_demo_names_its_pipeline(demo, examined
 
     folder, store, _runs = demo
     examined(len(PIPELINE_NAMES), "pipeline pages")
-    assert len(PIPELINE_NAMES) == 12 and PIPELINE_NAMES["p8"] == "invoice match"
+    assert len(PIPELINE_NAMES) == 16 and PIPELINE_NAMES["p8"] == "invoice match"
+    assert PIPELINE_NAMES["p15"] == "LangGraph expense-claim agent"
+    assert PIPELINE_NAMES["p16"] == "Hermes Agent turn"
     assert PIPELINE_NAMES["p9"] == "wheel-bolt torque check"
     assert name_problems(folder, store) == []
 

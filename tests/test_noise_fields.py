@@ -160,6 +160,91 @@ def test_noise_that_moves_the_first_difference_shows_both_each_linked(fresh, exa
     examined(2, "first differences")
 
 
+POINTER = re.compile(r'<p data-section="noise-pointer"[^>]*>.*?</p>', re.S)
+AGAIN = "pzz-99-invoice-agent-good-again"
+
+
+def _said(html: str) -> str:
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
+
+
+def test_the_headline_card_points_to_where_noise_moves_the_first_difference(fresh, examined):
+    store, held = fresh
+    assert not POINTER.findall(_page(store, held)), "no line where no field is marked"
+    noise.add(store, _pipeline(store), "read_invoice", "read_at")
+    page = _page(store, held)
+    card = re.search(r'<section class="first-card".*?</section>', page, re.S).group(0)
+    lines = POINTER.findall(card)
+    assert len(lines) == 1, "one line on the headline card"
+    line = lines[0]
+    assert _said(line) == "With the noise fields set aside, the first difference that matters is at propose_payment ."
+    step = re.search(r'<a href="#step-(\d+)"><code>propose_payment</code></a>', line)
+    assert step and f'id="step-{step.group(1)}"' in page, "linked to its row"
+    assert _first_card_stage(page) == "read_invoice", "the headline stays the record's"
+    examined(2, "headline cards")
+
+
+@pytest.fixture(scope="module")
+def only_noise(tmp_path_factory):
+    """Two good runs of P12 whose one difference is the invoice's read time, the field the demo marks noise."""
+    from onetrace_console import demo_store
+    from onetrace_console.compare import compare
+    from onetrace_console.config import Config
+    from onetrace_console.demo_store import invoice_agent, onedoor_demo
+    from onetrace_console.folder_load import deliver_one
+    from onetrace_console.store import Store
+    from tests.test_checks import _require_installed
+
+    _require_installed()
+    root = tmp_path_factory.mktemp("only-noise")
+    runs = root / "runs"
+    runs.mkdir()
+    issuer = onedoor_demo.Issuer()
+    good = next(s for s in demo_store.runs() if s.folder == GOOD)
+    demo_store._record(good, runs / GOOD, issuer)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setitem(invoice_agent.READ_AT, "good", "2026-11-13T10:00:00Z")
+        demo_store._record(replace(good, folder=AGAIN), runs / AGAIN, issuer)
+    issuer.write_beside(runs)
+    store = Store(root / "store")
+    config = Config(sign_in={**Config().sign_in, "enabled": False})
+    held = {}
+    for folder in (GOOD, AGAIN):
+        got = deliver_one(runs / folder, store, config)
+        assert got.run is not None, got.refused
+        held[folder] = got.run
+    compare(held[GOOD], held[AGAIN], store)
+    noise.add(store, _pipeline(store), "read_invoice", "read_at")
+    return store, held
+
+
+def test_a_pair_whose_only_differences_are_noise_fields_says_so_and_is_never_called_the_same(only_noise, examined):
+    from onetrace_console.render import render_diff
+
+    store, held = only_noise
+    [c] = [c for c in store.comparisons() if (c.run_a, c.run_b) == (held[GOOD].key, held[AGAIN].key)]
+    with store.reading():
+        page = render_diff(c, store, generated_at="2026-11-19T00:00:00Z")
+    assert _first_card_stage(page) == "read_invoice", "the headline states the record's first difference"
+    card = re.search(r'<section class="first-card".*?</section>', page, re.S).group(0)
+    lines = POINTER.findall(card)
+    assert len(lines) == 1, "one line on the headline card"
+    line = lines[0]
+    assert _said(line) == (
+        "Only noise fields differ: read_invoice · read_at . With them set aside, the runs are the same at every stage."
+    )
+    field = re.search(r'<a href="#step-(\d+)"><code>read_invoice</code> · <code>read_at</code></a>', line)
+    assert field and f'id="step-{field.group(1)}"' in page, "each field linked to its row"
+    [steps] = STEPS.findall(page)
+    cards = re.findall(r'<li data-mark="([^"]+)"[^>]*>.*?<span class="mark"[^>]*>([^<]+)</span>', steps, re.S)
+    differing = [w for m, w in cards if m == "noise"]
+    assert differing and set(differing) == {"Noise only"}, cards
+    assert "Same" not in [w for m, w in cards if m == "noise"]
+    assert 'data-verdict="FIRST DIFFERENCE"' in steps, "the record's verdict is kept on the card"
+    assert "the record: First difference" in _said(steps)
+    examined(1, "comparison page")
+
+
 def test_noise_that_matches_nothing_is_said_and_moves_nothing(fresh, examined):
     from onetrace_console import noise_pages
 

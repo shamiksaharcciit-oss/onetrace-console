@@ -1,10 +1,12 @@
 """Noise fields: the fields of a step's JSON output that a pipeline marks as noise (a timestamp, a request id), so that
 a comparison's first difference that matters skips a difference found only there.
 
-Marking noise changes what the console points to first, never what the record says or what a check reports: the
-record's own verdict, every step's verdict and `onetrace diff`'s exit code stay as they are, and a comparison whose
-first difference moves because of noise shows both, the first difference with the noise fields set aside and the first
-difference in the record, each linked.
+Marking noise adds the first difference that matters beside the record's; the headline, every step's verdict, the
+record and every check stay as they are: `onetrace diff`'s exit code too. A comparison whose first difference moves
+because of noise shows both, the first difference with the noise fields set aside and the first difference in the
+record, each linked, and its headline card gains one line pointing to the first that matters. Where every difference
+is in a field marked noise, that line names the fields and says the runs are the same at every stage only with them
+set aside; those stages' cards say "Noise only", never "Same", and the comparison's verdict stays the record's.
 
 - **Where it is kept:** in the store, beside the pipeline: `noise/<the pipeline's declared stage list digest>.json`
   (`Store.noise_folder`; a team's view reads the whole console's, as a field names a step and a path, never a run),
@@ -37,7 +39,8 @@ _SEGMENT = re.compile(r"^[^.\s*]{1,100}$")
 
 #: What marking noise never changes, word for word on the comparison, the noise page and in the CHANGELOG.
 NOT_THE_RECORD = (
-    "Marking noise changes what the console points to first, never what the record says or what a check reports."
+    "Marking noise adds the first difference that matters beside the record's; the headline, every step's verdict, "
+    "the record and every check stay as they are."
 )
 
 
@@ -248,6 +251,29 @@ def _noise_only(step, comparison, store, paths: list[str], settings: dict | None
         if ja is None or jb is None or not only_noise(ja, jb, paths):
             return False
     return differing > 0
+
+
+def fields_that_differ(f, comparison, store, fields: list[Field]) -> list[Field]:
+    """The fields of `fields` under which the pair's outputs differ, at a step whose outputs differ, in their order."""
+    from onetrace_console.compare_view import _json, _kept, _outputs
+
+    found: set[Field] = set()
+    for s in f.steps:
+        mine = [x for x in fields if x.step == s.stage]
+        if s.verdict not in DIFFERS or not mine or s.a is None or s.b is None:
+            continue
+        outs_b = {str(o.get("name")): o for o in _outputs(s.b["receipt"])}
+        for oa in _outputs(s.a["receipt"]):
+            ob = outs_b.get(str(oa.get("name")))
+            if ob is None or oa.get("digest") == ob.get("digest"):
+                continue
+            ja = _json(_kept(store, comparison.run_a, oa.get("digest")))
+            jb = _json(_kept(store, comparison.run_b, ob.get("digest")))
+            if ja is None or jb is None:
+                continue
+            places = differences(ja, jb)
+            found.update(x for x in mine if any(covers(x.path, d) for d in places))
+    return [x for x in fields if x in found]
 
 
 #: The verdicts of a step whose outputs differ (`compare_view.Step.verdict`).

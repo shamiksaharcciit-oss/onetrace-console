@@ -112,13 +112,24 @@ def test_the_linux_check_runs_the_stage_after_the_pins_and_before_the_suite(exam
 # ------------------------------------------------------------------ on every platform the stage runs on
 
 
-def test_mypy_passes_for_windows_and_macos_too(examined):
+def test_mypy_passes_for_windows_and_macos_too(tmp_path, examined):
     """mypy checks against the platform it runs on: a call that exists on Linux only (`os.sched_getaffinity`) failed
-    the stage on Windows. Checked here for both other platforms, as `tools/lint_check.py` checks for this one."""
+    the stage on Windows. Checked here for both other platforms, as `tools/lint_check.py` checks for this one, and
+    with its cache in the test's own folder, as the stage keeps it: never in the tree, where a test run beside this
+    one finds no cache the stage did not write."""
     got = {}
     for platform in ("win32", "darwin"):
         done = subprocess.run(
-            [sys.executable, "-m", "mypy", "--platform", platform, "src/onetrace_console"],
+            [
+                sys.executable,
+                "-m",
+                "mypy",
+                "--cache-dir",
+                str(tmp_path / f"mypy-cache-{platform}"),
+                "--platform",
+                platform,
+                "src/onetrace_console",
+            ],
             cwd=REPO,
             capture_output=True,
             text=True,

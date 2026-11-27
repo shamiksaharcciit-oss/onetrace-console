@@ -6,8 +6,9 @@ documents it may name are public: the operator guide, the incident rules, `docs/
 onedoor's fixture provenance, onetrace's own format documents and onedoor's `docs/decision-ref.md`, named as
 theirs, and the RFCs, by section.
 
-The one file read as it is: onetrace's model-call schema, copied byte for byte from onetrace's own sdist and held
-there by its digest; its words are onetrace's.
+Read as they are: onetrace's model-call schema, copied byte for byte from onetrace's own sdist and held there by its
+digest, its words onetrace's; and the files of the demo's runs shipped as recorded, each named by its path
+(`RECORDED`), each a run's record as its recorder wrote it, its words the recorded program's.
 
 The forms looked for are built from parts, so this file names none of them whole.
 """
@@ -25,6 +26,54 @@ SRC = Path(__file__).resolve().parent.parent / "src" / "onetrace_console"
 
 #: onetrace's own schema, byte for byte (its digest is held by `test_model_call.py`).
 AS_RECEIVED = {"_received/model_call_record.schema.json"}
+#: The demo's runs shipped as recorded, each file by its path, byte for byte as their recorder wrote them: a run's
+#: record, its words the recorded program's (Hermes' own system prompt among them). P16's, the Hermes Agent turn.
+#: P15's, the LangGraph agent's three runs, as tools/record_langgraph_demo.py recorded them.
+RECORDED_P15 = {
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/MANIFEST.json",
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/artifacts/01-langgraph-node_recall-1/output",
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/artifacts/02-openai-chat-completions-create_1/model_call.json",
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/artifacts/02-openai-chat-completions-create_1/response",
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/artifacts/03-langgraph-node_decide-1/output",
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/artifacts/04-langgraph-node_remember-1/output",
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/receipts/01-langgraph-node_recall-1.json",
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/receipts/02-openai-chat-completions-create_1.json",
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/receipts/03-langgraph-node_decide-1.json",
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/receipts/04-langgraph-node_remember-1.json",
+    "demo_store/recorded/p15/pzz-73-langgraph-claim-good/receipts/05-onetrace-close.json",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/MANIFEST.json",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/artifacts/01-langgraph-node_recall-1/output",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/artifacts/02-openai-chat-completions-create_1/model_call.json",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/artifacts/02-openai-chat-completions-create_1/response",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/artifacts/03-langgraph-node_decide-1/output",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/artifacts/04-langgraph-node_remember-1/output",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/receipts/01-langgraph-node_recall-1.json",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/receipts/02-openai-chat-completions-create_1.json",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/receipts/03-langgraph-node_decide-1.json",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/receipts/04-langgraph-node_remember-1.json",
+    "demo_store/recorded/p15/pzz-74-langgraph-claim-memory-changed/receipts/05-onetrace-close.json",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/MANIFEST.json",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/artifacts/01-langgraph-node_recall-1/output",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/artifacts/02-openai-chat-completions-create_1/model_call.json",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/artifacts/02-openai-chat-completions-create_1/response",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/artifacts/03-langgraph-node_decide-1/output",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/artifacts/04-langgraph-node_remember-1/output",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/receipts/01-langgraph-node_recall-1.json",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/receipts/02-openai-chat-completions-create_1.json",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/receipts/03-langgraph-node_decide-1.json",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/receipts/04-langgraph-node_remember-1.json",
+    "demo_store/recorded/p15/pzz-75-langgraph-claim-setting-changed/receipts/05-onetrace-close.json",
+}
+RECORDED = RECORDED_P15 | {
+    "demo_store/recorded/p16/pzz-76-hermes-claim/" + f
+    for f in (
+        "MANIFEST.json",
+        "receipts/01-hermes-model-call_1.json",
+        "receipts/02-onetrace-close.json",
+        "inputs/01-hermes-model-call_1/request.json",
+        "artifacts/01-hermes-model-call_1/response.json",
+    )
+}
 
 #: (what it is, the pattern). Each names a document the public tree does not hold, or a review by its label.
 FORMS = [
@@ -53,7 +102,7 @@ def _shipped() -> list[tuple[str, int, str]]:
     lines = []
     for p in sorted(SRC.rglob("*")):
         rel = p.relative_to(SRC).as_posix()
-        if not p.is_file() or "__pycache__" in p.parts or rel in AS_RECEIVED:
+        if not p.is_file() or "__pycache__" in p.parts or rel in AS_RECEIVED or rel in RECORDED:
             continue
         try:
             text = p.read_text(encoding="utf-8")
@@ -175,3 +224,15 @@ def test_the_exported_tests_and_tools_name_no_document_a_reader_cannot_open(what
     found = [f"{rel}:{n}" for rel, n, line in lines if rx.search(_without_allowed_reads(rel, line))]
     assert not found, f"{what}: {len(found)} lines: {found}"
     examined(len(lines), "lines of the exported tests and tools")
+
+
+def test_the_recorded_files_read_as_received_are_exactly_the_recorded_runs_files(examined):
+    """Each file named in RECORDED is shipped, and every file under demo_store/recorded/ is named: a new recorded
+    run is read by this scan until it is named here."""
+    shipped = {
+        p.relative_to(SRC).as_posix()
+        for p in (SRC / "demo_store" / "recorded").rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+    examined(len(shipped), "recorded files")
+    assert shipped == RECORDED, (sorted(shipped - RECORDED), sorted(RECORDED - shipped))

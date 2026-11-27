@@ -19,7 +19,7 @@ them. Nothing here is the console's own reading: every value is the record's.
 
 from __future__ import annotations
 
-from onetrace_console.words import escape
+from onetrace_console.words import escape, time_html
 
 PAGE = "memory.html"
 TAB = "Memory"
@@ -61,14 +61,23 @@ def _key(e: dict) -> str:
     return f'<span class="mono">{fingerprint_html(str(e.get("key_digest", "")))}</span>'
 
 
+def _breakable(name: str) -> str:
+    """A step's or a store's name, escaped, that may break onto a new line only after a `.`, `_`, `-` or `:` in it:
+    never inside a word, as a name the table squeezes would otherwise be. The `:` is a store's, as in
+    `langgraph:InMemoryStore`, which held the timeline 24 px past its card at 1024 px."""
+    import re
+
+    return re.sub(r"([._:-])", r"\1<wbr>", escape(name))
+
+
 def _row(step: dict, side: str, e: dict, href: str) -> str:
     version = str(e.get("version", NOT_OBSERVED))
     kind = f" ({escape(str(e['version_kind']))})" if e.get("version_kind") else ""
     return (
         f'<tr data-memory="{side}"><td><a href="{escape(href, quote=True)}">{escape(str(step["index"]))} · '
-        f'<span class="mono">{escape(step["name"])}</span></a></td><td>{"read" if side == "read" else "written"}</td>'
-        f'<td><span class="mono">{escape(str(e.get("store", "")))}</span> ({escape(str(e.get("store_kind", "")))})</td>'
-        f"<td>{_key(e)}</td><td>{_value(e)}</td><td>{escape(version)}{kind}</td></tr>"
+        f'<span class="mono">{_breakable(step["name"])}</span></a></td><td>{"read" if side == "read" else "written"}</td>'
+        f'<td><span class="mono">{_breakable(str(e.get("store", "")))}</span> ({escape(str(e.get("store_kind", "")))})</td>'
+        f"<td>{_key(e)}</td><td>{_value(e)}</td><td>{time_html(version)}{kind}</td></tr>"
     )
 
 
@@ -118,11 +127,22 @@ def render_memory(run, store, *, generated_at: str, links: str = "") -> str | No
             if across
             else ""
         )
+        + _graph(run, store)
         + f'<p class="nonclaim" data-memory-nonclaim>{escape(NON_CLAIMS)}</p>'
         + generated_footer(generated_at)
         + "</div>"
     )
     return _document(f"{TITLE} · {run.run_id}", body)
+
+
+def _graph(run, store) -> str:
+    """The run's memory across runs, hop by hop, with the flags read from the record (`memory_graph`)."""
+    from onetrace_console import memory_graph, memory_lineage, run_index
+
+    index = run_index.drawn_with()
+    if not index or index.get(run_index.LINEAGE) != "state_writes":
+        return ""
+    return memory_graph.render(index, run.key, memory_lineage.flags_for(index, store))
 
 
 def links(run, store) -> str:

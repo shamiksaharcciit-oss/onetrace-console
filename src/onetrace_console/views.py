@@ -519,6 +519,58 @@ def pair_said(comparison, store) -> tuple[str, str]:
     return records_words(comparison, store), worst
 
 
+#: A withheld comparison's Proof: onetrace's own lines on the store state the runs read, as its `diff` printed them
+#: when the comparison was stored (`onetrace.state_compare`): verbatim, never drawn again from the records.
+STATE_LINE_STARTS = ("state:", "state at open:", "source age:")
+STATE_LINES_LABEL = (
+    "onetrace's own words, as its diff printed them when this comparison was stored, verbatim except the marked spans"
+)
+STATE_LINES_WHY = {
+    "no": "This comparison's step-by-step verdicts are withheld: a record it compares does not hold up.",
+    "couldnt-check": "This comparison's step-by-step verdicts are withheld: a record it compares could not be checked.",
+}
+#: A local path in a line, masked as the packs mask one: a POSIX path of two parts or more, or a Windows drive path.
+_LOCAL_PATH = re.compile(r"(?<![\w:/.-])(?:/[^\s/]+){2,}/?|\b[A-Za-z]:\\[^\s]*")
+MASKED_PATH = "<local path>"
+
+
+def state_lines(comparison, store) -> list[str]:
+    """onetrace's state lines in the comparison's stored `diff.txt`, verbatim but for a local path, masked."""
+    from onetrace_console.compare import DIFF
+
+    try:
+        reports = dict(comparison.verb(DIFF).reports)
+        text = store.get(reports["diff.txt"]).decode("utf-8", errors="replace")
+    except Exception:  # noqa: BLE001 - a comparison with no diff report has no lines to show
+        return []
+    return [_LOCAL_PATH.sub(MASKED_PATH, line) for line in text.splitlines() if line.startswith(STATE_LINE_STARTS)]
+
+
+def _masks_marked(escaped: str) -> str:
+    """The escaped lines with each masked span marked as the console's, not onetrace's."""
+    shown = escape(MASKED_PATH)
+    return escaped.replace(shown, f'<mark data-masked="">{shown}</mark>')
+
+
+def with_state_lines(proof: str, comparison, store, state: str) -> str:
+    """A withheld comparison's Proof view with onetrace's state lines, before its `sdk` section: one sentence saying
+    why it is withheld, then the lines in a box labelled as onetrace's. Unchanged where the pair isn't withheld or
+    onetrace printed no state line."""
+    lines = state_lines(comparison, store) if state in STATE_LINES_WHY else []
+    if not lines:
+        return proof
+    section = (
+        f'<section data-section="sdk-state-lines"><p>{escape(STATE_LINES_WHY[state])}</p>'
+        f'<p class="sub" data-label="sdk-words">{escape(STATE_LINES_LABEL)}:</p>'
+        f'<pre class="mono" data-words="record">{_masks_marked(escape(chr(10).join(lines)))}</pre></section>'
+    )
+    at = proof.find('<section data-section="sdk"')
+    if at < 0:
+        at = proof.find('data-section="limit"')
+        at = proof.rfind("<", 0, at) if at >= 0 else -1
+    return proof[:at] + section + proof[at:] if at >= 0 else proof + section
+
+
 def proof_name(name: str) -> str:
     """The "Proof" sibling of a page's file name: `case.html` -> `proof.html`, `<key>.html` ->
     `<key>-proof.html`."""

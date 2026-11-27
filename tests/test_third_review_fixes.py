@@ -20,6 +20,7 @@ The viewer's halves are the viewer's, re-vendored here.
 
 from __future__ import annotations
 
+import html
 import io
 import json
 import re
@@ -109,16 +110,18 @@ def test_a_manifest_identity_that_is_not_text_is_refused_not_a_500(files, store,
 # ------------------------------------ fingerprints, and pages written in binary
 
 
-def test_every_list_page_carries_its_own_true_fingerprint(checked, store):  # noqa: F811
+def test_every_list_page_says_it_is_not_sealed_and_carries_no_fingerprint(checked, store):  # noqa: F811
+    """Runs lists change as runs and comparisons are stored, so from 1.0 they are not sealed (`sealed`): no list
+    prints a fingerprint, or a command to check one, and each says why."""
     from onetrace_console.render import render_all
-    from onetrace_console.viewer import fingerprint
+    from onetrace_console.sealed import LIST_LINE
+    from onetrace_console.viewer.slot import OPEN
 
     lists = {h: p for h, p in render_all(store, generated_at=GENERATED_AT).items() if 'data-view="executions"' in p}
     assert lists
     for href, page in lists.items():
-        ok, why = fingerprint.check(page.encode("utf-8"))
-        assert ok, (href, why)
-        assert href in page, f"the check command names {href}"
+        assert OPEN not in page and "hashlib" not in page, href
+        assert html.escape(LIST_LINE, quote=False) in page, href
 
 
 def test_a_page_is_written_as_its_bytes_so_its_fingerprint_checks_from_disk(
@@ -246,7 +249,7 @@ def test_values_that_cannot_work_are_refused_in_words(tmp_path, monkeypatch, cap
     assert says in _refused_in_words(capsys, "")
 
 
-def test_an_ipv6_host_is_said_as_a_url(tmp_path, monkeypatch, capsys):
+def test_an_ipv6_host_is_said_as_a_url(tmp_path, monkeypatch, capsys, examined):
     from onetrace_console import serve
 
     class Listening(Exception):
@@ -254,6 +257,7 @@ def test_an_ipv6_host_is_said_as_a_url(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(serve.ConsoleServer, "serve_forever", lambda self: (_ for _ in ()).throw(Listening()))
     free = ipv6_loopback_port()
+    examined(1, "IPv6 loopback ports listened on")
     from onetrace_console.config import ENV_VAR
 
     path = tmp_path / "config.json"

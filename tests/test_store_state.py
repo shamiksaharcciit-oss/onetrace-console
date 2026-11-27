@@ -39,14 +39,20 @@ def _head(pages) -> str:
 
 def test_present_each_entry_the_kept_values_the_cut_and_the_head(tmp_path, examined):
     from onetrace_console.step_kinds import prose
-    from onetrace_console.store_state import AT_OPEN_LEAD, HEADING, KEPT_LABEL, NON_CLAIMS
+    from onetrace_console.store_state import AT_OPEN_LEAD, HEADING, KEPT_LABEL, NON_CLAIMS, NON_CLAIMS_HEADING
 
     pages = _pages(HERE / "state-kept", tmp_path / "k")
     cut = _pages(HERE / "accept" / "A41-state-cut", tmp_path / "c")
     stage_pages = {n: p for n, p in pages.items() if n.startswith("stage-")}
     examined(len(stage_pages) + 2, "the run's head, its step pages and a cut step's page")
     assert _head(pages) == f"{AT_OPEN_LEAD}: orders_db.orders at 0/16B3700 (lsn); tickets.notes at 6 (declared)"
-    assert all(HEADING in _section(p) and prose(NON_CLAIMS) in _section(p) for p in stage_pages.values())
+    #: What it does not show, once: the verifier's list where the check printed one, else onetrace's note.
+    assert all(
+        HEADING in _section(p)
+        and _section(p).count(NON_CLAIMS_HEADING) == 1
+        and ('data-verifier-non-claims="store"' in _section(p)) != (prose(NON_CLAIMS) in _section(p))
+        for p in stage_pages.values()
+    )
     lookup = _text(_section(stage_pages["stage-2.html"]))
     assert "orders_db.orders ( postgres ) key sha256:57225e68" in lookup
     assert "version 0/16B3748 ( lsn ) sql-rows/1 · sha256:42846907" in lookup
@@ -67,7 +73,7 @@ def test_present_each_entry_the_kept_values_the_cut_and_the_head(tmp_path, exami
 
 
 def test_absent_no_store_state_recorded_nothing_read_and_an_earlier_format(tmp_path, examined):
-    from onetrace_console.store_state import NONE_RECORDED, NOT_RECORDED, READ_NOTHING, WROTE_NOTHING
+    from onetrace_console.store_state import NO_WRITES_LISTED, NONE_RECORDED, READ_NOTHING, WROTE_NOTHING
 
     pages = _pages(HERE / "state-kept", tmp_path / "k")
     agents = _pages(AGENTS, tmp_path / "a")
@@ -76,7 +82,7 @@ def test_absent_no_store_state_recorded_nothing_read_and_an_earlier_format(tmp_p
     draft = _text(_section(pages["stage-4.html"]))
     assert NONE_RECORDED in draft and "touched no store" not in draft
     assert f"Read {READ_NOTHING} Written {WROTE_NOTHING}" in _text(_section(pages["stage-6.html"]))
-    assert f"Written {NOT_RECORDED}" in _text(_section(pages["stage-3.html"]))
+    assert f"Written {NO_WRITES_LISTED}" in _text(_section(pages["stage-3.html"]))
     assert _head(agents) == ""
     assert not any('data-section="store-state"' in p or 'data-section="state-at-open"' in p for p in older.values())
 

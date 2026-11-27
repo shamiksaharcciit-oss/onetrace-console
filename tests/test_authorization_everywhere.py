@@ -127,7 +127,8 @@ def test_the_sidebar_holds_authorization_after_incidents_on_every_page(examined)
     labels = [label for label, _h, _r in frame.items(False)]
     examined(2, "sidebars")
     assert labels[labels.index("Incidents") + 1] == "Authorization"
-    assert [label for label, _h, _r in frame.items(True)][-2:] == ["Authorization", "Policy"]
+    #: Policy beside Authorization where the extension is on, then Settings, last.
+    assert [label for label, _h, _r in frame.items(True)][-3:] == ["Authorization", "Policy", "Settings"]
 
 
 def test_the_runs_list_marks_a_run_with_a_gated_step(shared_demo, examined):

@@ -20,7 +20,7 @@ from __future__ import annotations
 from onetrace_console import records, tones
 from onetrace_console.render import _document, _tag
 from onetrace_console.store import Store
-from onetrace_console.words import escape, generated_footer, record_href, rest, shown_name
+from onetrace_console.words import escape, generated_footer, record_href, rest, shown_name, time_html
 
 #: The page's views: every run, the runs whose records agree, the runs that need attention.
 FILTERS = ("all", "agree", "attention")
@@ -122,6 +122,8 @@ def chain(pipeline, counts: dict | None = None) -> str:
 
 #: The Overview's heading over the pipeline cards.
 CARDS_HEADING = "Each pipeline's runs"
+#: A card's last line: the newest of its runs, as the pipelines table's last column names it.
+LATEST_RECEIVED = "Latest received by this console:"
 
 
 def card(pipeline, store: Store) -> str:
@@ -134,7 +136,8 @@ def card(pipeline, store: Store) -> str:
         f'href="{_tag(page_href(pipeline.label))}">'
         f"<h3>{named(pipeline)}</h3>{chain(pipeline)}"
         f'<p data-line="runs">{n} run{"" if n == 1 else "s"}</p>{marks(pipeline.runs, store)}'
-        f'<p data-line="count">{escape(count_line(pipeline.runs, store))}</p></a>'
+        f'<p data-line="count">{escape(count_line(pipeline.runs, store))}</p>'
+        f'<p data-line="latest">{escape(LATEST_RECEIVED)} {time_html(max(r.received_at for r in pipeline.runs))}</p></a>'
     )
 
 
@@ -289,6 +292,59 @@ def local_picker_of(runs: list[tuple[str, str, str]], chosen: tuple[str, str] = 
     )
 
 
+def _memory_link(pipeline) -> str:
+    """ " · Memory across its runs", where its runs read or wrote a store, as the index the pages are drawn with
+    holds them (`memory_tab`)."""
+    from onetrace_console import memory_tab, run_index
+
+    if not memory_tab.holds_state(pipeline, run_index.drawn_with()):
+        return ""
+    return (
+        f' · <a href="{_tag(memory_tab.page_href(pipeline.label))}" data-link="memory">{escape(memory_tab.TITLE)}</a>'
+    )
+
+
+#: A pipeline's tabs, each a link to its existing address: its runs, its memory where its runs hold store state, its
+#: drift, the first run to leave its reference, and its noise fields.
+TABS = ("Runs", "Memory", "Drift", "First run to leave the reference", "Noise fields")
+
+
+def tabs(pipeline, current: str, *, up: str = "") -> str:
+    """The pipeline's tabs, `current` marked as the page the reader is on; `up` is the way from the page to the site's
+    root."""
+    from onetrace_console import bisect_page, drift, memory_tab, run_index
+
+    hrefs = {
+        "Runs": page_href(pipeline.label),
+        "Memory": memory_tab.page_href(pipeline.label)
+        if memory_tab.holds_state(pipeline, run_index.drawn_with())
+        else "",
+        "Drift": drift.page_href(pipeline.label),
+        "First run to leave the reference": bisect_page.page_href(pipeline.label),
+        "Noise fields": f"pipelines/{pipeline.label.lower()}/noise",
+    }
+    links = "".join(
+        f'<a href="{up}{_tag(hrefs[name])}" data-pipeline-tab="{escape(name)}"'
+        + (' aria-current="page"' if name == current else "")
+        + f">{escape(name)}</a>"
+        for name in TABS
+        if hrefs[name]
+    )
+    return f'<nav class="pipeline-tabs" data-section="pipeline-tabs" aria-label="This pipeline">{links}</nav>'
+
+
+def with_tabs(page: str, pipeline, current: str, *, up: str = "") -> str:
+    """`page` with the pipeline's tabs right under its crumbs, or first in its view where it has none."""
+    import re
+
+    drawn = tabs(pipeline, current, up=up)
+    m = re.search(r'<p class="crumbs" data-section="crumbs">.*?</p>', page, re.S)
+    if m:
+        return page[: m.end()] + drawn + page[m.end() :]
+    m = re.search(r'<div class="cp"[^>]*>', page)
+    return page[: m.end()] + drawn + page[m.end() :] if m else page
+
+
 def render_pipeline(pipeline, store: Store, *, generated_at: str, which: str = "all") -> str:
     """The pipeline's page, or one of its filters."""
     from onetrace_console import fingerprint_change
@@ -327,7 +383,10 @@ def render_pipeline(pipeline, store: Store, *, generated_at: str, which: str = "
         'data-link="compare">Compare two runs</a> · '
         f'<a href="{_tag(drift_href(pipeline.label))}" data-link="drift">Drift across its runs</a> · '
         f'<a href="{_tag(bisect_href(pipeline.label))}" data-link="bisect">{escape(BISECT)}</a> · '
-        f'<a href="pipelines/{_tag(pipeline.label.lower())}/noise" data-link="noise">Noise fields</a></p>',
+        f'<a href="pipelines/{_tag(pipeline.label.lower())}/noise" data-link="noise">Noise fields</a> · '
+        f'<a href="pipelines/{_tag(pipeline.label.lower())}/fields" data-link="fields">Search runs by a field</a>'
+        + _memory_link(pipeline)
+        + "</p>",
         chain(pipeline, counts),
         f'<p data-section="first-differences">{escape(said)}</p>',
         #: Where the model identity its runs' model-call records state changed, run to run (`fingerprint_change`).
@@ -342,7 +401,9 @@ def render_pipeline(pipeline, store: Store, *, generated_at: str, which: str = "
         usage_section([r.key for r in pipeline.runs]),
         generated_footer(generated_at),
     ]
-    return _document(f"Pipeline · {pipeline.label}", "\n".join(['<div class="cp">', *body, "</div>"]))
+    return with_tabs(
+        _document(f"Pipeline · {pipeline.label}", "\n".join(['<div class="cp">', *body, "</div>"])), pipeline, "Runs"
+    )
 
 
 # --------------------------------------------------------------- the public demo's way in
@@ -359,6 +420,8 @@ NOT_FLAGGED_HEAD = "Also planted, and not flagged by any check:"
 #: The planted runs' tables' columns.
 PLANTED_COLUMNS = ("Run", "What was done to it", "What its page reads")
 ALL_PIPELINES = "See all pipelines"
+#: The way in's section on a run a check flags with nothing planted (`demo_store.NOT_PLANTED`).
+NOT_PLANTED_HEAD = "Flagged, and not planted"
 #: The way in's line on Compare (`visitor_compare`): what it does, and its limits.
 COMPARE_HEAD = "Compare two runs yourself"
 COMPARE_LEAD = (
@@ -449,6 +512,17 @@ def _planted_table(group: str, label: str, rows: str) -> str:
     )
 
 
+def _not_planted(run, line: str) -> str:
+    """One run a check flags with nothing planted: its link, and the builder's line on why the flag is real."""
+    from onetrace_console.viewer.model import NAME_CAP
+
+    return (
+        f'<p data-not-planted="{_tag(run.key)}"><a href="runs/{_tag(run.key)}/case.html">'
+        f'<span class="mono" data-words="record">{escape(run.run_id[:NAME_CAP])}</span></a>'
+        f"{rest(run.run_id, record_href(run))}: {escape(line)}</p>"
+    )
+
+
 def way_in(store: Store) -> str:
     """The public demo's Overview, after its four count cards: the pipeline whose every run's records agree, then
     every run the demo builder broke on purpose, then a link to all pipelines. Nothing on a local
@@ -490,6 +564,17 @@ def way_in(store: Store) -> str:
         + _authorization_example(by_id)
         + "</section>"
     )
+    real = [
+        (by_id[s.run_id or s.folder], demo_store.NOT_PLANTED[s.folder])
+        for s in demo_store.runs()
+        if s.folder in demo_store.NOT_PLANTED and (s.run_id or s.folder) in by_id
+    ]
+    if real:
+        out.append(
+            f'<section data-section="not-planted"><h2>{escape(NOT_PLANTED_HEAD)}</h2>'
+            + "".join(_not_planted(r, line) for r, line in real)
+            + "</section>"
+        )
     from onetrace_console.visitor_compare import PER_MINUTE
 
     to = (

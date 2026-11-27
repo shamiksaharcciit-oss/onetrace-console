@@ -117,9 +117,16 @@ def test_the_changelog_names_the_run_index_s_move_under_changed(examined):
     changed = section[section.index("### Changed") :]
     end = changed.find("\n### ", 1)
     changed = changed if end < 0 else changed[:end]  # this subsection only
-    examined(1, "the next release's Changed")
-    assert f"`{run_index.FORMAT}`" in changed
+    examined(2, "0.9.0's Changed, and the unreleased one's")
+    #: 0.9.0 moved the index to 0.3; the release after it names the format it moves to, the current one.
+    assert "`onetrace-console-run-index/0.3`" in changed
     assert "`kind:`" in changed and "`agent:`" in changed
+    #: The release after 0.9.0 that moves the index: `## [Unreleased]` until its version was set, `## [1.0.0]` after.
+    head = "## [1.0.0]" if "## [1.0.0]" in text else "## [Unreleased]"
+    unreleased = text[text.index(head) : text.index("\n## [", text.index(head) + 1)]
+    now = unreleased[unreleased.index("### Changed") :]
+    now = now[: now.find("\n### ", 1)] if now.find("\n### ", 1) > 0 else now
+    assert f"`{run_index.FORMAT}`" in now
     assert "store writes" in changed and changed.count("\n- ") == 3
     assert "origin-<run id>.html" in changed
     assert "build it again" in changed and "when it next draws its pages" in changed

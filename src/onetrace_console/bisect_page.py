@@ -648,7 +648,13 @@ def render_bisect(
         + "</ul></section>"
     )
     body.append(generated_footer(generated_at))
-    return _document(f"{TITLE} · {label}", "\n".join(['<div class="cp">', *body, "</div>"]))
+    from onetrace_console.pipeline_pages import with_tabs
+
+    return with_tabs(
+        _document(f"{TITLE} · {label}", "\n".join(['<div class="cp">', *body, "</div>"])),
+        pipeline,
+        "First run to leave the reference",
+    )
 
 
 def page_for(store: Store, label: str, after: str, *, generated_at: str) -> str | None:

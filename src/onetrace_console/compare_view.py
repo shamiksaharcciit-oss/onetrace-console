@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from urllib.parse import urlencode
 
 from onetrace_console.words import escape
 
@@ -110,6 +111,9 @@ MARKS = {
     "reconverged": "Same again",
     "COULD NOT CHECK": "Couldn't check",
 }
+#: A step whose outputs differ only in fields marked noise, where every difference in the pair is in such a field.
+NOISE_ONLY_MARK = "Noise only"
+REASON_NOISE_ONLY = "the record: {verdict} · only fields marked noise differ"
 REASON_SAME_FIELDS = "input kept · {fields} identical"
 REASON_SAME = "inputs identical, by fingerprint"
 REASON_FIRST = "output differs · settings {settings}"
@@ -339,6 +343,49 @@ def model_identity(step: Step, comparison, store) -> str:
     return IDENTICAL
 
 
+#: Where the comparator could not compare the step's model-call records: its own reasons, read from them each time.
+MODEL_REASON = "The comparator could not compare the two records here: {reasons}."
+#: Where it compared nothing at all: neither of the two records was read for it.
+MODEL_NO_RESULT = "No model-call record of the same name was read on both sides, so the comparator compared none."
+MODEL_CALL_LINK = "{run}'s model call {name}"
+
+
+def model_identity_html(step: Step, comparison, store) -> str:
+    """The model identity row (`model_identity`); where it reads "could not compare", one line saying why, in the
+    comparator's words (`model_call_compare.compared`), and both runs' model calls at the step, each linked to its
+    Compare page, so a record is never named without a way to it."""
+    said = model_identity(step, comparison, store)
+    if said != MODEL_NOT_COMPARED:
+        return escape(said)
+    from onetrace_console import model_call as mc
+    from onetrace_console import model_call_compare
+    from onetrace_console.model_call_pages import base_name
+
+    try:
+        results = model_call_compare.compared(comparison, store, step.stage)
+    except Exception:  # noqa: BLE001 - records that can't be read compare nothing
+        results = []
+    reasons = list(dict.fromkeys(str(r) for res in results for r in getattr(res, "reasons", None) or []))
+    why = MODEL_REASON.format(reasons="; ".join(reasons)) if reasons else MODEL_NO_RESULT
+    links = []
+    for run_key, side, label in ((comparison.run_a, step.a, "run A"), (comparison.run_b, step.b, "run B")):
+        if side is None:
+            continue
+        try:
+            names = [str(o["name"]) for o in mc.outputs(side["receipt"])]
+        except Exception:  # noqa: BLE001 - a record that can't be read has no page to link
+            names = []
+        for name in names:
+            stem = base_name(str(side["index"]), name)
+            links.append(
+                f'<a href="../runs/{escape(run_key)}/{escape(stem)}-compare.html" data-model-call-compare>'
+                f"{escape(MODEL_CALL_LINK.format(run=label, name=name))}</a>"
+            )
+    return f"{escape(said)}<p data-model-reason>{escape(why)}</p>" + (
+        f"<p data-model-calls>{' · '.join(links)}</p>" if links else ""
+    )
+
+
 def _inputs_kept_fields(step: Step, comparison, store) -> list[str] | None:
     """The fields of the step's inputs both runs kept as JSON objects and recorded alike, or None."""
     if step.a is None or step.b is None:
@@ -535,6 +582,7 @@ def first_card(f: Facts, comparison, store, *, text_tab: bool) -> str:
         f'<span class="note">{escape(STEP_OF.format(n=f.first + 1, m=total))}</span></p>'
         f'<h2 data-section="headline">{escape(HEADLINE)} <code>{escape(step.stage)}</code></h2>'
         f'<p data-section="said">{sentences(f, comparison, store)}</p>'
+        f"{noise_pointer(f, comparison, store)}"
         f'<p class="actions">{" ".join(buttons)}</p></section>'
     )
     return (
@@ -545,17 +593,57 @@ def first_card(f: Facts, comparison, store, *, text_tab: bool) -> str:
     )
 
 
+def _noise_first(f: Facts | None, comparison, store):
+    """(the pair's pipeline, its noise fields, the position of the first difference that matters, None where every
+    difference is noise), where the pair differs and its pipeline marks fields as noise; None otherwise."""
+    from onetrace_console import noise
+
+    if f is None or f.first is None:
+        return None
+    pipeline, fields = noise.fields_for(comparison, store)
+    if pipeline is None or not fields:
+        return None
+    return pipeline, fields, noise.first_that_matters(f, comparison, store, fields)
+
+
+def noise_pointer(f: Facts, comparison, store) -> str:
+    """The headline card's one line where noise moves the first difference: to the first that matters, linked to its
+    step's row; or, where every difference is in a field marked noise, those fields, each linked to its step's row.
+    "" where noise moves nothing."""
+    from onetrace_console import noise
+
+    got = _noise_first(f, comparison, store)
+    if got is None or got[2] == f.first:
+        return ""
+    _pipeline, fields, at = got
+    if at is not None:
+        s = f.steps[at]
+        return (
+            f'<p data-section="noise-pointer" data-noise="moved">{escape(NOISE_POINTS_TO)} '
+            f'<a href="#step-{escape(s.index)}"><code>{escape(s.stage)}</code></a>.</p>'
+        )
+    rows = {s.stage: s.index for s in f.steps}
+    named = ", ".join(
+        f'<a href="#step-{escape(rows[x.step])}"><code>{escape(x.step)}</code> · <code>{escape(x.path)}</code></a>'
+        for x in noise.fields_that_differ(f, comparison, store, fields)
+        if x.step in rows
+    )
+    return (
+        f'<p data-section="noise-pointer" data-noise="only">{escape(NOISE_ONLY_DIFFER)} {named}. '
+        f"{escape(NOISE_ONLY_SAME)}</p>"
+    )
+
+
 def noise_section(f: Facts | None, comparison, store) -> str:
     """Where the pair's pipeline marks fields as noise: which, linked to the list; and where the first difference that
     matters is not the record's, both, each linked to its step's row. "" where no field is marked."""
     from onetrace_console import noise
 
-    if f is None or f.first is None:
+    got = _noise_first(f, comparison, store)
+    if got is None:
         return ""
-    pipeline, fields = noise.fields_for(comparison, store)
-    if pipeline is None or not fields:
-        return ""
-    at = noise.first_that_matters(f, comparison, store, fields)
+    pipeline, fields, at = got
+    assert f is not None and f.first is not None  # _noise_first gives None otherwise
     marked = ", ".join(f"<code>{escape(x.step)}</code> · <code>{escape(x.path)}</code>" for x in fields)
     href = f"../pipelines/{escape(pipeline.label.lower())}/noise"
 
@@ -605,7 +693,7 @@ def what_changed_here(f: Facts, comparison, store) -> str:
         (KIND, escape(kind)),
         (FIELDS, _code_list(fields) if fields else escape(why or NOT_RECORDED)),
         (SETTINGS, escape(IDENTICAL) if not settings else _code_list(list(settings))),
-        (MODEL, escape(model_identity(step, comparison, store))),
+        (MODEL, model_identity_html(step, comparison, store)),
         (SIZE, size),
     )
     return (
@@ -641,13 +729,27 @@ def step_cards(f: Facts, comparison, store) -> str:
         "reconverged": "again",
         "COULD NOT CHECK": "couldnt",
     }
-    cards = "".join(
-        f'<li data-mark="{marks.get(s.verdict, "couldnt")}"><a href="#step-{escape(s.index)}">'
-        f'<span class="step-name"><code>{escape(s.stage)}</code></span> '
-        f'<span class="mark" data-mark="{marks.get(s.verdict, "couldnt")}">{escape(MARKS.get(s.verdict, s.verdict))}</span>'
-        f'<span class="reason">{escape(step_reason(s, f, comparison, store))}</span></a></li>'
-        for s in f.steps
-    )
+    from onetrace_console import noise
+
+    got = _noise_first(f, comparison, store)
+    all_noise = got is not None and got[2] is None
+
+    def card(s: Step) -> str:
+        kept = ""
+        if all_noise and s.verdict in noise.DIFFERS:
+            mark, word, kept = "noise", NOISE_ONLY_MARK, f' data-verdict="{escape(s.verdict)}"'
+            reason = REASON_NOISE_ONLY.format(verdict=MARKS.get(s.verdict, s.verdict))
+        else:
+            mark, word = marks.get(s.verdict, "couldnt"), MARKS.get(s.verdict, s.verdict)
+            reason = step_reason(s, f, comparison, store)
+        return (
+            f'<li data-mark="{mark}"{kept}><a href="#step-{escape(s.index)}">'
+            f'<span class="step-name"><code>{escape(s.stage)}</code></span> '
+            f'<span class="mark" data-mark="{mark}">{escape(word)}</span>'
+            f'<span class="reason">{escape(reason)}</span></a></li>'
+        )
+
+    cards = "".join(card(s) for s in f.steps)
     return (
         '<section class="step-cards" data-section="step-cards" aria-labelledby="step-cards-h">'
         f'<h2 id="step-cards-h">{escape(STEPS_HEADING)} <span class="note">{escape(STEPS_NOTE)}</span></h2>'
@@ -663,6 +765,9 @@ TABS = {
     "reference": "Against the reference",
     "nearness": "Nearness ladder",
     "spans": "Spans",
+    "fields": "Fields",
+    "steps": "Step by step",
+    "usage": "Tokens and cost",
     "model": "Model rows and choices",
 }
 TABS_LABEL = "This comparison's parts"
@@ -690,6 +795,10 @@ NOISE_SET_ASIDE = "The first difference, noise fields set aside:"
 NOISE_IN_RECORD = "The first difference in the record:"
 NOISE_NONE_LEFT = "none: every difference is in a field marked noise"
 NOISE_MOVED_NOT = "The first difference is not in a field marked noise."
+#: The headline card's one line where noise moves the first difference: to a step, or to none.
+NOISE_POINTS_TO = "With the noise fields set aside, the first difference that matters is at"
+NOISE_ONLY_DIFFER = "Only noise fields differ:"
+NOISE_ONLY_SAME = "With them set aside, the runs are the same at every stage."
 NEAR_OUT_HEADING = "Runs with near outputs"
 NEAR_OUT_AT = "at {step}"
 NEAR_OUT_MINE = "Run A's output at {step} isn't kept, so no run is placed by it."
@@ -714,7 +823,15 @@ TABS_SCRIPT = (
     "t.addEventListener('click',function(e){e.preventDefault();pick(t,false)});"
     "t.addEventListener('keydown',function(e){var k=e.key,j=k==='ArrowRight'?i+1:k==='ArrowLeft'?i-1:"
     "k==='Home'?0:k==='End'?tabs.length-1:null;if(j===null)return;e.preventDefault();"
-    "pick(tabs[(j+tabs.length)%tabs.length],true)})});pick(tabs[0],false);"
+    "pick(tabs[(j+tabs.length)%tabs.length],true)})});"
+    "function reveal(h){var el=h&&h.length>1&&document.getElementById(decodeURIComponent(h.slice(1)));"
+    "var p=el&&el.closest('[data-tab-panel]');if(!p)return false;"
+    "var t=document.getElementById('compare-tabbtn-'+p.getAttribute('data-tab-panel'));if(!t)return false;"
+    "pick(t,false);return el}"
+    "var at=reveal(location.hash);if(at)at.scrollIntoView();else pick(tabs[0],false);"
+    "document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^=\"#\"]');"
+    "if(a&&!a.hasAttribute('data-tab'))reveal(a.getAttribute('href'))});"
+    "window.addEventListener('hashchange',function(){reveal(location.hash)});"
     "[].forEach.call(document.querySelectorAll('a[data-open-tab]'),function(a){a.addEventListener('click',function(e){"
     "var t=document.getElementById('compare-tabbtn-'+a.getAttribute('data-open-tab'));if(!t)return;e.preventDefault();"
     "pick(t,false);t.scrollIntoView({block:'start'});t.focus()})});"
@@ -724,7 +841,8 @@ TABS_SCRIPT = (
     "b.setAttribute('aria-pressed',on?'true':'false');"
     "var p=document.querySelector('[data-diff-view=\"'+b.getAttribute('data-view')+'\"]');if(p)p.hidden=!on})}"
     "bs.forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-view'))})});"
-    "show('side')})()</script>"
+    #: Below 1024 px the text diff opens in its Inline view; the reader can still switch.
+    "show(window.matchMedia&&window.matchMedia('(max-width:1023px)').matches?'inline':'side')})()</script>"
 )
 
 
@@ -884,6 +1002,131 @@ def reference_panel(comparison, store) -> str:
                 f'<div data-reference-side="{"a" if key == comparison.run_a else "b"}"><h3>{escape(words)}</h3>{drawn}</div>'
             )
     return "".join(out)
+
+
+FIELDS_LEAD = (
+    "Every field that differs between the two runs' outputs, at every step, read from outputs whose bytes match the "
+    "digest their receipt gives. Where an output isn't read, only its digest is compared."
+)
+FIELDS_SAME = "the same, by digest"
+FIELDS_DIGESTS = "{name}: run A's {a}, run B's {b}; the digests {verdict}"
+FIELDS_NO_STEP = "{side} has no such step"
+FIELDS_ONE_SIDE = "{name}: {side} has no such output"
+FIELDS_NONE_PLACE = "(none)"
+FIELDS_NOISE = "{n} {fields} marked noise"
+FIELDS_MORE = "{n} more {places} not listed"
+FIELDS_COLUMNS = ("Path", "Run A", "Run B")
+#: A field table's region, named above it and for a screen reader (`words.scroll_region`).
+FIELDS_REGION = "The fields of {name}"
+#: The most places a step lists, and a comparison.
+FIELDS_PER_STEP, FIELDS_IN_ALL = 200, 2000
+
+
+def _held_word(h) -> str:
+    from onetrace_console.field_values import WHY
+
+    return "read" if h.read else WHY[h.state]
+
+
+def fields_panel(f: Facts | None, comparison, store) -> str:
+    """The Fields tab: for each step, each output on its own: each place the two runs' outputs differ, with both values;
+    an output not read, its digests; an output one run has and the other not, said. A step whose outputs are equal by
+    digest, one line. Noise places are listed, marked and folded."""
+    if f is None or not f.steps:
+        return ""
+    from onetrace_console import field_values as fv
+    from onetrace_console import noise
+    from onetrace_console.render import _held
+
+    a, b = _held(store, comparison.run_a), _held(store, comparison.run_b)
+    if a is None or b is None:
+        return ""
+    _pipeline, marked = noise.fields_for(comparison, store)
+    listed = 0
+    heads = "".join(f"<th>{escape(c)}</th>" for c in FIELDS_COLUMNS)
+    blocks = []
+    for s in f.steps:
+        ha, hb = fv.held_outputs(a, store, s.stage), fv.held_outputs(b, store, s.stage)
+        head = f"<h3><code>{escape(s.stage)}</code></h3>"
+        if ha is None or hb is None:
+            side = "Run A" if ha is None else "Run B"
+            body = f'<p class="note">{escape(FIELDS_NO_STEP.format(side=side))}</p>'
+            blocks.append(
+                f'<div class="field-step" data-field-step="{escape(s.stage)}">{head}{body}</div><!--/field-step-->'
+            )
+            continue
+        by_a, by_b = {h.name: h for h in ha}, {h.name: h for h in hb}
+        if by_a.keys() == by_b.keys() and all(by_b[n].digest == h.digest for n, h in by_a.items()):
+            body = f'<p class="note" data-fields="same">{escape(FIELDS_SAME)}</p>'
+            blocks.append(
+                f'<div class="field-step" data-field-step="{escape(s.stage)}">{head}{body}</div><!--/field-step-->'
+            )
+            continue
+        paths = [x.path for x in marked if x.step == s.stage]
+        body = ""
+        for name in list(dict.fromkeys([*by_a, *by_b])):
+            h, o = by_a.get(name), by_b.get(name)
+            if h is None or o is None:
+                side = "run A" if h is None else "run B"
+                body += (
+                    f'<p class="note" data-fields="one-side">{escape(FIELDS_ONE_SIDE.format(name=name, side=side))}</p>'
+                )
+                continue
+            if o.digest == h.digest:
+                continue
+            if not (h.read and o.read):
+                said = FIELDS_DIGESTS.format(name=name, a=_held_word(h), b=_held_word(o), verdict="differ")
+                body += f'<p class="note" data-fields="digests">{escape(said)}</p>'
+                continue
+            rows: list[str] = []
+            noisy: list[str] = []
+            more = 0
+            for at in noise.differences(h.value, o.value):
+                if len(rows) + len(noisy) >= FIELDS_PER_STEP or listed >= FIELDS_IN_ALL:
+                    more += 1
+                    continue
+                listed += 1
+                p = fv.path_text(at)
+                ina, va = fv.at_place(h.value, at)
+                inb, vb = fv.at_place(o.value, at)
+                query = urlencode([("step", s.stage), ("output", name), ("path", p)])
+                link = (
+                    f'<a href="../runs/{escape(a.key)}/same-value?{escape(query)}" data-field-link>'
+                    f"<code>{escape(p)}</code></a>"
+                )
+                is_noise = any(noise.covers(n, at) for n in paths)
+                mark = ' <span class="mark" data-mark="noise">noise</span>' if is_noise else ""
+                row = (
+                    f'<tr data-field-path="{escape(name)} {escape(p)}"><td>{link}{mark}</td>'
+                    f"<td>{fv.value_html(va) if ina else escape(FIELDS_NONE_PLACE)}</td>"
+                    f"<td>{fv.value_html(vb) if inb else escape(FIELDS_NONE_PLACE)}</td></tr>"
+                )
+                (noisy if is_noise else rows).append(row)
+
+            def table(rs: list[str], name: str = name) -> str:
+                from onetrace_console.words import scroll_region
+
+                return scroll_region(
+                    f'<table class="timeline" data-field-output="{escape(name)}">'
+                    f"<caption><code>{escape(name)}</code></caption><thead><tr>{heads}</tr></thead>"
+                    f"<tbody>{''.join(rs)}</tbody></table>",
+                    FIELDS_REGION.format(name=name),
+                    "field-output",
+                )
+
+            if rows:
+                body += table(rows)
+            if noisy:
+                n = len(noisy)
+                summary = FIELDS_NOISE.format(n=n, fields="field" if n == 1 else "fields")
+                body += f'<details data-fields="noise"><summary>{escape(summary)}</summary>{table(noisy)}</details>'
+            if more:
+                said = FIELDS_MORE.format(n=more, places="place" if more == 1 else "places")
+                body += f'<p class="note" data-fields="more">{escape(said)}</p>'
+        blocks.append(
+            f'<div class="field-step" data-field-step="{escape(s.stage)}">{head}{body}</div><!--/field-step-->'
+        )
+    return f'<p class="note" data-fields="lead">{escape(FIELDS_LEAD)}</p>' + "".join(blocks)
 
 
 def tabs(panels: list[tuple[str, str]]) -> str:
@@ -1270,6 +1513,10 @@ COMPARE_PAGE_CSS = """
 .cp .checks code{overflow-wrap:anywhere}
 .cp .checks form.run-here{display:inline;margin:0}
 .cp .compare-explain>section{margin:0}
+.cp .field-step h3{font-size:var(--fs-body);margin:16px 0 6px}
+.cp .field-step table caption{text-align:left;padding:4px 0;font-size:var(--fs-small)}
+.cp .field-step td:first-child{white-space:nowrap}
+.cp .field-step td a[data-field-link]{display:inline-flex;align-items:center;min-height:24px;min-width:24px}
 .cp .noise-first{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:12px 16px;margin:0 0 12px}
 .cp .noise-first h2{font-size:var(--fs-body);margin:0 0 6px}
 .cp .noise-first p{margin:4px 0}

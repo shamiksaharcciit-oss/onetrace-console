@@ -98,7 +98,7 @@ def test_present_called_by_the_calls_the_origin_page_and_the_kept_pair_check(tmp
     assert re.findall(r'data-call="([^"]+)"', calls) == ["head returned", "called, head not returned"]
     assert prose_in(callee) and prose_in(calls)
     (page,) = origin.values()
-    assert "Read from the run index (onetrace-console-run-index/0.3), written" in _text(page)
+    assert "Read from the run index (onetrace-console-run-index/0.4), written" in _text(page)
     assert list(origin) == ["origin-link-desk.html"]
     assert sorted(re.findall(r'data-link-run="([0-9a-f]{64})"', page)) == sorted(keys.values())
 

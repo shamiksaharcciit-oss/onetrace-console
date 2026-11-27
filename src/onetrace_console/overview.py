@@ -21,6 +21,9 @@ nouns do not exist in the records:
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from onetrace_console.bounded_json import load_json_bounded
@@ -81,8 +84,27 @@ def declared_list(run: StoredRun) -> tuple:
     return (run.declared_digest, tuple(run.declared_stages))
 
 
+#: Set while one arrival is indexed alone (`alone`): what `pipelines` answers instead of reading every run.
+_ALONE: ContextVar[dict | None] = ContextVar("pipelines_alone", default=None)
+
+
+@contextmanager
+def alone(known: tuple[Pipeline, ...]) -> Iterator[dict]:
+    """While the block runs, `pipelines` answers `known` and reads no run, and the state yielded says whether it was
+    asked (`asked`): for a run indexed as it arrives, whose entry must not read the whole store."""
+    state = {"pipelines": known, "asked": False}
+    token = _ALONE.set(state)
+    try:
+        yield state
+    finally:
+        _ALONE.reset(token)
+
+
 def pipelines(store: Store) -> tuple[Pipeline, ...]:
     """Runs grouped by their declared stage list, labelled in order of first arrival."""
+    if (held := _ALONE.get()) is not None:
+        held["asked"] = True
+        return held["pipelines"]
     groups: dict[tuple, list[StoredRun]] = {}
     from onetrace_console.store import arrival_order
 

@@ -52,6 +52,7 @@ def test_the_viewers_signing_lines_are_the_installed_verifiers_own(examined):
 def test_the_viewers_escaping_is_the_installed_verifiers_own(examined):
     """The viewer pairs a text row with its --json row by the name as the verifier
     escapes it; its ranges and rule equal the installed verifier's, character for character."""
+    import onetrace_verify.cli  # noqa: F401 - registers canonicalize under its bare name, as verify.py imports it
     import onetrace_verify.escaping as escaping
     import onetrace_verify.verify as verify
 

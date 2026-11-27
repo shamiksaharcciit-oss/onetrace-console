@@ -95,8 +95,14 @@ def _the_ending_set_aside(page: str) -> str:
 
 #: The press that asks onetrace-verify about an expectations file declared after the run, with no file
 #: declared yet: offered on a format 0.4 run only (`expectations_after.FORMATS`), drawn as nothing on a
-#: 0.3 run. A section that holds a declared file (its `from` line) is compared as any other.
-_PRESS_ONLY = re.compile(r'<section data-section="expectations-after"[^>]*>(?:(?!</section>).)*</section>', re.S)
+#: 0.3 run. A section that holds a declared file (its `from` line) is compared as any other. With it go its "As at
+#: sealing" label on a sealed page, and its heading on the run's unsealed page (`sealed`).
+_PRESS_ONLY = re.compile(
+    r'(?:<p class="as-at" data-as-at="expectations-after">(?:(?!</p>).)*</p>)?'
+    r'(?:<div id="as-at-expectations-after" data-as-at-now="expectations-after"><h2>[^<]*</h2>)?'
+    r'<section data-section="expectations-after"[^>]*>(?:(?!</section>).)*</section>(?:</div>)?',
+    re.S,
+)
 
 
 def _the_0_4_press_set_aside(page: str) -> str:

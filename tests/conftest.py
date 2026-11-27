@@ -377,8 +377,9 @@ def in_memory(tmp_path: Path):
 
 
 @contextmanager
-def serving(tmp_path: Path):
-    """`server`'s console, for a fixture of another scope: the same console, the same teardown."""
+def serving(tmp_path: Path, host: str = "127.0.0.1"):
+    """`server`'s console, for a fixture of another scope: the same console, the same teardown. `host` is the
+    address it listens on; it is reached on 127.0.0.1 either way."""
     import threading
     from http.server import ThreadingHTTPServer
 
@@ -401,7 +402,7 @@ def serving(tmp_path: Path):
     )
     _render_all_pages(Handler.store, store_root, Handler.config)
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    httpd = ThreadingHTTPServer((host, 0), Handler)
     port = httpd.server_address[1]
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -568,6 +569,18 @@ def demo_copy(shared: dict, dest: Path) -> Path:
 
     shutil.copytree(shared["folder"], dest, symlinks=True, copy_function=shutil.copy2)
     return dest
+
+
+@pytest.fixture(autouse=True)
+def _no_locked_folders_carried_over():
+    """Each test starts with no run folder listed as locked. The list (`run_lock.LISTED`) belongs to the process, as a
+    running console's does, and a folder load adds to it: a test that loaded a folder holding a `.lock` left it on the
+    Runs page of every later test in that worker, which then read "Locked run folders" it never made."""
+    from onetrace_console import run_lock
+
+    run_lock.LISTED.clear()
+    yield
+    run_lock.LISTED.clear()
 
 
 @pytest.fixture(scope="module", autouse=True)

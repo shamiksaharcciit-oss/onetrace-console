@@ -530,6 +530,83 @@ def steps_line(name: str, record: dict) -> str:
     )
 
 
+#: A field's state, as the record gives it, in the five words a page says it in: a status the record gives, read once.
+OBSERVED, DECLARED, NOT_OBSERVED, NOT_APPLICABLE, NOT_RECORDED_STATE = (
+    "observed",
+    "declared",
+    "not observed",
+    "not applicable",
+    "not recorded",
+)
+DECLARED_MARK = "declared, not observed"
+
+
+def state_of(record: dict, field: str) -> str:
+    """A field's state: observed, declared (the record's "declared, not observed"), not observed or not applicable, as
+    its status says; a value the record states plainly is observed; a field it does not hold, not recorded. The one
+    reading the call page's card and the step page's folded line both count from."""
+    v = record.get(field)
+    if v is None:
+        return NOT_RECORDED_STATE
+    if not isinstance(v, dict) or "status" not in v:
+        return OBSERVED
+    status = str(v["status"])
+    if status.startswith("declared"):
+        return DECLARED
+    return status if status in (OBSERVED, NOT_OBSERVED, NOT_APPLICABLE) else NOT_OBSERVED
+
+
+def _stated(record: dict, field: str) -> str | None:
+    v = record.get(field)
+    if isinstance(v, dict) and "value" in v and not isinstance(v["value"], (list, dict)):
+        return str(v["value"])
+    return str(v) if isinstance(v, (str, int, float)) and not isinstance(v, bool) else None
+
+
+def named_model(record: dict) -> tuple[str | None, str]:
+    """The model as the record names it, and its state: `model.reported` where observed, else the model it declares
+    (`model.reported`, then `model.requested`), else (None, "not recorded")."""
+    if state_of(record, "model.reported") == OBSERVED and _stated(record, "model.reported"):
+        return _stated(record, "model.reported"), OBSERVED
+    for field in ("model.reported", "model.requested"):
+        if state_of(record, field) == DECLARED and _stated(record, field):
+            return _stated(record, field), DECLARED
+    return None, NOT_RECORDED_STATE
+
+
+def counts(record: dict) -> dict[str, int]:
+    """How many of the record's fields (`grouped`) that carry a status are in each state, as its field table shows
+    them; a value it states plainly (its format, its kind) carries none and is not counted."""
+    out = {s: 0 for s in (OBSERVED, DECLARED, NOT_OBSERVED, NOT_APPLICABLE, NOT_RECORDED_STATE)}
+    for _title, fields in grouped(record):
+        for f in fields:
+            v = record.get(f)
+            if f == "fingerprints" and isinstance(v, list):
+                #: Each fingerprint is a row of its own, in its value's state (`_fingerprints`).
+                for item in v:
+                    got = item.get("value") if isinstance(item, dict) else None
+                    if isinstance(got, dict) and "status" in got:
+                        out[state_of({"f": got}, "f")] += 1
+            elif isinstance(v, dict) and "status" in v:
+                out[state_of(record, f)] += 1
+    return out
+
+
+def summary_line(name: str, record: dict) -> str:
+    """A record folded to one line: its model, its kind, and how many of its fields are in each state."""
+    model, state = named_model(record)
+    kind = _stated(record, "call.kind")
+    n = counts(record)
+    said = [
+        (model + (f" ({DECLARED_MARK})" if state == DECLARED else "")) if model else f"model {NOT_RECORDED_STATE}",
+        kind or f"kind {NOT_RECORDED_STATE}",
+        f"{n[OBSERVED]} {OBSERVED}",
+        f"{n[DECLARED]} {DECLARED}",
+        f"{n[NOT_OBSERVED]} {NOT_OBSERVED}",
+    ] + ([f"{n[NOT_APPLICABLE]} {NOT_APPLICABLE}"] if n[NOT_APPLICABLE] else [])
+    return f"<code>{escape(name)}</code> · " + escape(" · ".join(said))
+
+
 def record_block(name: str, record: dict, steps: str = "", same: str = "", head: str = "") -> str:
     """One record: its per-step capture line, `head` (`call_ending`'s lines), its fields under their groups, then its
     token timeline (`steps`, drawn by `timeline` or the reason it is not) and the runs that share its model files."""
@@ -547,9 +624,11 @@ def record_block(name: str, record: dict, steps: str = "", same: str = "", head:
         f"The model-call record {name}",
         "model-call",
     )
+    #: The full field table one click away, under a line read from the same states as the call page's card.
+    folded = f'<details data-model-call-fold="{escape(name)}"><summary>{summary_line(name, record)}</summary>{table}</details>'
     return (
         f'<div class="model-call" id="{anchor(name)}" data-model-call="{escape(name)}"><h3><code>{escape(name)}</code></h3>'
-        f"{steps_line(name, record)}{head}{table}{steps}{same}</div>"
+        f"{steps_line(name, record)}{head}{folded}{steps}{same}</div>"
     )
 
 

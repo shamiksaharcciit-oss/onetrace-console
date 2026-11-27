@@ -70,15 +70,15 @@ def test_a_0_1_delivery_is_taken(store, examined):
 
 
 def test_a_delivery_in_the_installed_sdk_s_format_is_taken(store, tmp_path, examined):
-    """What the pinned SDK writes now (format 0.5, onetrace 0.8.0) is taken."""
+    """What the pinned SDK writes now (format 0.6, onetrace 0.10.0) is taken."""
     _require_installed()
     from tests.test_last_attempt_failed import _emit
 
-    _emit(tmp_path / "r", "a-0-5-run", [("a", "1", "ok"), ("b", "1", "ok")])
+    _emit(tmp_path / "r", "a-0-6-run", [("a", "1", "ok"), ("b", "1", "ok")])
     got = accept(_delivery(tmp_path / "r"), store)
-    examined(1, "0.5 delivery taken")
+    examined(1, "0.6 delivery taken")
     assert got.run is not None, getattr(got, "body", got)
-    assert got.run.format == "stage-receipt-chain/0.5", got.run.format
+    assert got.run.format == "stage-receipt-chain/0.6", got.run.format
 
 
 def test_a_0_2_delivery_is_taken(store, examined):

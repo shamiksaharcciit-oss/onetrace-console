@@ -35,7 +35,7 @@ def anchored(tmp_path):
     from tests.test_reference_demo import RUNS, _delivery
 
     _require_installed()
-    store = Store(tmp_path / "store")
+    store = Store(tmp_path / "anchored-store")
     accepted = accept(_delivery(RUNS / "day-1", {"anchors/1.json": b'{"placeholder":"anchor"}'}), store)
     assert getattr(accepted, "run", None) is not None, getattr(accepted, "rows", accepted)
     return run_and_record(accepted.run, store, ran_at=FIXED_RAN_AT), store

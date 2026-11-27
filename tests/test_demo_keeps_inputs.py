@@ -13,10 +13,12 @@ Held here, on the public demo built once a session (`shared_demo`):
 - a run of each pipeline but P2 opens its step page with the kept text shown (the input view);
 - the comparisons the build stores give the verdicts and first differences they gave before
   (`tests/fixtures/demo_070/verdicts.json`, from 0.7.0's demo build; P12's two from its first build, console
-  0.9.1), row for row; the 16th, beside the
+  0.9.1), row for row, a graph comparison's first difference apart where onetrace 0.10 names it and 0.9.1 wrote
+  null; the 16th, beside the
   kept runs of the hosted demo, is built from those kept runs, which this change does not touch;
 - `onetrace-verify` gives every run the exit it gave before (`verify.tsv`, from the same build; P12's four lines
-  from its first build, console 0.9.1): every run passes but the five the demo breaks on purpose. P12's run broken on
+  from its first build, console 0.9.1; P13's and P14's four from theirs, console 1.0; P15's three and P16's one, the runs
+  shipped as recorded, from their first build, console 1.0; P15's two comparisons from theirs): every run passes but the five the demo breaks on purpose. P12's run broken on
   purpose fails only a decision row, which this check, given no decision files, does not run.
 """
 
@@ -32,6 +34,11 @@ import pytest
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "demo_070"
 #: The pipeline that keeps nothing: the shipped reference example, byte for byte.
 UNCHANGED = "p2"
+#: The pipelines whose runs ship as recorded (`demo_store.RECORDED`), by name: P15, the LangGraph agent, and P16, the
+#: Hermes Agent turn. Their
+#: recorder decides what they keep, and none keeps an input the format's per-input opt-in names, so, as P2, they keep
+#: nothing a reader shows. `test_the_pipelines_shipped_as_recorded_are_named` holds the name to the folder.
+SHIPPED_AS_RECORDED = frozenset({"p15", "p16"})
 #: The one outside input a keeping pipeline doesn't keep, as before: P4's own question.
 NOT_KEPT = {("p4", "question")}
 GENERATED_AT = "2026-11-07T00:00:00+00:00"
@@ -79,7 +86,7 @@ def keep_problems(runs: dict[str, Path], pipeline_of: dict[str, str]) -> list[st
     out = []
     for name, run in runs.items():
         rows = outside_inputs(run)
-        if pipeline_of[name] == UNCHANGED:
+        if pipeline_of[name] == UNCHANGED or pipeline_of[name] in SHIPPED_AS_RECORDED:
             out += [f"{name}: {r['step']} keeps {r['input']}" for r in rows if r["kept"]]
             continue
         if not any(r["outside"] for r in rows):
@@ -114,13 +121,18 @@ def test_sabotage_a_removed_kept_file_is_named(runs, pipeline_of, tmp_path, exam
     assert keep_problems({name: copy}, pipeline_of) == [f"{name}: 01-readings does not keep readings.csv"]
 
 
-def test_every_kept_input_is_the_builder_s_own_example_data(runs, examined):
-    from onetrace_console.demo_store import example_input_digests
+def test_every_kept_input_is_the_builder_s_own_example_data(runs, pipeline_of, examined):
+    from onetrace_console.demo_store import EXAMPLE_DATA, example_input_digests
 
+    #: A run shipped as recorded (P16's) keeps what its recorder kept, never the builder's invented data, and is
+    #: none of EXAMPLE_DATA's, so a public console shows none of it.
+    recorded = SHIPPED_AS_RECORDED
+    assert not recorded & set(EXAMPLE_DATA), recorded
     kept = (
         {
             "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()
-            for r in runs.values()
+            for name, r in runs.items()
+            if pipeline_of[name] not in recorded
             for p in (r / "inputs").glob("*/*.json")
         }
         if runs
@@ -143,7 +155,7 @@ def test_a_run_of_each_pipeline_but_p2_opens_its_step_page_with_the_kept_text(sh
     seen, missing = [], []
     for p in pipelines(store):
         run = p.runs[0]
-        if by_id[run.run_id] == UNCHANGED:
+        if by_id[run.run_id] == UNCHANGED or by_id[run.run_id] in SHIPPED_AS_RECORDED:
             continue
         with rendering(onedoor=False, sign_in=False, public=False):
             pages = render_execution(run, store, generated_at=GENERATED_AT).pages
@@ -157,7 +169,7 @@ def test_a_run_of_each_pipeline_but_p2_opens_its_step_page_with_the_kept_text(sh
     from onetrace_console.demo_store import pipeline_names
 
     examined(len(seen), "pipelines")
-    assert len(seen) == len(pipeline_names()) - 1 and missing == [], missing
+    assert len(seen) == len(pipeline_names()) - 1 - len(SHIPPED_AS_RECORDED) and missing == [], missing
 
 
 def verdicts(root: Path) -> dict:
@@ -196,7 +208,26 @@ def test_the_demo_s_comparisons_give_the_verdicts_they_gave_before_row_for_row(s
     now = verdicts(shared_demo["folder"])
     examined(len(now), "comparisons")
     assert sorted(now) == sorted(before) and len(now) == len(COMPARISONS)
-    assert [k for k in before if now[k] != before[k]] == []
+    assert [k for k in before if _first_named(now[k], before[k]) != before[k]] == []
+
+
+def _first_named(now: dict, before: dict) -> dict:
+    """`now` with each report's `first_difference` read as `before` has it where onetrace 0.10 names it and 0.9.1
+    wrote null: a graph comparison's first frontier node, `{stage}`, with `instance` where the node has one (onetrace
+    0.10's `report._first_node`). Every other member, and every other value of it, as it is."""
+    out = json.loads(json.dumps(now))
+    for verb, got in out.items():
+        for name, report in (got.get("reports") or {}).items():
+            was = (((before.get(verb) or {}).get("reports") or {}).get(name) or {}).get("first_difference", "absent")
+            first = report.get("first_difference")
+            if (
+                was is None
+                and isinstance(first, dict)
+                and isinstance(first.get("stage"), str)
+                and set(first) <= {"stage", "instance"}
+            ):
+                report["first_difference"] = None
+    return out
 
 
 def test_onetrace_verify_gives_every_run_the_exit_it_gave_before(shared_demo, runs, examined):
@@ -223,3 +254,13 @@ def test_onetrace_verify_gives_every_run_the_exit_it_gave_before(shared_demo, ru
         "p7-41-cold-chain-decision-tampered",
         "p8-49-invoice-paid-on-deny",
     ]
+
+
+def test_the_pipelines_shipped_as_recorded_are_named(examined):
+    """SHIPPED_AS_RECORDED names exactly the pipelines whose runs ship as recorded: a new one is held to the
+    builder's rules until it is named here."""
+    from onetrace_console.demo_store import RECORDED
+
+    found = frozenset(p.name for p in RECORDED.iterdir() if p.is_dir())
+    examined(len(found), "recorded pipelines")
+    assert found == SHIPPED_AS_RECORDED, sorted(found ^ SHIPPED_AS_RECORDED)

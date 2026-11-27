@@ -272,7 +272,7 @@ def test_sabotage_a_new_route_with_no_role_table_entry_is_caught(tmp_path, exami
 
     serve_py = copy_root / "src" / "onetrace_console" / "serve.py"
     text = serve_py.read_text(encoding="utf-8")
-    needle = '            else:\n                self._respond(404, b"no such route\\n", "text/plain")'
+    needle = '            else:\n                self._no_such_route("POST")'
     assert needle in text, "the else-branch this sabotage inserts beside has moved or been reworded"
     sabotaged = text.replace(
         needle,

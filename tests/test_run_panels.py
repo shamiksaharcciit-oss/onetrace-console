@@ -272,14 +272,19 @@ def test_sabotage_decision_files_given_to_a_run_with_no_gated_step_are_named(dem
 
 
 def test_each_run_page_shows_its_span_context_without_a_link_on_a_public_demo(demo, examined):
+    from onetrace_console.demo_store import RECORDED
+    from onetrace_console.demo_store import runs as specs
+
     folder, store, runs = demo
+    RECORDED_RUNS = {s.run_id or s.folder for s in specs() if (RECORDED / s.pipeline).is_dir()}  # noqa: N806
     examined(len(runs), "runs' pages read for their span context")
     missing, linked, loads = [], [], []
     for name, run in runs.items():
         pages = _pages(folder, run)
         if not any(_section(p, "span-context") for p in pages.values()):
-            #: The demo's runs broken on purpose lose a receipt or a byte of one.
-            if name not in (
+            #: The demo's runs broken on purpose lose a receipt or a byte of one; a run shipped as recorded (P16's)
+            #: was recorded outside the build's spans, so it has no span context.
+            if name not in RECORDED_RUNS and name not in (
                 "p1-14-candidate-set3-byte-changed",
                 "p1-15-candidate-set4-file-deleted",
                 "p7-41-cold-chain-decision-tampered",
@@ -553,7 +558,8 @@ def test_the_runs_page_says_what_changed_under_each_run_whose_comparison_is_held
     lines = dict(
         re.findall(
             r'<tr class="what-changed-row" data-what-changed-of="([0-9a-f]{64})">'
-            rf'<td colspan="{len(RUN_COLUMNS)}" data-answer="what-changed">What changed: (.*?)</td></tr>',
+            #: Across every column the table has: RUN_COLUMNS, with the step kinds' column where a run records kinds.
+            rf'<td colspan="(?:{len(RUN_COLUMNS)}|{len(RUN_COLUMNS) + 1})" data-answer="what-changed">What changed: (.*?)</td></tr>',
             page,
         )
     )

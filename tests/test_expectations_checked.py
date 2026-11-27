@@ -116,7 +116,10 @@ def test_malformed_the_verifier_s_fail_on_a_count_or_a_stop_is_shown_as_it_wrote
     stop = _section(_pages(HERE / "reject" / "R104-stop-not-stopped", tmp_path / "s"))
     examined(2, "a batch whose count differs, and a stop that did not stop")
     row = _items(counts)["s.scores batch"]
-    assert "written 1 of 4 by onetrace-verify 0.7.1, read 2 of 4 by onetrace-verify 0.9.0" in row
+    from tests.test_pins import PINNED_VERIFY_VERSION
+
+    #: The verifier's own words name the version reading the record: the pinned one.
+    assert f"written 1 of 4 by onetrace-verify 0.7.1, read 2 of 4 by onetrace-verify {PINNED_VERIFY_VERSION}" in row
     assert "failed 1 of 4" in row
     assert "[FAIL ] the run's stop -- expect low read FAIL in stop at s, and the run ended by 'exit'" in _text(stop)
 

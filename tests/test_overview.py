@@ -30,7 +30,7 @@ from html import unescape
 import pytest
 
 from onetrace_console.checks import CONTRADICTS, HOLDS
-from onetrace_console.render import COUNTS, HOME, render_all
+from onetrace_console.render import COUNTS, HOME, PIPELINES, render_all
 from onetrace_console.words import short_time
 from tests.test_home_and_diff import GENERATED_AT, _fake_run, compared, diverging, ten_runs  # noqa: F401
 
@@ -333,7 +333,7 @@ def test_the_pipelines_table_states_what_a_pipeline_is_and_counts_each_one(ten_r
         )
     )
     pages = render_all(store, generated_at=GENERATED_AT)
-    section = _section(pages[HOME], "pipelines")
+    section = _section(pages[PIPELINES], "pipelines")
     assert PIPELINE_RULE in _text(section)
     rows = re.findall(r'<tr data-pipeline="([^"]+)">(.*?)</tr>', section, re.S)
     found = pipelines(store)

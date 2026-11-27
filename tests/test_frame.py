@@ -96,9 +96,11 @@ def test_the_navigation_lists_overview_runs_comparisons_incidents_and_authorizat
     assert [(label, href) for label, href, _ in _items(page)] == [
         ("Overview", "/"),
         ("Runs", "/runs"),
+        ("Pipelines", "/pipelines.html"),
         ("Comparisons", "/comparisons.html"),
         ("Incidents", "/incidents.html"),
         ("Authorization", "/authorization.html"),
+        ("Settings", "/settings.html"),
     ]
 
 
@@ -110,10 +112,12 @@ def test_the_navigation_adds_policy_with_onedoor(onedoor, examined):
     assert [label for label, _, _ in _items(page)] == [
         "Overview",
         "Runs",
+        "Pipelines",
         "Comparisons",
         "Incidents",
         "Authorization",
         "Policy",
+        "Settings",
     ]
 
 
@@ -142,6 +146,11 @@ def test_every_item_is_a_page_that_exists(onedoor, examined):
         if href == "/runs":
             status, page, _, _ = _get(base, href)
             assert status == 200 and b"<h1>Runs</h1>" in page, (label, status)
+            continue
+        if href == "/settings.html":
+            #: Settings is drawn as asked, with the gear's rows read now (`settings_page`).
+            status, page, _, _ = _get(base, href)
+            assert status == 200 and b"<h1>Settings</h1>" in page, (label, status)
             continue
         rel = "home.html" if href == "/" else href.lstrip("/")
         assert (pages / rel).is_file(), (label, rel)
@@ -354,13 +363,14 @@ def test_the_external_request_scan_catches_what_it_looks_for(examined):
 
 def _sealed(store_root: Path, run_key: str) -> list[str]:
     """Every page on disk that carries a fingerprint -- found by its slot, not listed by hand, so
-    a sealed page added later is held too. Asserted to include a run's two pages and a list."""
+    a sealed page added later is held too. Asserted to include a run's two pages; runs lists are not sealed (`sealed`)."""
     from onetrace_console.viewer.slot import OPEN
 
     pages = store_root / PAGES_DIRNAME
     rels = sorted(p.relative_to(pages).as_posix() for p in pages.rglob("*.html") if OPEN.encode() in p.read_bytes())
-    for rel in (f"runs/{run_key}/answer.html", f"runs/{run_key}/case.html", "executions-all.html"):
+    for rel in (f"runs/{run_key}/answer.html", f"runs/{run_key}/case.html"):
         assert rel in rels, rel
+    assert "executions-all.html" not in rels
     return rels
 
 

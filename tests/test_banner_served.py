@@ -28,17 +28,18 @@ def speaking():
     public.speaks_for("demo")
 
 
-def test_a_build_without_p12_says_eleven_pipelines_and_with_it_twelve(speaking, tmp_path, examined):
+def test_a_build_without_p12_says_one_pipeline_fewer_than_one_with_it(speaking, tmp_path, examined):
     from onetrace_console import demo_store
 
     specs = demo_store.runs()
+    every = len(demo_store.pipeline_names())
     kept = _build(tmp_path / "kept", [s.folder for s in specs if s.pipeline != "p12"])
     fresh = _build(tmp_path / "fresh", [s.folder for s in specs])
     examined(2, "builds")
     speaking.speaks_for("demo", kept)
-    assert "Its runs come from 11 small example pipelines" in speaking.banner_runs()
+    assert f"Its runs come from {speaking.count_word(every - 1)} small example pipelines" in speaking.banner_runs()
     speaking.speaks_for("demo", fresh)
-    assert "Its runs come from 12 small example pipelines" in speaking.banner_runs()
+    assert f"Its runs come from {speaking.count_word(every)} small example pipelines" in speaking.banner_runs()
 
 
 def test_the_capture_store_s_sentence_counts_the_runs_it_serves(speaking, tmp_path, examined):

@@ -514,6 +514,16 @@ def _two_run_dag(data: dict, verb: str, name: str) -> TwoRunDag:
                                                       f"{where} verdict"),
                            index_baseline=indexes[0], index_candidate=indexes[1],
                            annotations=tuple(notes)))
+    #: onetrace 0.10 writes the graph's `first_difference` beside its frontier as `{stage}`, with
+    #: `instance` beside it only where the node has one; 0.9.1 writes null. Either is read;
+    #: anything else is refused.
+    first = data.get("first_difference")
+    if first is not None:
+        if not isinstance(first, dict):
+            raise VerbReportUnreadable(f"{name}: first_difference is neither null nor an object")
+        _string(first, "stage", f"{name}: first_difference")
+        if "instance" in first and not _string(first, "instance", f"{name}: first_difference"):
+            raise VerbReportUnreadable(f"{name}: first_difference: 'instance' is empty")
     frontier = tuple(_list(data, "first_difference_frontier", str, name))
     if frontier != tuple(r.node for r in rows if r.verdict == "FIRST DIFFERENCE"):
         raise VerbReportUnreadable(

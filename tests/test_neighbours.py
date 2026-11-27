@@ -162,11 +162,23 @@ def test_the_base_install_gains_no_dependency():
 
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     #: PyJWT is the base's own, for sign-in through Microsoft Entra ID, not the extra's.
-    assert project["dependencies"] == ["onetrace==0.9.0", "onetrace-verify[crypto]==0.9.0", "pyjwt[crypto]==2.15.1"]
+    assert project["dependencies"] == ["onetrace==0.10.0", "onetrace-verify[crypto]==0.10.0", "pyjwt[crypto]==2.15.1"]
     assert project["optional-dependencies"] == {
         "neighbours": ["onnxruntime==1.31.0", "tokenizers==0.23.3", "numpy==2.5.4"],
         #: Trace forwarding's protobuf, an extra of its own (`forwarding`).
         "otlp": ["opentelemetry-proto>=1.39,<1.46"],
+        #: The store's backends and the Postgres index, each an extra of its own (`storage_s3`, `storage_azure`,
+        #: `index_pg`): the base install gains none of them.
+        "s3": ["boto3==1.43.125"],
+        "azure": ["azure-storage-blob==12.31.1", "azure-identity==1.27.0"],
+        "postgres": ["psycopg[binary]==3.3.8"],
+        #: The demo's LangGraph agent, re-recorded in an environment of its own (`tools/record_langgraph_demo.py`).
+        "demo-langgraph": [
+            "onetrace-auto==0.10.0",
+            "langgraph==1.2.24",
+            "langgraph-checkpoint==4.3.2",
+            "openai==3.58.0",
+        ],
     }
     base = (REPO / "requirements.lock").read_text(encoding="utf-8")
     assert not re.search(r"^(onnxruntime|tokenizers|numpy|huggingface)", base, re.M)

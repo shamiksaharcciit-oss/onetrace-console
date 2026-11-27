@@ -183,11 +183,32 @@ def test_sabotage_a_headline_from_the_old_page_is_named(demo, examined):
     ]
 
 
+def withholds(page: str) -> bool:
+    """Whether a comparison page withholds its step-by-step verdicts, as the console says it does where a run's records
+    can't be checked (`views.WITHHELD_PAIR`): no short answer, graph or changes table there, Proof saying why."""
+    from onetrace_console import views
+
+    return views.WITHHELD_PAIR in page
+
+
+#: The demo's pairs whose pages withhold their verdicts: P15's two, each run's records unable to be checked
+#: (onetrace-auto keeps a LangGraph store's values by digest only).
+WITHHELD = {
+    ("pzz-73-langgraph-claim-good", "pzz-74-langgraph-claim-memory-changed"),
+    ("pzz-73-langgraph-claim-good", "pzz-75-langgraph-claim-setting-changed"),
+}
+
+
 def strip_problems(store, pages: dict) -> list[str]:
     """Every comparison page's strip: one mark per stage, in the report's order (the graph view's
-    order on a graph), each in the console's words for its verdict, the first difference marked."""
+    order on a graph), each in the console's words for its verdict, the first difference marked. A page that withholds
+    its verdicts is held to being one of `WITHHELD`, and to naming Proof."""
     out = []
     for pair, (comparison, page) in pages.items():
+        if withholds(page):
+            if tuple(pair) not in WITHHELD or "Proof says why" not in page:
+                out.append(f"{pair}: withholds its verdicts")
+            continue
         section = short(page)
         if section is None:
             out.append(f"{pair}: no short answer")
@@ -217,11 +238,19 @@ def test_the_first_difference_leads_and_the_short_answer_opens_the_kind_of_chang
     _, pages = demo
     examined(len(pages), "comparison pages")
     for pair, (_, page) in pages.items():
+        #: A page that withholds its verdicts leads with no first difference (`WITHHELD`, held by `strip_problems`).
+        if withholds(page):
+            continue
         main = page[page.index('<div class="cp">') :]
         first = re.search(r'<(section|details|table|div) [^>]*data-section="([^"]+)"', main)
         #: The header: the pair line, or, on a graph-shaped pair whose A/B line names the runs, the header alone.
         assert first and first.group(2) in ("pair", "compare-head"), (pair, first and first.group(2))
-        after = re.search(r'<(section|details|table|div) [^>]*data-section="([^"]+)"', main[first.end() :])
+        rest = main[first.end() :]
+        #: The finding card heads the page (`finding_card`): it restates the page, so the first difference follows it.
+        card = re.search(r'<section class="finding-card" data-section="finding-card">.*?</section>', rest, re.S)
+        if card and card.start() == re.search(r"<(section|details|table|div) [^>]*data-section=", rest).start():
+            rest = rest[card.end() :]
+        after = re.search(r'<(section|details|table|div) [^>]*data-section="([^"]+)"', rest)
         assert after and after.group(2) == "compare-first", (pair, after and after.group(2))
         kind = main[main.index('data-tab-panel="kind"') :]
         opens = re.search(r'<(section|details|table|div|p) [^>]*data-section="([^"]+)"', kind)
@@ -236,6 +265,9 @@ def test_the_short_answer_is_the_same_every_time(demo, examined):
     examined(len(pages), "comparisons drawn again")
     for pair, (comparison, page) in pages.items():
         again = render_diff(comparison, store, generated_at="2026-01-01T00:00:00+00:00", public=True)
+        #: A page that withholds its verdicts is withheld when the views are split, after this render: left out here.
+        if withholds(page):
+            continue
         assert short(page) is not None and short(again) == short(page), pair
 
 
@@ -249,7 +281,7 @@ class _Row:
 
 def test_differences_begin_at_each_stage_that_differs_while_all_it_reads_from_is_the_same(examined):
     """A planted graph whose report names no first difference: `x` and `y` read only from `in`,
-    which is the same; `z` reads from `x`. Differences begin at `x` and `y`."""
+    which is the same; `z` reads from `x`. The frontier is `x` and `y`, in no order in time."""
     from onetrace_console import short_answer
 
     ladder = [
@@ -269,7 +301,10 @@ def test_differences_begin_at_each_stage_that_differs_while_all_it_reads_from_is
     report = Report()
     report.ladder = ladder
     got = short_answer.for_graph(report, [], edges, lambda s: [], {})
-    assert short_answer.text(got.headline) == "Differences begin at 2 stages: `x` and `y`."
+    assert (
+        short_answer.text(got.headline)
+        == "First differs in the record at these 2 steps, in no order in time: `x`, `y`."
+    )
     assert short_answer.text(got.second) == "Same: 2 · differ: 3."
     assert [s for s, _, first in got.strip if first] == ["x", "y"]
 

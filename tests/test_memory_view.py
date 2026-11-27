@@ -57,7 +57,8 @@ def test_the_memory_timeline_lists_each_read_and_write_in_the_run_s_order(drawn,
     examined(1, "the first run's memory page")
     rows = re.findall(r'<tr data-memory="(read|written)"><td[^>]*><a href="(stage-\d+\.html)"', page)
     assert rows == [("read", "stage-2.html"), ("written", "stage-5.html")], rows
-    text = _text(page)
+    #: A name's break points (<wbr>) are not text: a reader sees the name whole.
+    text = _text(page.replace("<wbr>", ""))
     assert "agent-memory.vendor-notes" in text and "found nothing" in text
 
 

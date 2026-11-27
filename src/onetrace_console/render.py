@@ -1241,7 +1241,7 @@ def _text_diff_section(comparison, store) -> str:
     how to ask for the larger one. Never the console's own diff."""
     from onetrace_console.compare import TEXT_DIFF, TEXT_DIFF_DEFAULT_LINES, TEXT_DIFF_MORE_LINES, text_diff_raw
     from onetrace_console.kept_inputs import for_this_console
-    from onetrace_console.textdiff_view import TextDiffUnreadable, read_textdiff, render_textdiff
+    from onetrace_console.textdiff_view import TextDiffUnreadable, read_textdiff
 
     head = f'<section data-section="text-diff"><h2 id="{TEXT_DIFF_ANCHOR}">{escape(TEXT_DIFF_HEADING)}</h2>'
     found = text_diff_raw(comparison, store)
@@ -1288,7 +1288,7 @@ def _text_diff_section(comparison, store) -> str:
     )
     return (
         f'{head}<p data-section="text-diff-limit">{escape(limit)}</p>{ask}{own}'
-        f"{render_textdiff(doc)}{command}</section>"
+        f"{_textdiff_paired(doc, comparison, store)}{command}</section>"
     )
 
 
@@ -1704,8 +1704,25 @@ DIFF_ENVELOPES = {
     "could not check": "The comparison could not check the two runs.",
 }
 
+
+def _textdiff_paired(doc: dict, comparison, store: Store) -> str:
+    """The text diff (`render_textdiff`), each step's nested-run inputs paired by place and linked to the comparison of
+    the two child runs (`nesting_view`)."""
+    from onetrace_console import nesting_view
+    from onetrace_console.textdiff_view import render_textdiff
+
+    return render_textdiff(
+        doc, nesting_view.pairs_at(comparison, store), lambda a, b: nesting_view.compare_href(store, a, b)
+    )
+
+
 #: What a graph-shaped pair's pages do not draw, said once at the end of the page.
 NOT_SHOWN = "Not shown for graph-shaped runs: where the change started, and other runs that recorded the same value."
+#: The same line where one of the two is not shown.
+NOT_SHOWN_ONE = {
+    "localize": "Not shown for graph-shaped runs: where the change started.",
+    "same-change": "Not shown for graph-shaped runs: other runs that recorded the same value.",
+}
 NOT_SHOWN_WHY = {
     "localize": (
         "This console draws where the change started only for two linear runs; the SDK's "
@@ -1718,6 +1735,19 @@ NOT_SHOWN_WHY = {
 }
 
 
+def _on_proof(block: str) -> bool:
+    """Whether a part of a comparison page is one "Proof" holds (`views.DIFF_PROOF_PARTS`, the SDK's report)."""
+    from onetrace_console import views
+
+    first = re.match(r"\s*<\w+([^>]*)>", block)
+    if not first:
+        return False
+    section = re.search(r'\bdata-section="([^"]+)"', first.group(1))
+    return bool(re.search(r"\bdata-layer=", first.group(1))) or (
+        section is not None and section.group(1) in views.DIFF_PROOF_PARTS
+    )
+
+
 def _not_shown(hidden: list[tuple[str, list[str]]]) -> str:
     """The one closed line for what a graph-shaped pair's pages cannot draw: each reason in one
     plain sentence, then the SDK's own words for it."""
@@ -1725,7 +1755,8 @@ def _not_shown(hidden: list[tuple[str, list[str]]]) -> str:
         f'<p data-section="not-shown-{name}">{escape(NOT_SHOWN_WHY[name])}</p>' + "".join(parts)
         for name, parts in hidden
     )
-    return f'<details data-section="not-shown"><summary>{escape(NOT_SHOWN)}</summary>{body}</details>'
+    said = NOT_SHOWN if len(hidden) > 1 else NOT_SHOWN_ONE[hidden[0][0]]
+    return f'<details data-section="not-shown"><summary>{escape(said)}</summary>{body}</details>'
 
 
 #: A comparison page under an earlier console's name, where the same pair has been compared again
@@ -1815,7 +1846,7 @@ def render_diff(comparison: StoredComparison, store: Store, *, generated_at: str
     blocks: list[str] = [f"<h1>{escape(title)}</h1>", compare_view.head(comparison, store, public=public, export=False)]
     head_names = True
     #: The parts the tabs hold (`compare_view.tabs`), drawn below where they were and gathered here by tab.
-    moved: dict[str, list[str]] = {k: [] for k in ("text", "kind", "nearness", "spans", "model")}
+    moved: dict[str, list[str]] = {k: [] for k in ("text", "kind", "nearness", "spans", "model", "steps", "usage")}
     found_diff = None
     #: Under the pair's line: this page is an earlier console's, and the pair has a newer one.
     blocks.append(_compared_again_line(comparison, store))
@@ -1845,16 +1876,22 @@ def render_diff(comparison: StoredComparison, store: Store, *, generated_at: str
             + "</p>"
         )
     #: Each run's tokens and cost, side by side, as recorded (`usage`): no verdict on them.
-    from onetrace_console import usage
+    #: A pair whose records don't agree, or couldn't be checked, has its tabs withheld to "Proof" (`views`): its
+    #: other parts stay where they are, on "What changed".
+    from onetrace_console import usage, views
 
+    red = views.pair_said(comparison, store)[1] in views.RED
     usage_a, usage_b = _held(store, comparison.run_a), _held(store, comparison.run_b)
     if usage_a is not None and usage_b is not None:
-        blocks.append(usage.comparison_section(usage_a, usage_b, store))
+        (blocks if red else moved["usage"]).append(usage.comparison_section(usage_a, usage_b, store))
 
+    #: Where each verb's own part of the page starts: each is a tab of its own (`compare_view.TABS`).
+    starts: dict[str, int] = {}
     for verb in (DIFF, LOCALIZE):
         run = comparison.verb(verb)
         if run is None:
             continue
+        starts[verb] = len(blocks)
         if unchecked:
             blocks.append(
                 f'<p data-section="{escape(verb)}-repeat">Repeat this yourself:</p>'
@@ -2087,19 +2124,33 @@ def render_diff(comparison: StoredComparison, store: Store, *, generated_at: str
         )
         if dag and verb == LOCALIZE and refused:
             #: A graph pair's localize report is refused by design: not drawn as a section. Its
-            #: reason and the SDK's own words go in the closed line at the end of the page.
+            #: reason and the SDK's own words go in the closed line at the end of the page; but where diff descended
+            #: into a nested run, the page shows where the runs part (`descent_section`), so where the change started
+            #: is shown, never listed as not shown, and the SDK's own report stays on "Proof".
             section = blocks[start:]
             del blocks[start:]
-            hidden.append(
-                (
-                    "localize",
-                    [
-                        b
-                        for b in section[1:]
-                        if 'data-section="localize-unreadable"' not in b and "report-refused" not in b
-                    ],
+            if nested_at(comparison, store):
+                blocks.extend(b for b in section[1:] if _on_proof(b))
+            else:
+                hidden.append(
+                    (
+                        "localize",
+                        [
+                            b
+                            for b in section[1:]
+                            if 'data-section="localize-unreadable"' not in b and "report-refused" not in b
+                        ],
+                    )
                 )
-            )
+
+    #: diff's part of the page, from its heading to localize's: into its tab, "Step by step", each part as it was
+    #: drawn, but for those "Proof" holds (the step table and the SDK's report as it wrote it), which stay for it.
+    #: localize's report is on "Proof" whole.
+    if DIFF in starts and not red:
+        end = min(starts.get(LOCALIZE, len(blocks)), len(blocks))
+        drawn = blocks[starts[DIFF] : end]
+        moved["steps"] = [b for b in drawn if not _on_proof(b)] + moved["steps"]
+        blocks[starts[DIFF] : end] = [b for b in drawn if _on_proof(b)]
 
     if short:
         from onetrace_console.what_changed import chosen_line
@@ -2109,7 +2160,7 @@ def render_diff(comparison: StoredComparison, store: Store, *, generated_at: str
     if dag and 'data-state="graph"' in same:
         hidden.append(("same-change", []))
     else:
-        blocks.append(same)
+        (blocks if red else moved["kind"]).append(same)
     if hidden:
         blocks.append(_not_shown(hidden))
 
@@ -2141,6 +2192,10 @@ def render_diff(comparison: StoredComparison, store: Store, *, generated_at: str
         ("reference", "" if unchecked else compare_view.reference_panel(comparison, store)),
         ("nearness", "".join(moved["nearness"])),
         ("spans", "".join(moved["spans"])),
+        ("fields", compare_view.fields_panel(facts, comparison, store)),
+        #: diff's own part, its blocks joined as the page joins them, so each is drawn as it was below the tabs.
+        ("steps", "\n".join(moved["steps"])),
+        ("usage", "".join(moved["usage"])),
         ("model", "".join(moved["model"])),
     ]
     tabs_html = compare_view.tabs(panels)
@@ -2694,6 +2749,8 @@ def underived_note(store: Store) -> str:
 
 
 COUNTS = "counts.html"
+#: The pipelines table, on a page of its own: the Overview's pipeline cards say the same, one card each.
+PIPELINES = "pipelines.html"
 
 
 def _unread(store: Store) -> str:
@@ -2836,7 +2893,6 @@ def render_home(store: Store, *, generated_at: str) -> str:
         _needs_attention(store),
         "</div>",
         _recent_runs(store),
-        _pipelines(store),
         _by_day(store),
         f'<p data-section="all-counts"><a href="{COUNTS}">All counts</a></p>',
         generated_footer(generated_at),
@@ -2848,6 +2904,13 @@ def render_home(store: Store, *, generated_at: str) -> str:
     #: not fully check. A superset of what the rule requires, stated here as a reading.
     body = ['<div class="cp">', *body, "</div>"]
     return label(_document("Overview", "\n".join(body)), store.runs())
+
+
+def render_pipelines(store: Store, *, generated_at: str) -> str:
+    """The pipelines table (`_pipelines`), as it was on the Overview, on its own page: the left menu's Pipelines."""
+    body = ['<div class="cp">', "<h1>Pipelines</h1>", _unread(store), _pipelines(store), generated_footer(generated_at)]
+    #: Labelled as the Overview is, for the same reason: numbers are taken off this page.
+    return label(_document("Pipelines", "\n".join([*body, "</div>"])), store.runs())
 
 
 def render_counts(store: Store, *, generated_at: str) -> str:
@@ -2910,6 +2973,12 @@ def _newest_first(c: StoredComparison) -> tuple:
     return (0, -t.timestamp(), c.key)
 
 
+def _list_not_sealed() -> str:
+    from onetrace_console.sealed import LIST_LINE
+
+    return f'<p data-list-not-sealed="">{escape(LIST_LINE, quote=False)}</p>'
+
+
 def render_comparisons(store: Store, *, generated_at: str) -> str:
     """Every stored comparison, newest first, each linking to its compare page (approved by
     the maintainer). Unsealed, so its frame is filled as it is served."""
@@ -2946,6 +3015,7 @@ def render_comparisons(store: Store, *, generated_at: str) -> str:
         listing = '<p data-section="none">Nothing has been compared yet.</p>'
     body = [
         "<h1>Comparisons</h1>",
+        _list_not_sealed(),
         unread,
         f'<p data-section="what">{len(every)} stored comparison{"" if len(every) == 1 else "s"}'
         ", newest first by the time each was run; comparisons run at the same moment are "
@@ -2994,6 +3064,7 @@ def render_all(store: Store, *, generated_at: str, marked: tuple[str, frozenset]
         else {
             HOME: drawn(lambda: render_home(store, generated_at=generated_at)),
             COUNTS: drawn(lambda: render_counts(store, generated_at=generated_at)),
+            PIPELINES: drawn(lambda: render_pipelines(store, generated_at=generated_at)),
         }
     )
     try:
@@ -3043,6 +3114,13 @@ def render_all(store: Store, *, generated_at: str, marked: tuple[str, frozenset]
                 lambda p=p, f=f: render_pipeline(p, store, generated_at=generated_at, which=f)
             )
         pages[choose_href(p.label)] = drawn(lambda p=p: render_choose(p, store, generated_at=generated_at))
+        #: Its Memory tab, where its runs read or wrote a store (`memory_tab`), from the index the pages are drawn with.
+        from onetrace_console import memory_tab, run_index
+
+        if memory_tab.holds_state(p, run_index.drawn_with()):
+            pages[memory_tab.page_href(p.label)] = drawn(
+                lambda p=p: memory_tab.render(p, store, generated_at=generated_at)
+            )
         #: Its drift page, against the first run and against each run's previous.
         from onetrace_console.drift import AGAINST, render_drift
         from onetrace_console.drift import page_href as drift_href
@@ -3076,7 +3154,10 @@ def render_all(store: Store, *, generated_at: str, marked: tuple[str, frozenset]
     try:
         pages.update(
             service_link.origin_pages(
-                index if index is not None else run_index.build(store), generated_at, run_index.drawn_written()
+                index if index is not None else run_index.build(store),
+                generated_at,
+                run_index.drawn_written(),
+                store=store,
             )
         )
     except Exception as e:  # noqa: BLE001 - the runs' own pages say what is linked; this is logged

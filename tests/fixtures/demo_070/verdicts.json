@@ -659,5 +659,75 @@
    "refused": false,
    "reports": {}
   }
+ },
+ "pzz-73-langgraph-claim-good -> pzz-74-langgraph-claim-memory-changed": {
+  "diff": {
+   "exit": "1",
+   "refused": true,
+   "reports": {
+    "diff.json": {
+     "cause": null,
+     "envelope": "diverged",
+     "exit": "1",
+     "first_difference": null,
+     "identical_before": null,
+     "reason": null
+    }
+   }
+  },
+  "diff --text": {
+   "exit": "1",
+   "refused": false,
+   "reports": {}
+  },
+  "localize": {
+   "exit": "1",
+   "refused": true,
+   "reports": {
+    "localize.json": {
+     "cause": null,
+     "envelope": "diverged",
+     "exit": "1",
+     "first_difference": null,
+     "identical_before": null,
+     "reason": null
+    }
+   }
+  }
+ },
+ "pzz-73-langgraph-claim-good -> pzz-75-langgraph-claim-setting-changed": {
+  "diff": {
+   "exit": "4",
+   "refused": true,
+   "reports": {
+    "diff.json": {
+     "cause": null,
+     "envelope": "could not check",
+     "exit": "4",
+     "first_difference": null,
+     "identical_before": null,
+     "reason": "openai.chat.completions.create#1: declared boundary"
+    }
+   }
+  },
+  "diff --text": {
+   "exit": "4",
+   "refused": true,
+   "reports": {}
+  },
+  "localize": {
+   "exit": "4",
+   "refused": true,
+   "reports": {
+    "localize.json": {
+     "cause": null,
+     "envelope": "could not check",
+     "exit": "4",
+     "first_difference": null,
+     "identical_before": null,
+     "reason": "openai.chat.completions.create#1: declared boundary"
+    }
+   }
+  }
  }
 }

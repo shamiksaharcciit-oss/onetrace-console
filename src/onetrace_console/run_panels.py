@@ -161,7 +161,8 @@ def step_blocks(
     from onetrace_console import store_state
 
     if kinds is not None:
-        kind += within(store_state.step_section(receipt, receipt_file, kinds[0], read_file, kinds[3]), notes, "store")
+        #: The verifier's list goes inside the section, folded once with nothing beside it (`store_state._non_claims`).
+        kind += store_state.step_section(receipt, receipt_file, kinds[0], read_file, kinds[3], notes)
     #: Format 0.5's calls to other services (`service_link`): `kinds[4]` is (the runs held by id, the store).
     from onetrace_console import service_link
 

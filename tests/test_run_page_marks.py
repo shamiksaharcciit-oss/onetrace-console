@@ -212,7 +212,12 @@ def _titles(page: str) -> dict[str, str]:
 #: Measured by rendering it with the version alone set back to 0.8.0: the old digest.
 #: Moved by the version, 0.9.0 to 0.9.1, from c0bbc8fd8e2906e6f1e672897a2abce366319c0782bca641585418ca51a9520e.
 #: Measured by rendering it with the version alone set back to 0.9.0: the old digest.
-UNMARKED_R_CASE_SHA256 = "5f8a2c0cb86b5ae170c4757bf2fb5ec46dec2972aad08162d2dd345706153f51"
+#: Moved by the label shown above every table scroll box, its region named by the same words (`words.scroll_region`),
+#: from 5f8a2c0cb86b5ae170c4757bf2fb5ec46dec2972aad08162d2dd345706153f51: measured with `words.py` alone set back,
+#: the old digest.
+#: Moved by the version, 0.9.1 to 1.0.0, from b1923beed79e5cfad958cb38bb09a3b0c2deee343dbadc09a1bad3a4d93b1f59.
+#: Measured by rendering it with the version alone set back to 0.9.1: the old digest.
+UNMARKED_R_CASE_SHA256 = "f40476fd69a2fcf46ea39b99befa1f79a78a2261f269a8115bd1a1a8a8c92d77"
 _VERIFIER_PATH = re.compile(r"\S*onetrace_verify[/\\]verify\.py")
 _FINGERPRINT = re.compile(r"<!--fingerprint-->[0-9a-f]{64}<!--/fingerprint-->")
 _VERIFIER_BLOCK = re.compile(r'(<pre data-layer="3">)(\[[A-Z][A-Z-]* *\] .*?)(</pre>)', re.S)
@@ -230,13 +235,19 @@ def _before_050(page: str) -> str:
     box, "Other runs with the same inputs" and an unmarked run's benchmark section, as the static
     export leaves them out (`export_static.without_run_tools`); and 0.6.0's configuration against the
     reference run (`config_compare`), which the export keeps; and 0.9's plain line at the top of the run's head, with
-    what "Not anchored" is (`views.with_plain_line`). The hash below is then the one pinned before 0.5.0, so the rest
+    what "Not anchored" is (`views.with_plain_line`); and 1.0's "As at sealing" labels and the line saying what the
+    fingerprint covers (`sealed`), and its trail (`trail`). The hash below is then the one pinned before 0.5.0, so the rest
     of the page is shown unchanged."""
     import re
 
     from onetrace_console.export_static import without_run_tools
 
     page = re.sub(r'<section data-section="config-compare".*?</section>', "", without_run_tools(page), flags=re.S)
+    #: 1.0's sealing lines: each section fixed at sealing labelled, and what the fingerprint covers (`sealed`).
+    page = re.sub(r'<p class="as-at" data-as-at="[a-z-]+">.*?</p>|<p data-fingerprint-covers="">.*?</p>', "", page)
+    #: 1.0's trail (`trail`), and the ids it gives the sections it links to.
+    page = re.sub(r'<nav class="trail" data-section="trail".*?</nav>', "", page, flags=re.S)
+    page = re.sub(r'<a id="[a-z-]+" data-anchor=""></a>', "", page)
     return re.sub(
         r'<p class="plain(?:-anchor)?" data-section="run-plain(?:-anchor)?"[^>]*>.*?</p>', "", page, flags=re.S
     )
@@ -393,8 +404,9 @@ def test_6_a_corrupt_report_marks_nothing_and_says_so(runs):
     assert "gave no verdicts that could be read, so none are shown on this graph" in page
 
 
-def test_storing_a_comparison_re_renders_the_candidate_s_page(server):
-    """Over HTTP: POST /compare stores a comparison and re-renders the candidate's pages."""
+def test_storing_a_comparison_leaves_the_candidate_s_sealed_page_and_marks_its_unsealed_one(server):
+    """Over HTTP: POST /compare stores a comparison. The candidate's sealed What changed page keeps its bytes (`sealed`);
+    the run's unsealed page draws the graph's marks from it."""
     import urllib.request
 
     _require_installed()
@@ -407,9 +419,13 @@ def test_storing_a_comparison_re_renders_the_candidate_s_page(server):
         _, body = _post(base, "/v1/runs", _real_delivery(DAG / f"run_{n}"))
         keys[n] = json.loads(body)["run_key"]
     case = store_root / "pages" / "runs" / keys["R"] / CASE
-    assert b"data-mark=" not in case.read_bytes()
+    sealed = case.read_bytes()
+    assert b"data-mark=" not in sealed
     status, _ = _post(base, f"/compare?a={keys['P']}&b={keys['R']}")
     assert status == 200
-    assert b'data-mark="first"' in case.read_bytes()
+    assert case.read_bytes() == sealed
     with urllib.request.urlopen(base + f"/runs/{keys['R']}/{CASE}") as resp:
-        assert b'data-mark="first"' in resp.read(), "the served page is the re-rendered one"
+        assert resp.read() == sealed, "the served page is the sealed one"
+    with urllib.request.urlopen(base + f"/runs/{keys['R']}/compared.html") as resp:
+        now = resp.read()
+    assert b'data-mark="first"' in now and b'data-section="graph-marked-from"' in now

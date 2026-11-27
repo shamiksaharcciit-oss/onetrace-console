@@ -29,6 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from onetrace_console.step_kinds import _fail_block, _line, holds_members, prose
+from onetrace_console.viewer.page import fingerprint_html
 from onetrace_console.words import escape
 
 #: onetrace 0.8's `docs/format.md`, "What a link does not show".
@@ -419,7 +420,9 @@ def called_by(run, store, up: str = "../../") -> str:
     body = (
         f'<p data-link="caller">{link_to(caller, held, up, head=head, store=store)}, at step '
         f"{step_link(caller, stage, held, up, head=head, store=store)}</p>"
-        f'<p>Given head: <span class="mono" data-words="record">{escape(str(link.get("head", "")))}</span></p>'
+        #: A fingerprint shown short, the whole value in its fold (`fingerprint_html`): a block, as a fold is never set
+        #: inside a paragraph.
+        f'<div data-link="head">Given head: {fingerprint_html(str(link.get("head", "")), words="record")}</div>'
     )
     if isinstance(origin, str):
         body += (
@@ -458,7 +461,7 @@ def calls_section(
                 else link_to(child, held, up, head=c.get("child_head"), store=store)
             )
             item += f": {shown}, head "
-            item += f'<span class="mono" data-words="record">{escape(str(c.get("child_head", "")))}</span>'
+            item += fingerprint_html(str(c.get("child_head", "")), words="record")
             if withheld:
                 item += f' <span data-link="withheld">({escape(WITHHELD_PAIR)})</span>'
         items.append(f'<li data-call="{escape(status, quote=True)}">{item}</li>')
@@ -470,8 +473,98 @@ def calls_section(
     return _section("calls", CALLS, body)
 
 
-def origin_pages(index: dict, generated_at: str, written: str = "") -> dict[str, str]:
-    """`origin-<run id>.html` for each origin a linked run names: every run in the index with that origin."""
+#: The lanes, side by side where they fit and one under another where they don't; the links' table scrolls in its own
+#: box on a narrow screen, never the page.
+ACROSS_CSS = """
+.cp [data-section=across-services] .lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:12px;margin:12px 0}
+.cp [data-section=across-services] .lane{border:1px solid var(--line);border-radius:var(--r-card);padding:8px 12px;min-width:0}
+.cp [data-section=across-services] .lane h3{margin:0 0 6px;font-size:var(--fs-body);color:var(--ink);overflow-wrap:anywhere}
+.cp [data-section=across-services] .lane li{overflow-wrap:anywhere}
+.cp [data-section=across-services] table{display:block;overflow-x:auto;max-width:100%}
+.cp [data-section=across-services] td{overflow-wrap:break-word;vertical-align:top}
+"""
+ACROSS = "Across services"
+ACROSS_WHAT = (
+    "One lane a service, each the pipeline its runs are recorded under, its runs in the order they arrived; then each "
+    "link from a step of one run to the run it called, as the callee's record names it."
+)
+LINK_CHECKED = "checked: onetrace-verify, given both runs' folders, finds the two records match"
+LINK_AS_STATED = "as stated: the callee's record names it; not checked from both runs"
+LINK_NOT_HELD = "as stated: the callee's record names it; the caller's run is not held in this store"
+LINK_FAILS = "not drawn: onetrace-verify, given both runs' folders, FAILs linked runs match"
+
+
+def _link_said(store, caller_key: str | None, callee_key: str) -> str:
+    """How a link is drawn: checked where the pair's kept check PASSes linked runs match from both sides, not drawn
+    where it FAILs, else as stated, the record's words alone."""
+    if caller_key is None:
+        return LINK_NOT_HELD
+    sides = [kept_rows(store, caller_key, callee_key, side) or [] for side in ("from_caller", "from_callee")]
+    rows = [ln for side in sides for ln in side if "linked runs match" in ln]
+    if any(ln.startswith("[FAIL") for ln in rows):
+        return LINK_FAILS
+    if all(any(ln.startswith("[PASS") and "linked runs match" in ln for ln in side) for side in sides):
+        return LINK_CHECKED
+    return LINK_AS_STATED
+
+
+def across_services(store, runs: list[dict], up: str = "") -> str:
+    """The section of a request's page that draws it across services: a lane a service (its pipeline), each lane's runs
+    in arrival order, then each link from a caller's step to the run it called, said as checked, as stated or not drawn
+    (`_link_said`). Only what the records hold: a run whose record names no caller starts the request."""
+    held: dict[str, list[str]] = {}
+    for r in runs:
+        held.setdefault(str(r["run_id"]), []).append(str(r["key"]))
+    every: dict[str, list[str]] = {}
+    for r in store.runs():
+        every.setdefault(r.run_id, []).append(r.key)
+    lanes: dict[str, list[dict]] = {}
+    for r in sorted(runs, key=lambda r: r["order"]):
+        lanes.setdefault(str(r.get("pipeline_label") or r["run_id"]), []).append(r)
+    lane_html = "".join(
+        f'<div class="lane" data-lane="{escape(label)}"><h3>{escape(label)}</h3><ol class="plain">'
+        + "".join(f"<li>{link_to(str(r['run_id']), {str(r['run_id']): [str(r['key'])]}, up)}</li>" for r in members)
+        + "</ol></div>"
+        for label, members in lanes.items()
+    )
+    lane_of = {str(r["key"]): str(r.get("pipeline_label") or r["run_id"]) for r in runs}
+    rows = []
+    for r in sorted(runs, key=lambda r: r["order"]):
+        run = store.get_run(str(r["key"]))
+        if run is None:
+            continue
+        receipts, _, _ = context(run, store)
+        link = _link(_first(receipts))
+        if link is None or not isinstance(link.get("run"), str):
+            continue
+        picked = pick(link["run"], every, link.get("head"), store)
+        caller = picked[0] if len(picked) == 1 else None
+        said = _link_said(store, caller, run.key)
+        if caller is not None:
+            lane = escape(lane_of.get(caller, NOT_HELD))
+            frm = f"{link_to(link['run'], every, up, head=link.get('head'), store=store)} ({lane})"
+        else:
+            frm = f"{escape(link['run'])} ({escape(NOT_HELD)})"
+        rows.append(
+            f'<tr data-link-said="{escape(said.split(":")[0])}"><td>{frm}</td>'
+            f"<td>{escape(str(link.get('stage', '')))}</td>"
+            f"<td>{link_to(run.run_id, held, up)} ({escape(lane_of[run.key])})</td><td>{escape(said)}</td></tr>"
+        )
+    table = (
+        '<table data-section="links"><thead><tr><th scope="col">From</th><th scope="col">At step</th>'
+        f'<th scope="col">To</th><th scope="col">The link</th></tr></thead><tbody>{"".join(rows)}</tbody></table>'
+        if rows
+        else ""
+    )
+    return (
+        f'<section data-section="across-services"><h2>{escape(ACROSS)}</h2><p>{escape(ACROSS_WHAT)}</p>'
+        f'<div class="lanes" data-section="lanes">{lane_html}</div>{table}</section>'
+    )
+
+
+def origin_pages(index: dict, generated_at: str, written: str = "", store=None) -> dict[str, str]:
+    """`origin-<run id>.html` for each origin a linked run names: every run in the index with that origin, and, where
+    the store is given, the request drawn across services (`across_services`)."""
     from onetrace_console.render import _document
     from onetrace_console.run_index import from_index_html
     from onetrace_console.words import generated_footer
@@ -495,6 +588,7 @@ def origin_pages(index: dict, generated_at: str, written: str = "") -> dict[str,
             f"{escape(ORIGIN_TITLE)}</p><h1>{escape(ORIGIN_TITLE)}</h1>"
             f'<p data-section="what">{escape(ORIGIN_WHAT.format(origin=origin))}</p>'
             f'<ul class="plain" data-section="origin-runs">{items}</ul>'
+            f"{across_services(store, by_origin[origin]) if store is not None else ''}"
             f'<p class="note" data-section="origin-non-claims">{prose(NON_CLAIMS)}</p>'
             f'<p class="note" data-section="from-index">{from_index_html(index, written)}</p>'
             f"{generated_footer(generated_at)}</div>"

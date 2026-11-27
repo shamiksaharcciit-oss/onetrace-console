@@ -56,3 +56,11 @@ pzz-65-invoice-agent-permit-other-amount	0
 pzz-66-invoice-agent-good	0
 pzz-67-invoice-agent-misread	0
 pzz-68-invoice-agent-fingerprint-changed	0
+pzz-69-order-desk-agree	0
+pzz-70-pricing-agree	0
+pzz-71-order-desk-list-moved	0
+pzz-72-pricing-list-moved	0
+pzz-76-hermes-claim	0
+pzz-73-langgraph-claim-good	0
+pzz-74-langgraph-claim-memory-changed	0
+pzz-75-langgraph-claim-setting-changed	0

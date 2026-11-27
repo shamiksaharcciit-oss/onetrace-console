@@ -157,3 +157,25 @@ def test_the_record_declares_what_nothing_observed_and_observes_only_what_its_st
         for k in DECLARED_NOW:
             assert states[k]["status"] == "declared, not observed", (p, k)
             assert states[k]["source"] == invoice_agent.SOURCE, (p, k)
+
+
+def test_recall_records_that_it_wrote_nothing_and_remember_that_it_read_nothing(recorded, tmp_path, examined):
+    """Each step records both of its lists: `recall_vendor` reads and writes nothing, `remember_vendor` writes and
+    reads nothing (`ot.state.none`), so their pages say "recorded, nothing written" and "recorded, nothing read",
+    never that the record holds no list."""
+    from onetrace_console.store_state import READ_NOTHING, WROTE_NOTHING
+    from tests.test_step_kinds import _pages, _text
+    from tests.test_store_state import _section
+
+    remembered = 0
+    for run in P12:
+        assert _receipt(recorded, run, 2).get("state_writes") == [], run
+        steps = sorted((recorded / run / "receipts").glob("*-remember-vendor.json"))
+        if steps:
+            assert json.loads(steps[0].read_text(encoding="utf-8")).get("state_reads") == [], run
+            remembered += 1
+    examined(len(P12) + remembered, "recall_vendor's and remember_vendor's receipts")
+    assert remembered == 3, "the misread run is refused before it remembers"
+    pages = _pages(recorded / GOOD, tmp_path)
+    assert f"Written {WROTE_NOTHING}" in _text(_section(pages["stage-2.html"]))
+    assert f"Read {READ_NOTHING}" in _text(_section(pages["stage-5.html"]))

@@ -271,6 +271,55 @@ def _four_answers(run, store: Store, generated_at: str) -> tuple[str, dict[str, 
     return _rungs(model), {r.key: r.state for r in model.ladder}
 
 
+MAY_BE_AFFECTED = "Later runs that may be affected"
+MAY_BE_AFFECTED_LEAD = (
+    "The later runs that read a value equal to one this run wrote, and the runs that read what those wrote, as far "
+    "as {hops} hops reach: equality of recorded values, not a cause."
+)
+NONE_AFFECTED = "No later run read a value equal to one this run wrote, as far as {hops} hops reach."
+
+
+def _may_be_affected(run, up: str) -> str:
+    """The later runs that read a value equal to one `run` wrote, hop by hop to the default (`memory_lineage`), from the
+    index the pages are drawn with; nothing where the index holds no store state, and a line saying so where none read
+    one."""
+    from onetrace_console import memory_graph, memory_lineage, run_index
+    from onetrace_console.stage_pages import stage_page
+
+    index = run_index.drawn_with()
+    if not index or index.get(run_index.LINEAGE) != "state_writes":
+        return ""
+    if not any(
+        st.get("state_writes")
+        for r in index.get("runs") or []
+        if r.get("key") == run.key
+        for st in r.get("steps") or []
+    ):
+        return ""
+    hops = memory_lineage.DEFAULT_HOPS
+    levels = memory_lineage.downstream(index, run.key, hops)
+    where = memory_graph._steps_of(index)
+    head = f'<section data-section="may-be-affected"><h2>{escape(MAY_BE_AFFECTED)}</h2>'
+    if not levels:
+        return head + f"<p>{escape(NONE_AFFECTED.format(hops=hops))}</p></section>"
+    items = []
+    for n, level in enumerate(levels, start=1):
+        seen: set[tuple] = set()
+        for _mine, _w, other, read, how in level:
+            at = where.get(id(read), "")
+            if (other["key"], at) in seen:
+                continue
+            seen.add((other["key"], at))
+            items.append(
+                f'<li data-affected-run="{escape(other["key"], quote=True)}" data-hop="{n}">'
+                f'<a href="{up}runs/{escape(other["key"], quote=True)}/{stage_page(at)}"><span class="mono" '
+                f'data-words="record">{escape(str(other.get("run_id", "")))}</span></a>, step {escape(at)}: read a value '
+                f"equal to one this run wrote{'' if n == 1 else ', through ' + str(n - 1) + ' run' + ('' if n == 2 else 's') + ' between'} "
+                f"(an equal {escape(how)})</li>"
+            )
+    return head + f"<p>{escape(MAY_BE_AFFECTED_LEAD.format(hops=hops))}</p><ul>{''.join(items)}</ul></section>"
+
+
 def render_incident_page(incident: Incident, store: Store, *, generated_at: str) -> str:
     """One incident: the run it was raised on and its rule, when it was raised, the run's four
     answers as its own page draws them, the caution where it applies, what the verifier found and
@@ -333,6 +382,8 @@ def render_incident_page(incident: Incident, store: Store, *, generated_at: str)
         parts.append('<div class="io">' + _found(envelope, incident) + _which(envelope) + "</div>")
     else:
         parts.append('<section data-section="quoted"><h2>What the record says</h2>' + _quoted(incident) + "</section>")
+    if run is not None:
+        parts.append(_may_be_affected(run, up))
     parts.append(f'<p class="limit" data-section="limit">{escape(_limit_sentence())}</p>')
     parts.append(generated_footer(generated_at))
     body = '<div class="cp" data-view="incident">' + "".join(p for p in parts if p) + "</div>"

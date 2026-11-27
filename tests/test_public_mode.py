@@ -138,12 +138,20 @@ def test_the_key_is_refused_unless_true_or_false(tmp_path, value, examined):
         load(path)
 
 
-def _start(tmp_path: Path, config: Path) -> tuple[int, str]:
-    """A start that must refuse. Stopped whatever happens: a console that starts serving instead
-    is the failure, and must not outlive the test."""
+def _start_wait(folder: Path | None) -> float:
+    """How long a refusing start may take: a minute, and over a build, a further second for each 50 of its files, as
+    the build record's check reads every one (3,050 files here, so 121 s)."""
+    if folder is None:
+        return 60.0
+    return 60.0 + sum(1 for p in folder.rglob("*") if p.is_file()) / 50
+
+
+def _start(tmp_path: Path, config: Path, folder: Path | None = None) -> tuple[int, str]:
+    """A start that must refuse, waited on for `_start_wait(folder)`. Stopped whatever happens: a console that starts
+    serving instead is the failure, and must not outlive the test."""
     c = _Console(tmp_path, "serve", env={"ONETRACE_CONSOLE_CONFIG": str(config)})
     try:
-        return c.exited(timeout=60)
+        return c.exited(timeout=_start_wait(folder))
     finally:
         c.stop()
 
@@ -607,12 +615,72 @@ def test_public_over_a_demo_edited_after_its_build_is_refused(built, tmp_path, w
     data[len(data) // 2] ^= 0x01
     target.write_bytes(bytes(data))
     config = _config(tmp_path, copy)
-    code, out = _start(tmp_path, config)
+    code, out = _start(tmp_path, config, copy)
     examined(1, "start")
     if where == "trust.json":
         _refused(code, out, "not the packaged demo's trust file")
     else:
         _refused(code, out, f"{where} was changed", "--build")
+
+
+#: Planted ahead of the console's own code: the build record's check, slowed by `SLOW` seconds, marks that it began.
+_SLOW_CHECK = """
+import time
+from pathlib import Path
+
+import onetrace_console.demo_store as demo_store
+
+_real = demo_store.check_build_record
+
+
+def _slow(folder):
+    Path({mark!r}).write_text("began", encoding="utf-8")
+    time.sleep({slow})
+    return _real(folder)
+
+
+demo_store.check_build_record = _slow
+"""
+
+
+def test_public_over_an_edited_build_never_answers_however_long_its_check_takes(built, tmp_path, examined):
+    """The build record's check comes before the console listens: while it runs, however long, and after it refuses,
+    nothing answers on the console's port."""
+    import socket
+    import time
+
+    copy = tmp_path / "demo"
+    shutil.copytree(built, copy)
+    target = copy / "store/pages/home.html"
+    data = bytearray(target.read_bytes())
+    data[len(data) // 2] ^= 0x01
+    target.write_bytes(bytes(data))
+    config = _config(tmp_path, copy)
+    port = json.loads(config.read_text(encoding="utf-8"))["port"]
+    plant, mark = tmp_path / "plant", tmp_path / "check-began"
+    plant.mkdir()
+    (plant / "sitecustomize.py").write_text(_SLOW_CHECK.format(mark=str(mark), slow=3), encoding="utf-8")
+    env = {"ONETRACE_CONSOLE_CONFIG": str(config), "PYTHONPATH": os.pathsep.join([str(plant), str(REPO / "src")])}
+    c = _Console(tmp_path, "serve", env=env)
+    answered, tries = [], 0
+    try:
+        deadline = time.monotonic() + _start_wait(copy)
+        while c.proc.poll() is None and time.monotonic() < deadline:
+            tries += 1
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                answered.append(tries)
+                break
+            except OSError:
+                time.sleep(0.1)
+        assert answered == [], f"the console's port answered, at try {answered[0]}: it listened over an edited build"
+        code, out = c.exited(timeout=_start_wait(copy))
+    finally:
+        c.stop()
+    examined(tries, "connections tried while it started")
+    assert mark.is_file(), "the slowed check never ran: " + out
+    assert tries >= 10, f"only {tries} tries in the check's 3 s"
+    _refused(code, out, "store/pages/home.html was changed", "--build")
 
 
 def test_building_into_a_folder_that_is_not_new_and_empty_is_refused(tmp_path, examined):

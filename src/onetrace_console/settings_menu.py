@@ -39,6 +39,8 @@ class Row:
     state: str  # "on", "off" (not set up, or not installed) or "broken"
 
 
+#: The menu's foot, linking Settings, the page.
+ALL_SETTINGS = "All settings"
 #: Beside Explain's row where "Always stop before sending" is on.
 ALWAYS_STOPS = ", always stops before sending"
 
@@ -216,6 +218,8 @@ def menu(store, csrf: str | None = None) -> str:
         f'<li><a href="{escape(r.href)}" data-setting="{r.feature}" data-state="{r.state}">{escape(r.words)}</a></li>'
         for r in got
     )
+    #: Its foot: Settings, the page, with the same rows (`settings_page`).
+    items += f'<li class="all-settings"><a href="/settings.html" data-setting="page">{escape(ALL_SETTINGS)}</a></li>'
     if csrf:
         items += _sign_out(csrf)
     return (

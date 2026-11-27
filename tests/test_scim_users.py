@@ -80,6 +80,13 @@ def call(base: str, method: str, path: str, *, token: str | None = None, body=No
         conn.close()
 
 
+def _answer(got: tuple) -> tuple:
+    """One request's answer as two requests can share it: its status, body and every header but Date, which is the
+    second it was sent in."""
+    status, body, headers = got
+    return status, body, {k: v for k, v in headers.items() if k != "date"}
+
+
 def _user(n: int, **over) -> dict:
     body = {
         "schemas": [scim.USER],
@@ -198,7 +205,7 @@ def test_a_revoked_or_expired_token_answers_as_an_unknown_one(scim_console, exam
     _expired, raw_expired = tokens.create(1, now=datetime.now(UTC) - timedelta(days=2))
     unknown = call(base, "GET", "/scim/v2/Users", token="x" * 43)
     for raw in (raw_revoked, raw_expired):
-        assert call(base, "GET", "/scim/v2/Users", token=raw) == unknown
+        assert _answer(call(base, "GET", "/scim/v2/Users", token=raw)) == _answer(unknown)
     examined(2, "a revoked token, an expired one")
 
 
@@ -252,10 +259,12 @@ def test_with_scim_off_every_scim_path_answers_as_a_route_the_console_does_not_h
 
     base, _root, token = scim_console
     monkeypatch.setattr(Handler, "config", scim_config(enabled=False))
-    unknown = call(base, "GET", "/no-such-route")
     for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
-        got = call(base, method, "/scim/v2/Users", token=token, body={} if method in ("POST", "PUT", "PATCH") else None)
-        assert got[:2] == (404, b"no such route\n") == unknown[:2], method
+        body = {} if method in ("POST", "PUT", "PATCH") else None
+        got = call(base, method, "/scim/v2/Users", token=token, body=body)
+        #: As a route the console does not have, for this method: before sign-in, as every route reads.
+        unknown = call(base, method, "/no-such-route", body=body)
+        assert got[:2] == unknown[:2], method
     examined(5, "each method with SCIM off")
 
 
@@ -537,7 +546,7 @@ def test_a_request_from_outside_allowed_sources_answers_as_an_unknown_route(scim
     base, _root, token = scim_console
     monkeypatch.setattr(Handler, "config", scim_config(allowed_sources=["192.0.2.0/24"]))
     before = Handler.scim_refused_sources
-    assert call(base, "GET", "/scim/v2/Users", token=token)[:2] == (404, b"no such route\n")
+    assert call(base, "GET", "/scim/v2/Users", token=token)[:2] == call(base, "GET", "/no-such-route")[:2]
     assert Handler.scim_refused_sources == before + 1
     monkeypatch.setattr(Handler, "config", scim_config(allowed_sources=["127.0.0.0/8"]))
     assert call(base, "GET", "/scim/v2/Users", token=token)[0] == 200

@@ -77,8 +77,12 @@ def test_every_request_to_a_started_console_takes_its_limit_from_the_helper(exam
     #: to its picker adds 1 (`test_pair_ways`). The audit log's actions add 3: 2 in `test_audit_events` and neighbours on
     #: and off in `test_neighbours`. The error pages add 2: a browser's request and another client's
     #: (`test_error_pages`). The forwarding page's link back to the console adds 1 (`test_forwarding_console_link`), and
-    #: a pipeline's noise page 2: its page and a press (`test_noise_fields`).
-    assert len(sites) == 88
+    #: a pipeline's noise page 2: its page and a press (`test_noise_fields`). The search by a field adds 1, served on a
+    #: local and a public console (`test_field_views`), and the runs with the same value at a field 1, alike. The
+    #: container's probes add 1 (`test_probes`). An upload the folder store keeps busy adds 1
+    #: (`test_storage_windows`). The intake contract's deliveries add 1 (`test_intake_contract`). A press's end said
+    #: only once its page is drawn again adds 2: the panel's poll, and a page asked beside it (`test_explain_press_end`).
+    assert len(sites) == 96
     assert [s for s in sites if not re.fullmatch(r"\{?limit\([0-9.]+\)\}?", s[2])] == []
 
 

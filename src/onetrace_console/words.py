@@ -134,8 +134,12 @@ def scroll_region(inner: str, label: str, name: str) -> str:
     """A table in a region of its own, named for a screen reader and reached by a keyboard. In the
     console, on a narrow screen, its rows stack, each cell under its column's header (`labelled`),
     so nothing in it is cut off and nothing scrolls sideways; the free file keeps the scroll."""
+    #: Its name shown above it as well, the same words its region is named by, so a sighted reader knows what scrolls.
+    #: Not "scrolls sideways": on a narrow screen its rows stack and it doesn't.
+    label = re.sub(r",? scrolls sideways$", "", label)
     return (
-        f'<div class="scroll-frame"><div class="scroll-x" data-scroll="{escape(name)}" '
+        f'<div class="scroll-frame"><p class="scroll-label" data-scroll-label="{escape(name)}" aria-hidden="true">'
+        f'{escape(label)}</p><div class="scroll-x" data-scroll="{escape(name)}" '
         f'tabindex="0" role="region" aria-label="{escape(label)}">{labelled(inner)}</div></div>'
     )
 

@@ -267,7 +267,8 @@ def node_problems(page: str, receipts: list[dict]) -> list[str]:
         marked = bool(lines) and lines[0] in verdicts
         if marked:
             lines = lines[1:]
-        name = label.split(" ×")[0]
+        #: A box names a stage with an instance as `<stage>#<instance>` (a run recorded by a framework's hooks).
+        name = label.split(" ×")[0].split("#")[0]
         r = by_name.get(name)
         if r is None:
             out.append(f"{label}: no receipt")

@@ -148,10 +148,11 @@ def inline_scripts() -> tuple[str, ...]:
     Overview's relative times, the watched folder's notice, the theme switch's two, and a comparison's tabs."""
     from onetrace_console.compare_view import TABS_SCRIPT
     from onetrace_console.frame import THEME_HEAD_SCRIPT, THEME_SCRIPT
+    from onetrace_console.memory_graph import HOPS_SCRIPT
     from onetrace_console.viewer.page import PRINT_SCRIPT
     from onetrace_console.words import RELATIVE_TIME_SCRIPT, WATCH_SCRIPT
 
-    return (PRINT_SCRIPT, RELATIVE_TIME_SCRIPT, WATCH_SCRIPT, THEME_HEAD_SCRIPT, THEME_SCRIPT, TABS_SCRIPT)
+    return (PRINT_SCRIPT, RELATIVE_TIME_SCRIPT, WATCH_SCRIPT, THEME_HEAD_SCRIPT, THEME_SCRIPT, TABS_SCRIPT, HOPS_SCRIPT)
 
 
 def content_security_policy(*, local: bool = False) -> str:

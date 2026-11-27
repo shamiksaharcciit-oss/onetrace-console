@@ -287,7 +287,22 @@ def _output(step: dict, out: dict, files, store, href: str, n: int = 1) -> str:
         said = f'<p><span class="pill ok">{VERIFIED}</span></p>' + (
             _chunk_view(chunks, content, n) if chunks else content
         )
+        #: Each leaf path of a kept JSON output, linked to the runs with the same value there (`field_pages`).
+        said += _same_value_links(step, name, blob)
     return f'<li data-output="{escape(name, quote=True)}"><span id="output-{escape(str(n))}"></span>{head}{said}</li>'
+
+
+def _same_value_links(step: dict, name: str, blob: bytes) -> str:
+    """A kept JSON output's leaf paths, each linked to the runs with the same value there; "" for any other output."""
+    from onetrace_console.bounded_json import TooDeep, load_json_bounded
+    from onetrace_console.field_pages import leaf_links
+    from onetrace_console.render import _stage_of
+
+    try:
+        value = load_json_bounded(blob.decode("utf-8"), "a kept output", "show")
+    except (UnicodeDecodeError, ValueError, TooDeep):
+        return ""
+    return leaf_links(_stage_of(step["receipt"]), name, value)
 
 
 def _input(

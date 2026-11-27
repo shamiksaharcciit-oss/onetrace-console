@@ -7,6 +7,7 @@
   "max_member_size": 16777216,
   "max_total_extracted_size": 67108864,
   "request_timeout_seconds": 30.0,
+  "index_connect_timeout_seconds": 5,
   "extensions": {
     "onedoor": false
   },
@@ -54,6 +55,11 @@
   "compare_verb_seconds": 30,
   "tracing": {},
   "forwarding": {"console_url": ""},
+  "tls_proxy": {"trusted": []},
+  "index": {"auth": "password"},
+  "replicas": {"auth": "password"},
+  "expectations_folder": "",
+  "storage": {"backend": "folder", "prefix": "", "bucket": "", "region": "", "endpoint": "", "account_url": "", "container": ""},
   "tokenizers": [],
   "close_call_margin": 1.0,
   "teams": {},

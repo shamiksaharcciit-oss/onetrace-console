@@ -21,7 +21,7 @@ import pytest
 from onetrace_console.config import Config
 
 REPO = Path(__file__).resolve().parent.parent
-RELEASE = "0.9.1"
+RELEASE = "1.0.0"
 #: The package's own version: the next release, whose heading says "(not released)" until the release
 #: step drops it. Every other version's heading is plain.
 VERSION = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
@@ -139,9 +139,96 @@ CLAIMS_050 = [
     ("A run's incident takes", "fix", "An incident's page has a new address; the old address no longer answers."),
 ]
 #: The earlier releases' tables, by release.
-#: This release's (0.9.1), under `## [Unreleased]` until its version was set. A model call's pages, the fingerprint's
-#: line and the Memory tab are pages, as 0.9.0's configuration comparison was; near outputs are the neighbours extra's.
+#: This release's (1.0.0), under `## [Unreleased]` until its version was set. The README's "What 1.0 adds" holds each
+#: feature, extra and option; the demo's pipelines are its data; "Where it was tested" says where each backend ran.
 CLAIMS: list = [
+    ("What 1.0 adds", "wording", None),
+    ("Upgrading: sealed pages", "upgrade note", None),
+    ("Format 0.6.", "format", None),
+    ("The service mode", "feature", "- **The service mode:**"),
+    (
+        "The `[azure]` extra is supported on Linux only in 1.0",
+        "extra",
+        "the `[azure]` extra is supported on Linux only in 1.0",
+    ),
+    ("Signing in to PostgreSQL with a Microsoft Entra ID token", "option", "`index.auth` and `replicas.auth`"),
+    ("A console behind a TLS-terminating load balancer", "option", "`tls_proxy.trusted`"),
+    ("Format 0.6, what onetrace 0.10 writes", "format", None),
+    ("Settings, the page", "page", None),
+    ("A pipeline's tabs", "page", None),
+    ("The trail on every page of a run", "feature", "- **The trail on every page of a run:**"),
+    ("The finding card", "feature", "- **The finding card:**"),
+    ("onetrace's own lines on a withheld comparison's Proof wrap", "fix", None),
+    (
+        "Explain's packet carries the runs' memory",
+        "feature",
+        "Explain's packet carries the runs' memory as `memory.json`",
+    ),
+    (
+        "Incidents say which later runs may be affected",
+        "feature",
+        "an incident lists the later runs that may be affected",
+    ),
+    ("A run's memory across runs, hop by hop", "feature", "- **Memory across runs:**"),
+    (
+        "A withheld comparison's Proof shows onetrace's own state lines",
+        "feature",
+        "- **A withheld comparison's state lines:**",
+    ),
+    ("A pipeline's Memory tab", "page", None),
+    ("P15, a LangGraph agent, in the demo", "demo data", None),
+    ("P16, a Hermes Agent turn, in the demo", "demo data", None),
+    ("The demo's Hermes Agent run can be recorded again", "demo data", None),
+    ("The demo's LangGraph agent can be recorded again", "demo data", None),
+    ("Every field that differs, on a comparison", "feature", "- **Every field that differs:**"),
+    ("Search a pipeline's runs by a field", "feature", "- **Search a pipeline's runs by a field:**"),
+    ("Runs with the same value here", "feature", "- **Runs with the same value here:**"),
+    ("A store kept through one storage interface, in S3 or Azure Blob", "extra", "an S3 bucket with the `[s3]` extra"),
+    ("A Postgres index of the store, rebuilt and checked", "extra", "- **A PostgreSQL index:**"),
+    (
+        "Several consoles serving one store, as replicas",
+        "feature",
+        "- **Several consoles serving one store, as replicas:**",
+    ),
+    ("Every setting from the environment, too", "option", "- **Every setting from the environment:**"),
+    ("P13 and P14, one request across two services, in the demo", "demo data", None),
+    ("A request drawn across services", "feature", "- **A request drawn across services:**"),
+    ("The container's probes", "feature", "- **The container's probes:**"),
+    ("A graph comparison names its whole frontier", "page", None),
+    ("Narrow screens from 1024 px down", "page", None),
+    ("Sealed pages are written once and never changed", "feature", "- **Sealed pages, written once:**"),
+    ("Runs lists are not sealed", "page", None),
+    ("Upgrading from 0.9.x: fingerprints", "upgrade note", None),
+    ("The run index is `onetrace-console-run-index/0.4`", "format", None),
+    ("onetrace 0.10.0 and onetrace-verify 0.10.0", "pins", None),
+    ("Runs recorded with onetrace 0.10 (format 0.6)", "format", None),
+    ("A comparison page's sections are in its tabs", "page", None),
+    ("The runs list, the Runs page and the pipelines list fit their frame", "fix", None),
+    ("On Windows, the folder store's lock raises an error it can't wait out", "fix", None),
+    ("A create and a replace expecting a name absent can't both succeed", "fix", None),
+    ("One index rebuild at a time", "fix", None),
+    ("A comparison made is listed from the index at once", "fix", None),
+    ("An arrival is indexed from its own record", "fix", None),
+    ("A page waits a bounded time to reach the index", "fix", None),
+    ("The replicas' lock on the audit log is a transaction's", "fix", None),
+    ("No secret a browser holds is kept in the coordination database", "fix", None),
+    ("The folder store on Windows, where another process holds the same name", "fix", None),
+    ("The noise fields' words", "fix", None),
+    ("A static export of runs linked across services", "fix", None),
+    ("The search box shows the whole query on a narrow screen", "fix", None),
+    ("An expectations file is read from one folder alone", "fix", None),
+    ("Before sign-in, every route reads alike", "fix", None),
+    ("Two captures' settings not compared have a table of their own", "fix", None),
+    ("The hosted demo's post-deploy check finds the settings gear", "fix", None),
+    ("The folder store:", "where tested", None),
+    ("S3:", "where tested", None),
+    ("Azure Blob Storage:", "where tested", None),
+    ("The index (PostgreSQL):", "where tested", None),
+    ("Replicas:", "where tested", None),
+]
+#: 0.9.1's, held as they were. A model call's pages, the fingerprint's line and the Memory tab are pages, as 0.9.0's
+#: configuration comparison was; near outputs are the neighbours extra's.
+CLAIMS_091: list = [
     ("A model call's own pages", "page", None),
     ("P12, an invoice agent, in the demo", "demo data", None),
     ("The model fingerprint across runs", "page", None),
@@ -325,6 +412,7 @@ CLAIMS_070: list = [
     ("CSRF values are compared in constant time", "fix", None),
 ]
 EARLIER = {
+    "0.9.1": CLAIMS_091,
     "0.9.0": CLAIMS_090,
     "0.8.0": CLAIMS_080,
     "0.7.0": CLAIMS_070,
@@ -350,6 +438,12 @@ NEW_KEYS = [
     "folder_team",
     "scim",
     "audit",
+    "storage",
+    "index",
+    "index_connect_timeout_seconds",
+    "replicas",
+    "tls_proxy",
+    "expectations_folder",
 ]
 
 

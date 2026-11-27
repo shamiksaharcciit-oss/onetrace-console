@@ -38,6 +38,59 @@ def nested_inputs(receipt: dict) -> list[tuple[str, str]]:
     return out
 
 
+def pair_nested(receipt_a: dict, receipt_b: dict) -> list[tuple[str, str, str, str]]:
+    """The step's nested-run inputs paired by their place in it: (run A's child id, its head, run B's child id, its
+    head) for each place where both runs' step has a `run:<id>` input. An input at a place only one side has is not
+    paired, and stays added or removed."""
+    a, b = nested_inputs(receipt_a), nested_inputs(receipt_b)
+    return [(ia, ha, ib, hb) for (ia, ha), (ib, hb) in zip(a, b)]
+
+
+def pairs_at(comparison, store) -> dict[str, list[tuple[str, str, str, str]]]:
+    """{step name: its nested-run inputs paired by place (`pair_nested`)} for each step both runs hold."""
+    from onetrace_console.model_call_compare import _steps_by_name
+    from onetrace_console.render import _held
+
+    run_a, run_b = _held(store, comparison.run_a), _held(store, comparison.run_b)
+    if run_a is None or run_b is None:
+        return {}
+    try:
+        by_b = {s["name"]: s["receipt"] for s in _steps_by_name(run_b, store)}
+        steps_a = _steps_by_name(run_a, store)
+    except Exception:  # noqa: BLE001 - runs that can't be read pair nothing
+        return {}
+    out = {}
+    for s in steps_a:
+        if s["name"] in by_b:
+            got = pair_nested(s["receipt"], by_b[s["name"]])
+            if got:
+                out[s["name"]] = got
+    return out
+
+
+def compare_href(store, id_a: str, id_b: str) -> str:
+    """From a comparison page (`diff/`), the page comparing two child runs: their stored comparison where the store
+    holds one, else run A's choose page, where run B is picked. "" where neither child run is held."""
+    from onetrace_console.overview import pipelines
+
+    held_a = next(iter(store.runs_with_id(id_a)), None)
+    held_b = next(iter(store.runs_with_id(id_b)), None)
+    if held_a is None:
+        return ""
+    if held_b is not None:
+        for c in store.comparisons():
+            if (c.run_a, c.run_b) == (held_a.key, held_b.key):
+                return f"{c.key}.html"
+    label = next((p.label for p in pipelines(store) if any(r.key == held_a.key for r in p.runs)), None)
+    return f"../choose-{label.lower()}-{held_a.key}.html" if label else ""
+
+
+NESTED_PAIR = "the step's nested run: its head changed"
+NESTED_PAIR_AT = "the step's nested run at place {n}: its head changed"
+NESTED_COMPARE = "compare the two runs it ran"
+NESTED_LINES = "onetrace diff's two lines for it"
+
+
 def _name(receipt: dict) -> str:
     st = _stage if isinstance(_stage := receipt.get("stage"), dict) else {}
     return str(st.get("name", "")) + ("#" + str(st["instance"]) if st.get("instance") else "")

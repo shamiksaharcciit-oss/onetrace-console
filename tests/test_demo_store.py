@@ -70,7 +70,9 @@ def _without_time(rel: str, data: bytes):
     whose chain holds the clock: a gated step's permit (signed with that key, its expiry from the
     clock) and the issuers file naming the key; an input that is an inner run (`run:<id>`, its
     digest that run's chain head); and a trace file, compared by its spans' names, kinds, attribute
-    names and status in order (its ids and times come from the chain head and the clock)."""
+    names and status in order (its ids and times come from the chain head and the clock). And another
+    service's chain head a cross-service link names: the caller's `parent_link.head` and a call's
+    `child_head`."""
     parts = rel.split("/")
     name = parts[2] if len(parts) > 2 else parts[-1]
     if parts[1:2] == ["traces"]:
@@ -92,6 +94,10 @@ def _without_time(rel: str, data: bytes):
     if name == "receipts":
         doc.pop("time")
         doc.pop("prev")
+        if isinstance(doc.get("parent_link"), dict):
+            doc["parent_link"].pop("head", None)
+        for call in doc.get("calls") or []:
+            call.pop("child_head", None)
         for item in doc["inputs"]:
             if item["name"].startswith(("receipt:", "run:")):
                 item.pop("digest")
@@ -240,6 +246,8 @@ def test_p2s_outputs_and_text_diff_are_the_committed_runs(two_builds, tmp_path, 
 #: records-agree and signed rungs' states on its case page, the Overview's needs-attention kind,
 #: and its state against its baseline. Not set by the builder: each comes from one real action.
 TRUSTED, UNSIGNED, UNTRUSTED = "yes", "unsigned", "signed-untrusted"
+from onetrace_console.demo_store import recorded_run_id as _recorded_run_id  # noqa: E402
+
 EXPECTED = {
     **{f"p1-0{n}-baseline-set{n}": ("holds", "yes", TRUSTED, None, "not-compared") for n in range(1, 7)},
     **{f"p1-{n + 6:02d}-candidate-set{n}": ("holds", "yes", TRUSTED, None, "not-compared") for n in (1, 3, 4, 5, 6)},
@@ -315,6 +323,19 @@ EXPECTED = {
     "pzz-66-invoice-agent-good": ("holds", "yes", TRUSTED, None, "not-compared"),
     "pzz-67-invoice-agent-misread": ("holds", "yes", TRUSTED, "stopped-at-a-step", "changed"),
     "pzz-68-invoice-agent-fingerprint-changed": ("holds", "yes", TRUSTED, "changed", "changed"),
+    #: P13 and P14, one request across two services: each request's desk run and pricing run, none compared.
+    "pzz-69-order-desk-agree": ("holds", "yes", TRUSTED, None, "not-compared"),
+    "pzz-70-pricing-agree": ("holds", "yes", TRUSTED, None, "not-compared"),
+    "pzz-71-order-desk-list-moved": ("holds", "yes", TRUSTED, None, "not-compared"),
+    "pzz-72-pricing-list-moved": ("holds", "yes", TRUSTED, None, "not-compared"),
+    #: P15, the LangGraph agent, shipped as recorded: its check holds, and "Records agree" can't be settled, onetrace-auto
+    #: keeping a store's values by digest only; each against the good run can't be checked either.
+    "pzz-73-langgraph-claim-good": ("holds", "couldnt-check", TRUSTED, "couldnt-check", "not-compared"),
+    "pzz-74-langgraph-claim-memory-changed": ("holds", "couldnt-check", TRUSTED, "couldnt-check", "couldnt-check"),
+    "pzz-75-langgraph-claim-setting-changed": ("holds", "couldnt-check", TRUSTED, "couldnt-check", "couldnt-check"),
+    #: P16, the Hermes Agent turn, shipped as recorded: its run id is the one the plugin gave it.
+    #: Its coverage is incomplete, as its record says (four stages the plugin declares and saw no call of).
+    _recorded_run_id("p16", "pzz-76-hermes-claim"): ("holds", "yes", TRUSTED, "missing-stage", "not-compared"),
 }
 
 
@@ -349,12 +370,12 @@ def test_every_run_reads_as_the_stores_table_says(built, examined):
         )
         assert rungs["Committed by a known time"] == "not-anchored", (run.run_id, "every run")
     assert got == EXPECTED
-    #: 12 pipelines, labelled P1-P12 in order of first arrival. That order is read from
+    #: 14 pipelines, labelled P1-P14 in order of first arrival. That order is read from
     #: `received_at`, kept to the second, so two pipelines whose first runs arrive in the same
     #: second take their labels in key order -- which varies from build to build. The demo's
     #: pipelines are held by their stages and runs here, not by the label each one gets.
     found = {(p.stages[0], len(p.runs)) for p in pipelines(store)}
-    assert sorted(p.label for p in pipelines(store)) == sorted(f"P{n}" for n in range(1, 13))
+    assert sorted(p.label for p in pipelines(store)) == sorted(f"P{n}" for n in range(1, 17))
     assert found == {
         ("load_docs", 20),
         ("request", 2),
@@ -368,8 +389,13 @@ def test_every_run_reads_as_the_stores_table_says(built, examined):
         ("agent_step", 2),
         ("intake", 2),
         ("read_invoice", 4),
+        ("take_order", 2),
+        ("look_up", 2),
+        #: P15's three runs and P16's one, shipped as recorded: their first steps a LangGraph node and Hermes' model call.
+        ("openai.chat.completions.create", 3),
+        ("hermes.model_call", 1),
     }
-    assert len(store.comparisons()) == 17
+    assert len(store.comparisons()) == 19
 
 
 def test_the_headline_comparison_moves_an_answer_at_split(built, examined):

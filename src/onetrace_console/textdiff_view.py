@@ -421,8 +421,30 @@ def _render_kept(node: str, name: str, a: str, b: str) -> str:
     return f'<div data-kept-diff id="{_html(kept_anchor(node, name))}">{_render_output(out)}</div>'
 
 
-def render_textdiff(doc: dict) -> str:
-    """The text diff as the SDK wrote it: a strict reading's result, escaped once, verified only."""
+def _paired(lines: list[str], pairs, href) -> list[tuple[str, list[str]]]:
+    """The node's input lines, each as (its row, the SDK lines it stands for): where a nested run's input is removed on
+    run A's side and its place's input added on run B's (`nesting_view.pair_nested`), the two are one row, the SDK's
+    two lines folded under it; every other line as it was."""
+    from onetrace_console import nesting_view as nv
+
+    out: list[tuple[str, list[str]]] = [("", [s]) for s in lines]
+    many = len(pairs) > 1
+    for n, (ia, _ha, ib, _hb) in enumerate(pairs, 1):
+        at_a = next((i for i, s in enumerate(lines) if s.startswith(f"input run:{ia} ") and " removed" in s), None)
+        at_b = next((i for i, s in enumerate(lines) if s.startswith(f"input run:{ib} ") and " added" in s), None)
+        if at_a is None or at_b is None:
+            continue
+        target = href(ia, ib)
+        said = _html(nv.NESTED_PAIR_AT.format(n=n) if many else nv.NESTED_PAIR)
+        link = f' · <a href="{_html(target)}" data-nested-compare>{_html(nv.NESTED_COMPARE)}</a>' if target else ""
+        out[at_a] = (f"<p data-input data-nested-pair>{said}{link}</p>", [lines[at_a], lines[at_b]])
+        out[at_b] = ("", [])
+    return out
+
+
+def render_textdiff(doc: dict, pairs: dict | None = None, href=None) -> str:
+    """The text diff as the SDK wrote it: a strict reading's result, escaped once, verified only. `pairs`: each step's
+    nested-run inputs paired by place (`nesting_view.pairs_at`), each pair one row (`_paired`) linked by `href`."""
     if not doc["shown"]:
         return f'<div data-textdiff="not-shown"><p>{_html(doc["reason"])}</p></div>'
     parts = ['<div data-textdiff="shown">']
@@ -446,10 +468,19 @@ def render_textdiff(doc: dict) -> str:
         from onetrace_console.kept_inputs import KEPT_DIFFS
 
         kept = {k[0]: k for k in node.get(KEPT_DIFFS) or ()}
-        for s in node["inputs"]:
-            parts.append(f"<p data-input>{_html(s)}</p>")
-            if s in kept:
-                parts.append(_render_kept(node["node"], *kept[s][1:]))
+        for row, sdk in _paired(node["inputs"], (pairs or {}).get(node["node"], []), href or (lambda a, b: "")):
+            if row:
+                from onetrace_console.nesting_view import NESTED_LINES
+
+                folded = "".join(f"<p data-input>{_html(s)}</p>" for s in sdk)
+                parts.append(
+                    f"{row}<details data-nested-lines><summary>{_html(NESTED_LINES)}</summary>{folded}</details>"
+                )
+                continue
+            for s in sdk:
+                parts.append(f"<p data-input>{_html(s)}</p>")
+                if s in kept:
+                    parts.append(_render_kept(node["node"], *kept[s][1:]))
         from onetrace_console.kept_inputs import JSON_DIFFS
 
         members = node.get(JSON_DIFFS) or {}

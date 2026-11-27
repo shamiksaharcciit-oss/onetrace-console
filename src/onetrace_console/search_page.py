@@ -115,6 +115,14 @@ def no_index(found: str | None, *, public: bool) -> str:
 
 
 def body(index: dict | None, q: str, run_key: str, store, *, public: bool, found: str | None = None) -> str:
+    """The page's content (`_body`), saying where its list was read from where it was read from the index or fell back
+    from it (`index_source.framed`)."""
+    from onetrace_console import index_source
+
+    return index_source.framed(_body(index, q, run_key, store, public=public, found=found), index)
+
+
+def _body(index: dict | None, q: str, run_key: str, store, *, public: bool, found: str | None = None) -> str:
     """`found`: where `index` is None, the format the store root's index states, if it states one."""
     from onetrace_console.benchmarks import BADGE
     from onetrace_console.run_index import QueryError, parse, query

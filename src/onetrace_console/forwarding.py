@@ -1,4 +1,6 @@
-"""Trace forwarding (console 0.9): each new run's trace, sent once to the OTLP endpoints an admin names.
+"""Trace forwarding (console 0.9): each new run's trace, sent to the OTLP endpoints an admin names. A trace is sent
+once, unless a replica stops between sending it and marking it sent, or a send outlives its lease because a renewal
+didn't reach the database; then it is sent again, and the destination sees the same trace id.
 
 A trace is a view of a record, never evidence. Collectors drop, sample, rewrite and re-time spans; whether a run's
 records agree is answered by the check reading the records, and nothing read back from a destination is used. The
@@ -54,6 +56,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -694,8 +697,41 @@ def attempt(
     return "stopped"
 
 
-def run_once(store_root, store, now: float | None = None, console_url: str = "") -> list[str]:
-    """One pass over every destination's due entries. Each destination's entries go in order."""
+#: With replicas, how often a send's claim is renewed while it runs: a third of the lease.
+RENEW_EVERY = 40.0
+
+
+@contextmanager
+def _renewing(renew, destination: str, run_key: str):
+    """While the block runs, `renew(destination, run_key)` every RENEW_EVERY seconds, on a thread of its own."""
+    if renew is None:
+        yield
+        return
+    done = threading.Event()
+
+    def keep() -> None:
+        while not done.wait(RENEW_EVERY):
+            try:
+                renew(destination, run_key)
+            except Exception:  # noqa: BLE001 - a renewal not made is the next one's; the lease says the rest
+                pass
+
+    beat = threading.Thread(target=keep, name="onetrace-forwarding-lease", daemon=True)
+    beat.start()
+    try:
+        yield
+    finally:
+        done.set()
+        beat.join()
+
+
+def run_once(
+    store_root, store, now: float | None = None, console_url: str = "", claim=None, release=None, renew=None
+) -> list[str]:
+    """One pass over every destination's due entries. Each destination's entries go in order. With replicas, `claim`
+    (a destination's id and a run key) says whether this replica holds the entry now (`replica_pg.claim_forward`),
+    `renew` renews its lease while its send runs, and `release` lets an entry sent or stopped go; an entry another
+    replica holds is passed over."""
     out: list[str] = []
     try:
         dests = read(store_root)
@@ -706,9 +742,14 @@ def run_once(store_root, store, now: float | None = None, console_url: str = "")
             continue
         q = _queue(store_root, d.id)
         for p in sorted(q.glob("*.json")) if q.is_dir() else []:
-            got = attempt(store_root, store, d, p, now, console_url)
+            if claim is not None and not claim(d.id, p.stem):
+                continue
+            with _renewing(renew if claim is not None else None, d.id, p.stem):
+                got = attempt(store_root, store, d, p, now, console_url)
             if got:
                 out.append(got)
+            if release is not None and got in ("sent", "stopped", ""):
+                release(d.id, p.stem)
     return out
 
 
@@ -716,15 +757,25 @@ class Forwarder(threading.Thread):
     """The sender, on a thread of its own: a pass over the queue every `every` seconds, until stopped; each trace links
     to its run's page under `console_url` where it is given."""
 
-    def __init__(self, store_root, store, every: float = 1.0, console_url: str = "") -> None:
+    def __init__(
+        self, store_root, store, every: float = 1.0, console_url: str = "", claim=None, release=None, renew=None
+    ) -> None:
         super().__init__(name="onetrace-forwarding", daemon=True)
         self.store_root, self.store, self.every, self.console_url = store_root, store, every, console_url
+        self.claim, self.release, self.renew = claim, release, renew
         self.stopping = threading.Event()
 
     def run(self) -> None:
         while not self.stopping.wait(self.every):
             try:
-                run_once(self.store_root, self.store, console_url=self.console_url)
+                run_once(
+                    self.store_root,
+                    self.store,
+                    console_url=self.console_url,
+                    claim=self.claim,
+                    release=self.release,
+                    renew=self.renew,
+                )
             except Exception as e:  # noqa: BLE001 - the sender never stops the console; said by its type
                 print(f"onetrace-console: forwarding: a pass failed ({type(e).__name__})", file=sys.stderr, flush=True)
 

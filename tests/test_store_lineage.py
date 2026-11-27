@@ -115,6 +115,7 @@ def test_malformed_a_write_the_verifier_fails_is_not_indexed(stored, examined):
                 "key_digest": "sha256:790db8f9fd00694ccd59cb3a4a5cf35dd2f85ce818b8f6842bb690f3f8621260",
                 "version": "7",
                 "digest": "sha256:a4698a0011bde33add64be1bea14fba7b345288cc9511ad0fa9827618f0fc62e",
+                "recorded": "2026-11-12T09:22:50.643+00:00",
             }
         ]
     ]
@@ -203,7 +204,7 @@ def test_a_plain_key_and_a_digest_match_by_the_plain_key_s_digest_and_the_page_s
         for name, folder in (("followup", FOLLOWUP), ("plain", PLAIN), ("kept", KEPT))
     }
     block = _lineage(_page(store, keys["followup"], "stage-2.html", run_index.build(store)))
-    rows = dict(re.findall(r'<li data-lineage-run="([0-9a-f]{64})">(.*?)</li>', block, re.S))
+    rows = dict(re.findall(r'<li data-lineage-run="([0-9a-f]{64})"[^>]*>(.*?)</li>', block, re.S))
     examined(2, "a writer that keeps its key in plain, and one that keeps its digest")
     assert sorted(rows) == sorted([keys["plain"], keys["kept"]])
     assert BY_KEY_DIGEST in _text(rows[keys["plain"]]) and BY_KEY_DIGEST not in _text(rows[keys["kept"]])

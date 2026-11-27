@@ -6,17 +6,17 @@
 # console name the exact SDK build a comparison ran with (`onetrace_console.compare.sdk_build_digest()`).
 # A plain `pip install` works as well: the console then names the build from the installed files.
 #
-# onetrace 0.9.0 and onetrace-verify 0.9.0, each pinned by the sha256 of both its release files, its
-# wheel's then its sdist's, as PyPI serves them. onetrace 0.9.0 asks for onetrace-verify >=0.9.0,<0.10.
+# onetrace 0.10.0 and onetrace-verify 0.10.0, each pinned by the sha256 of both its release files, its
+# wheel's then its sdist's, as PyPI serves them. onetrace 0.10.0 asks for onetrace-verify >=0.10.0,<0.11.
 # No credentials are needed to install them.
-onetrace==0.9.0 \
-    --hash=sha256:585b69e001dba2c65d64f3c882d4e2410e04835bdaddfda79aaef9cf274f304a \
-    --hash=sha256:8d4702cd4ccf83bd5b4302910563899b9ecc6ae1dea0c53c82d440fb41467daf
-onetrace-verify==0.9.0 \
-    --hash=sha256:109d79e0c7b105ad8ceb4e8f806a0fdb9b495affcc74efa9db854554fa5b25a6 \
-    --hash=sha256:77c9a988a8660f5f9fc8767d9cc378492eee02593c3e241d384bf9e123d07b9d
+onetrace==0.10.0 \
+    --hash=sha256:3ebdd212fcff54ca22881c06f1122fba064ef0580366115871e9842e11646c84 \
+    --hash=sha256:c6eb7402a4982809b8d24608ee245857f5911a240127340cacc12e26e4301785
+onetrace-verify==0.10.0 \
+    --hash=sha256:cd857e1dda9b0f4c03572382fd36d9f1a2f4601cdbf96119ccfe31af2f9dd981 \
+    --hash=sha256:523f03b99a8dd91bcf3d04dfb20aceacabfa2517dcf4fcc0cfe1e343e67115f0
 
-# onetrace-verify's crypto extra, which checks signatures: exactly the versions 0.9.0 pins in its
+# onetrace-verify's crypto extra, which checks signatures: exactly the versions 0.10.0 pins in its
 # own metadata (Provides-Extra: crypto), each with the hash of every wheel of that version a CPython
 # 3.12 or 3.13 install on Linux x86_64 or Windows x64 can select, from PyPI's JSON. pip installs its
 # platform's file and refuses any other. typing-extensions is needed below Python 3.11 only.

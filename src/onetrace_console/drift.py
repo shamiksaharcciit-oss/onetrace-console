@@ -316,4 +316,6 @@ def render_drift(
             )
     body.append(generated_footer(generated_at))
     title = f"Drift · {label}" + (" · against the run before" if against == "previous" else "")
-    return _document(title, "\n".join(['<div class="cp">', *body, "</div>"]))
+    from onetrace_console.pipeline_pages import with_tabs
+
+    return with_tabs(_document(title, "\n".join(['<div class="cp">', *body, "</div>"])), pipeline, "Drift")

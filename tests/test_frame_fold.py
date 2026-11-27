@@ -1,16 +1,16 @@
-"""The frame folds below 600 px: the demo's banner to one line that opens on a press, the navigation to one bar with a
+"""The frame folds below 1024 px: the demo's banner to one line that opens on a press, the navigation to one bar with a
 menu button. Every page gets it, and no page loses a link or a word.
 
 - **No script.** Each fold is the browser's own popover (`popover`, `popovertarget`), as the settings menu is: the
   button is a real button, the fold closes on Escape and on a press outside, and a public console, whose pages carry
   no script, folds the same.
-- **At 600 px and above nothing moves:** the buttons are not drawn, and each folded part is laid out in place
+- **At 1024 px and above nothing moves:** the buttons are not drawn, and each folded part is laid out in place
   (`display: contents`), so the frame is as it was.
 - **The banner's words are unchanged:** the line is the banner's own first sentence, and the fold holds the banner
   whole.
 - **In a browser,** at 390: folded, then opened by pointer and by keyboard, the links reachable in order, closed by
-  Escape; at 768 and 1280: no button, every link shown, and every part of the frame and the page beside it in the
-  same box as the frame drawn before it folded.
+  Escape; at 768 folded too; at 1024 and 1280: no button, every link shown, and every part of the frame and the page
+  beside it in the same box as the frame drawn before it folded.
 """
 
 from __future__ import annotations
@@ -87,15 +87,15 @@ def test_no_page_loses_a_link_or_a_word(examined):
             assert unfolded.replace("</div>", "") == before.replace("</div>", ""), (public, onedoor)
 
 
-def test_at_600_and_above_the_fold_is_not_drawn_and_below_it_is_one_bar(examined):
+def test_at_1024_and_above_the_fold_is_not_drawn_and_below_it_is_one_bar(examined):
     from onetrace_console.frame import FOLD_CSS, stylesheet
 
     examined(1, "stylesheet")
     assert FOLD_CSS in stylesheet().decode("utf-8")
-    wide = re.search(r"@media \(min-width:600px\)\{(.*?)\n\}", FOLD_CSS, re.S)
+    wide = re.search(r"@media \(min-width:1024px\)\{(.*?)\n\}", FOLD_CSS, re.S)
     assert wide and "nav.frame .frame-fold{display:none}" in wide.group(1)
     assert "nav.frame [data-frame-fold]{display:contents}" in wide.group(1)
-    assert "@media (max-width:599px)" in FOLD_CSS
+    assert "@media (max-width:1023px)" in FOLD_CSS
     assert "transition" not in FOLD_CSS and "animation" not in FOLD_CSS, "reduced motion: nothing moves"
 
 
@@ -109,7 +109,7 @@ BOXES = '''() => [...document.querySelectorAll("nav.frame a, nav.frame [data-fra
 out = {}
 with sync_playwright() as p:
     b = p.chromium.launch()
-    for width in (390, 768, 1280):
+    for width in (390, 768, 1024, 1280):
         page = b.new_page(viewport={"width": width, "height": 900})
         page.set_content(page_html)
         vis = lambda sel: page.evaluate('(s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden" }', sel)
@@ -130,7 +130,7 @@ with sync_playwright() as p:
             r["links after a press outside"] = links()
             page.focus("a.skip-link")
             r["first in tab order"] = page.evaluate('() => document.activeElement.textContent')
-        if width != 390:
+        if width >= 1024:
             r["boxes"] = page.evaluate(BOXES)
             page.set_content(before_html)
             r["boxes before"] = page.evaluate(BOXES)
@@ -188,7 +188,8 @@ def test_in_a_browser_the_menu_folds_opens_by_pointer_and_keyboard_and_closes(tm
     assert small["links after Enter"][: len(every)] == every and small["focus after Tab"] == every[0], got
     assert small["links after a press outside"] == [], got
     assert small["first in tab order"] == "Skip to the page", got
-    for width in ("768", "1280"):
+    assert got["768"]["menu button"] is True and got["768"]["links shown"] == [], got
+    for width in ("1024", "1280"):
         assert got[width]["menu button"] is False and got[width]["links shown"][: len(every)] == every, (width, got)
         #: Nothing moves: every part of the frame, and the page beside it, where it was before the frame folded.
         assert got[width]["boxes"] == got[width]["boxes before"], width
@@ -209,7 +210,7 @@ out = {}
 with sync_playwright() as p:
     b = p.chromium.launch()
     for theme in ("light", "dark"):
-        for width in (375, 599, 600, 1440):
+        for width in (375, 1023, 1024, 1440):
             page = b.new_page(viewport={"width": width, "height": 800})
             page.set_content(page_html.replace('<html lang="en">', f'<html lang="en" data-theme="{theme}">', 1))
             out[f"{theme} {width}"] = page.evaluate(BOXES)
@@ -225,7 +226,7 @@ print(json.dumps(out))
 )
 def test_in_a_browser_a_signed_in_page_s_gear_sits_beside_the_menu_button_never_on_it(tmp_path, examined):
     #: A signed-in local console's page, as it serves it: the frame, the settings gear and its menu with Sign out.
-    #: Below 600 px the gear is in the bar beside the menu button, each pressable at its middle; at 600 px and above
+    #: Below 1024 px the gear is in the bar beside the menu button, each pressable at its middle; at 1024 px and above
     #: the menu button is not drawn and the gear keeps its place at the top right.
     from onetrace_console import frame
     from onetrace_console.render import _document
@@ -257,7 +258,7 @@ def test_in_a_browser_a_signed_in_page_s_gear_sits_beside_the_menu_button_never_
         gear, menu = r["gear"], r["menu"]
         assert gear is not None and gear["hit_itself"], (key, r)
         assert r["scroll_width"] <= r["width"], (key, r)
-        if int(width) < 600:
+        if int(width) < 1024:
             assert menu is not None and menu["hit_itself"], (key, r)
             apart = gear["right"] <= menu["left"] or menu["right"] <= gear["left"]
             apart = apart or gear["bottom"] <= menu["top"] or menu["bottom"] <= gear["top"]

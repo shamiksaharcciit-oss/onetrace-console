@@ -68,7 +68,7 @@ def test_a_run_checked_against_a_named_file_keeps_the_verifier_s_rows_in_the_sto
 
     run = _stored(store)
     before = [(p, store.get(k)) for p, k in store.get_run(run.key).listing]
-    entry = expectations_after.check(store, run, str(FILE))
+    entry = expectations_after.check(store, run, str(FILE), folder=str(EXPECT))
     examined(len(entry["rows"]), "rows kept")
     assert [(r["name"].split(" (")[0], r["result"]) for r in entry["rows"]] == [
         ("expectations file", "PASS"),
@@ -88,7 +88,7 @@ def test_the_rows_are_shown_apart_and_labelled_declared_after_the_run(store, exa
     from onetrace_console import expectations_after
 
     run = _stored(store)
-    expectations_after.check(store, run, str(FILE))
+    expectations_after.check(store, run, str(FILE), folder=str(EXPECT))
     secs = _sections(run, store)
     examined(2, "sections")
     own, after = _text(secs["expectations"]), _text(secs["expectations-after"])
@@ -131,7 +131,9 @@ def test_a_file_it_does_not_read_is_refused_in_words_and_nothing_is_kept(why, st
         )
     examined(1, f"a file refused: {why}")
     with pytest.raises(expectations_after.ExpectationsError) as e:
-        expectations_after.check(store, run, named)
+        #: The folder the file is in, so each is refused for its own reason, not for lying outside it.
+        folder = str(Path(named).parent) if Path(named).is_absolute() else str(EXPECT)
+        expectations_after.check(store, run, named, folder=folder)
     assert str(e.value)
     assert expectations_after.kept(store, run.key) is None
 
@@ -147,7 +149,7 @@ def test_a_public_page_has_no_press_and_an_export_keeps_what_was_kept_read_only(
     assert expectations_after.section(run, store, public=True) == ""
     local = expectations_after.section(run, store, public=False)
     assert "data-expectations-after-post" in local and without_run_tools(local) == ""
-    expectations_after.check(store, run, str(FILE))
+    expectations_after.check(store, run, str(FILE), folder=str(EXPECT))
     kept = without_run_tools(expectations_after.section(run, store, public=False))
     assert 'data-expectations-after="rows"' in kept and "data-expectations-after-post" not in kept
     assert EXPECTATIONS_SCRIPT not in kept
@@ -165,7 +167,15 @@ def test_the_press_on_a_local_console_checks_keeps_and_draws_the_page_again(tmp_
     port = _free_port()
     config = tmp_path / "local.json"
     config.write_text(
-        json.dumps({"host": "127.0.0.1", "port": port, "store_root": str(root), "sign_in": {"enabled": False}}),
+        json.dumps(
+            {
+                "host": "127.0.0.1",
+                "port": port,
+                "store_root": str(root),
+                "sign_in": {"enabled": False},
+                "expectations_folder": str(EXPECT),
+            }
+        ),
         encoding="utf-8",
     )
     base = f"http://127.0.0.1:{port}"
@@ -189,7 +199,8 @@ def test_the_press_on_a_local_console_checks_keeps_and_draws_the_page_again(tmp_
             post(f"run={run.key}", json.dumps({"path": "relative.json"}).encode()),
         ]
         done = post(f"run={run.key}", json.dumps({"path": str(FILE)}).encode())
-        with urllib.request.urlopen(f"{base}/runs/{run.key}/case.html", timeout=limit(60)) as r:
+        #: The run's sealed What changed page is never drawn again: the rows are on its unsealed page.
+        with urllib.request.urlopen(f"{base}/runs/{run.key}/compared.html", timeout=limit(60)) as r:
             page = r.read().decode("utf-8")
     finally:
         c.stop()
@@ -205,7 +216,7 @@ def test_sabotage_rows_shown_without_their_label_are_named(store, monkeypatch, e
     from onetrace_console import expectations_after
 
     run = _stored(store)
-    expectations_after.check(store, run, str(FILE))
+    expectations_after.check(store, run, str(FILE), folder=str(EXPECT))
     monkeypatch.setattr(expectations_after, "LABEL", "checked")
     examined(1, "a section without its label")
     after = _text(_sections(run, store)["expectations-after"])
