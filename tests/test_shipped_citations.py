@@ -182,7 +182,9 @@ SPELLS_THE_FORMS = {
     "tests/test_no_internal_ids.py",
     "tests/test_user_facing_strings.py",
 }
-AS_RECORDED = ("tests/fixtures/spec/", "tests/scim_entra/")
+#: Data kept as it was recorded or delivered, its digests covering its bytes: the later-minor runs hold the public
+#: demo's own example text.
+AS_RECORDED = ("tests/fixtures/spec/", "tests/scim_entra/", "tests/fixtures/format07/runs/")
 
 
 def _exported_tests_and_tools() -> list[tuple[str, int, str]]:

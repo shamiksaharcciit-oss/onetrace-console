@@ -37,7 +37,8 @@ def total_problems(page: str, store) -> list[str]:
         f"{len(every)} {'incident' if len(every) == 1 else 'incidents'} raised from "
         f"{raised_from} of {runs} {'run' if runs == 1 else 'runs'}."
     )
-    found = re.search(r'<h1>Incidents</h1>\s*<p data-section="total">([^<]*)</p>', page)
+    #: The total is the line under the title, drawn as the page's sub line (1.0.1).
+    found = re.search(r'<h1>Incidents</h1>\s*<p (?:class="sub" )?data-section="total">([^<]*)</p>', page)
     if not found:
         return ["the page does not open with its total"]
     said = html.unescape(found.group(1))
@@ -126,5 +127,9 @@ def test_sabotage_the_total_from_the_per_rule_sum_is_named(two_rules, monkeypatc
 def test_sabotage_the_total_dropped_is_named(two_rules):
     from onetrace_console.incident_pages import render_incidents
 
-    page = re.sub(r'<p data-section="total">[^<]*</p>', "", render_incidents(two_rules, generated_at=GENERATED_AT))
+    page = re.sub(
+        r'<p (?:class="sub" )?data-section="total">[^<]*</p>',
+        "",
+        render_incidents(two_rules, generated_at=GENERATED_AT),
+    )
     assert total_problems(page, two_rules) == ["the page does not open with its total"]

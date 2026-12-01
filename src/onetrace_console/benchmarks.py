@@ -159,8 +159,13 @@ def badge(store, key: str) -> str:
 
 
 def mark_section(run, store, *, public: bool) -> str:
-    """The run's page: the badge and its note, and on a local console the mark or its undo."""
+    """The run's page: the badge and its note, and on a local console the mark or its undo. A run whose record
+    contradicts itself is not offered as a benchmark: no section, unless it is marked already."""
+    from onetrace_console import records
+
     m = mark_of(store, run.key)
+    if m is None and records.state(run, store) == records.NO:
+        return ""
     said = ""
     if m is not None:
         from onetrace_console.words import time_html

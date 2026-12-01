@@ -138,6 +138,8 @@ def unsealed_list(page: str) -> str:
 #: its output), the policy it was gated by, its gated steps' decisions, where it changed against a comparison, and an
 #: expectations file declared after the run.
 AS_AT = (
+    #: A record that does not hold up: the finding from the check's failing rows, as at sealing (`red_card`).
+    "red-finding",
     "what-changed",
     "verdict",
     "benchmark",
@@ -160,6 +162,8 @@ AS_AT = (
     "withheld",
     "unchecked",
     "neighbours",
+    #: Proof's four questions (`proof_questions`): read from this console's check, as the ladder is.
+    "questions",
 )
 #: The sections a sealed page draws that are the run's own record, fixed when the run was recorded (its head, its
 #: case and answer, its timeline, how to reproduce it, the plain-language account, what the page can't say, the
@@ -167,6 +171,14 @@ AS_AT = (
 #: `AS_AT`; tests/test_sealed_write_once.py holds that, so a new section can't slip onto a sealed page unlabelled.
 RECORD = (
     "run-head",
+    #: The stages the run's receipts declare, under its title (`run_head`).
+    "stages",
+    #: The rest of the head, in its closed fold (`run_head.ABOUT`).
+    "about-record",
+    #: The sections no run screen draws, in their fold, each keeping its own label (`full_record`).
+    "full-record",
+    #: What each model call's record leaves out, read from the record (`capture_limits`).
+    "capture-limits",
     "trail",
     "case",
     "answer",
@@ -179,9 +191,12 @@ RECORD = (
     "also",
     "views",
     "run-search",
+    #: How a stopped run was stopped (`stopped`): its receipts' own decision, outcome and reason.
+    "stopped",
 )
 #: Each one's name on the run's unsealed page.
 AS_AT_NAMES = {
+    "red-finding": "The finding from the record",
     "what-changed": "What changed? and the comparison it picks",
     "verdict": "The verdict against the reference",
     "benchmark": "The benchmark mark",
@@ -204,6 +219,8 @@ AS_AT_NAMES = {
     "withheld": "Why verdicts are withheld",
     "unchecked": "What wasn't checked",
     "neighbours": "Its neighbours",
+    #: Proof's four questions (`proof_questions`), read from this console's check, as the ladder is.
+    "questions": "The four questions",
 }
 COMPARED = "compared.html"
 AS_AT_LINE = "As at sealing, {at}."
@@ -272,11 +289,8 @@ def compared_body(*pages: str) -> str:
                 f'<div id="as-at-{name}" data-as-at-now="{name}"><h2>{escape(AS_AT_NAMES[name])}</h2>'
                 f"{page[start:end]}</div>"
             )
-    return (
-        f'<h1>{escape(COMPARED_TITLE)}</h1><p data-section="compared-lead">{escape(COMPARED_LEAD)}</p>'
-        + failing_html()
-        + "".join(parts)
-    )
+    #: The page's one heading is the run's (`investigate.head`), above this.
+    return f'<p data-section="compared-lead">{escape(COMPARED_LEAD)}</p>' + failing_html() + "".join(parts)
 
 
 #: The upgrade note: on the receipt page's help and in the release notes, the same lines.

@@ -45,7 +45,9 @@ _FORMAT_05_ONLY = re.compile(
     r'|<span[^>]* data-kinds="[^"]*">.*?</span>'
     r'|<section data-section="store-state">.*?</section>|<p class="sub" data-section="state-at-open".*?</p>'
     r'|<div data-section="state-at-open".*?</div>'
-    r'|<section data-section="code">.*?</section>|<p class="sub" data-section="rerun-parts".*?</p>',
+    r'|<section data-section="code">.*?</section>|<p class="sub" data-section="rerun-parts".*?</p>'
+    #: The code section's fold in the run's full record (`full_record`): its summary, the section's own heading.
+    r"|<summary>Code</summary>",
     re.S,
 )
 

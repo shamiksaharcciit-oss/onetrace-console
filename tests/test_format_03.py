@@ -580,10 +580,11 @@ def refused_problems(data: bytes, store, named: str) -> list[str]:
     return out
 
 
+#: A later 0.x minor is read as 0.6 (tests/test_format_07_later_minor.py); a draft minor or a new major is unknown.
 UNKNOWN = (
-    ("chain", "stage-receipt-chain/0.7"),
+    ("chain", "stage-receipt-chain/0.7-draft"),
     ("chain", "stage-receipt-chain/1.0"),
-    ("receipt", "stage-receipt/0.7"),
+    ("receipt", "stage-receipt/0.7-draft"),
     ("receipt", "stage-receipt/1.0"),
 )
 
@@ -614,10 +615,13 @@ def test_sabotage_a_store_that_takes_any_format_is_named(runs, store, monkeypatc
     monkeypatch.setattr(ingest, "MANIFEST_FORMATS", Any(ingest.MANIFEST_FORMATS))
     monkeypatch.setattr(ingest, "RECEIPT_FORMATS", Any(ingest.RECEIPT_FORMATS))
     examined(len(UNKNOWN), "deliveries in an unknown format, sabotaged store")
-    #: A minor the verifier reads (0.7) is held off by this store's lists alone: named.
+    #: A receipt minor the verifier reads but this store doesn't name (0.7-draft) is held off by the store's list alone:
+    #: named. The same minor on the chain is refused by the verifier's own veto even then. (The later-minor rule's own
+    #: sabotage is tests/test_format_07_later_minor.py's.)
     for part, fmt in UNKNOWN:
-        if fmt.endswith("/0.7"):
-            assert refused_problems(_unknown(runs["plain"], part, fmt), store, fmt) != [], fmt
+        if fmt.endswith("/0.7-draft"):
+            held_by_the_list = refused_problems(_unknown(runs["plain"], part, fmt), store, fmt) != []
+            assert held_by_the_list == (part == "receipt"), (part, fmt)
     #: A new major is refused by the verifier's own veto even then (`ingest`: "the verifier vetoes
     #: a format, whatever this store's list says").
     assert (
@@ -660,6 +664,8 @@ def earlier_reading(root: Path, store) -> dict:
             p.parent
             for g in ("examples/**/MANIFEST.json", "tests/fixtures/**/MANIFEST.json", ".sdk-fixtures/**/MANIFEST.json")
             for p in root.glob(g)
+            #: The later-minor runs (format 0.7, read as 0.6) are held by their own test, not this table's.
+            if "tests/fixtures/format07/" not in p.relative_to(root).as_posix()
         }
     )
     out = {}

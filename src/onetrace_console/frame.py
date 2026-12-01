@@ -105,6 +105,23 @@ ITEMS = (
     ("Settings", "/settings.html", "settings.html"),
 )
 POLICY = ("Policy", "/policy.html", "policy.html")
+#: Each item's line icon, a file under `static/icons/` the console ships and serves (`serve.STATIC_FILES`), drawn by
+#: the stylesheet in the link's own colour (`SIDEBAR_CSS`), so a link's markup is as it was.
+ICONS = {
+    "Overview": "overview",
+    "Runs": "runs",
+    "Pipelines": "pipelines",
+    "Comparisons": "comparisons",
+    "Incidents": "incidents",
+    "Authorization": "authorization",
+    "Settings": "settings",
+    "Policy": "policy",
+}
+#: The label heading the links.
+WORKSPACE = "Workspace"
+#: The foot's mode on a local console, and beside it on the demo's own build (`demo_store.BUILD_RECORD`).
+LOCAL_MODE = "Local mode"
+EXAMPLE_DATA = "example data"
 #: The page a person in no team is answered with, as served (`team_assign.no_team_page`): its frame has no run links.
 NO_TEAM_REL = "no-team"
 
@@ -216,14 +233,7 @@ PAGE_CSS = """
 .cp nav.pipeline-tabs{display:flex;flex-wrap:wrap;gap:6px 20px;border-bottom:1px solid var(--line);margin:8px 0 14px}
 .cp nav.pipeline-tabs a{padding:6px 2px;text-decoration:none;border-bottom:2px solid transparent}
 .cp nav.pipeline-tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
-.cp nav.trail{margin:8px 0 14px}
-.cp nav.trail ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px}
-.cp nav.trail li{flex:1 1 220px;min-width:0;overflow-wrap:anywhere;padding:6px 10px;border:1px solid var(--line);
-  border-radius:var(--r-card)}
-.cp nav.trail li[aria-current=step]{border-color:var(--ink)}
-.cp nav.trail .trail-name{display:block;font-weight:600}
-@media (max-width:600px){.cp nav.trail ol{flex-direction:column}}
-.cp section.finding-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+.cp section.finding-card{background:var(--surface);border:1px solid var(--ink-faint);border-radius:var(--r-card);
   padding:10px 14px;margin:10px 0;overflow-wrap:anywhere}
 .cp section.finding-card p{margin:4px 0}
 .cp section.finding-card .card-tag{font-size:var(--fs-small);color:var(--ink-muted)}
@@ -443,6 +453,93 @@ PAGE_CSS = """
 .cp [data-admin] code{overflow-wrap:anywhere}
 .cp ul.admin-list code{word-break:break-all}
 """
+#: The trail's rules (`trail`), not under the content block (`.cp`): on a sealed page the trail sits outside it.
+TRAIL_CSS = """
+nav.trail{margin:8px 0 14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+  padding:6px}
+nav.trail ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+nav.trail li{display:flex;align-items:flex-start;gap:10px;min-width:0;overflow-wrap:anywhere;padding:8px 10px;
+  border-radius:calc(var(--r-card) - 2px)}
+nav.trail li[aria-current=step]{background:var(--neu-bg)}
+nav.trail .trail-num{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+  font-size:12px;font-weight:650;border:1.5px solid var(--line-strong);color:var(--ink-muted);background:var(--surface)}
+nav.trail li[aria-current=step] .trail-num{border-color:var(--ink);color:var(--ink);
+  box-shadow:0 0 0 4px var(--line-soft)}
+nav.trail .trail-txt{min-width:0}
+nav.trail .trail-name{display:block;font-weight:600}
+nav.trail .trail-status{display:block;font-size:var(--fs-small);color:var(--ink-muted)}
+@media (max-width:600px){nav.trail ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+"""
+#: The sidebar as the mockups draw it: the mark before the brand's words, the label, an icon before each link, the
+#: count beside Incidents, a compact list, and a rule at its edge in either theme. Every colour is a skin token: the
+#: mark and the foot's dot in the navigation's own inks.
+SIDEBAR_CSS = """
+nav.frame{border-right:1px solid var(--line)}
+nav.frame .brand{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-weight:400;
+  font-size:var(--fs-body);padding:0 12px 18px}
+nav.frame .brand::before{content:"";flex:none;width:18px;height:18px;background:var(--nav-on-ink);
+  -webkit-mask:url(/static/icons/mark.svg) center/contain no-repeat;mask:url(/static/icons/mark.svg) center/contain no-repeat}
+nav.frame .nav-label{margin:0;padding:0 12px 6px;font-size:var(--fs-small);letter-spacing:.06em;
+  text-transform:uppercase;color:var(--nav-ink-faint);background:var(--nav-bg)}
+:is(nav.frame>a,nav.frame [data-frame-fold=menu]>a){display:flex;align-items:center;gap:10px;padding:6px 12px}
+:is(nav.frame>a,nav.frame [data-frame-fold=menu]>a)::before{content:"";flex:none;width:16px;height:16px;
+  background:currentColor}
+nav.frame .nav-count{display:block;text-align:right;margin:-34px 12px 0 0;height:34px;line-height:34px;
+  font-size:var(--fs-small);color:var(--nav-ink-faint);pointer-events:none}
+nav.frame a[aria-current]+.nav-count{color:var(--nav-on-ink)}
+nav.frame .frame-fold[popovertarget=frame-menu]::before{content:"";display:inline-block;width:16px;height:16px;
+  margin-right:6px;vertical-align:-3px;background:currentColor;
+  -webkit-mask:url(/static/icons/menu.svg) center/contain no-repeat;mask:url(/static/icons/menu.svg) center/contain no-repeat}
+nav.frame footer>div:first-child{display:flex;align-items:center;margin:0 0 8px;padding:8px 10px;border:1px solid var(--nav-on-bg);border-radius:var(--r-card)}
+nav.frame footer>div:first-child::before{content:"";flex:none;width:7px;height:7px;margin-right:8px;border-radius:50%;background:var(--cc-bg);box-shadow:0 0 0 2px var(--cc-ink)}
+"""
+
+
+#: Every pill and chip stands apart from the surface around it by its edge, a 1 px outline in its own ink, which reads
+#: at least 3:1 on the page and the card surface in both themes (WCAG 2.2 AA, `tools/layout_check.py`). An outline,
+#: inside the box, so nothing moves. And the sealed sidebar's sealing note, in the sidebar's faint ink on it.
+EDGE_CSS = """
+:is(.pill,.chip,[data-pill],[data-chip]){outline:1px solid currentColor;outline-offset:-1px}
+nav.frame p[data-sealed-frame]{color:var(--nav-ink-faint);background:var(--nav-bg)}
+"""
+
+
+#: The top bar on a served page: a bar across the content under the top-right controls (`jump_to`, fixed at 761 px
+#: and wider, where the content keeps 64 px clear for them), a rule below it, and the console page's breadcrumb in it,
+#: in the small monospace face, wrapping before it reaches the controls (about 330 px wide; 380 kept clear), from
+#: 1100 px: narrower, it keeps its place under the bar. The breadcrumb keeps its place in the page;
+#: only its place on the screen moves: 64 px of clearance and `.cp`'s 26 px padding above it, 73 px back up puts it
+#: 17 px from the top, and 27 px below it puts what follows 26 px under the bar, as before. A run's sealed page carries
+#: the same bar (`fill_sealed`), its breadcrumb in the run's head, placed alike.
+TOP_BAR_CSS = """
+@media (min-width:761px){
+.shell:has(nav.frame [data-frame=top])>main{position:relative}
+.shell:has(nav.frame [data-frame=top])>main::before{content:"";position:absolute;left:0;right:0;top:0;height:54px;
+  background:var(--surface);border-bottom:1px solid var(--line)}
+}
+@media (min-width:1100px){
+.shell:has(nav.frame [data-frame=top])>main>.cp>p.crumbs[data-section=crumbs]{position:relative;z-index:1;
+  margin:-73px 0 27px;max-width:calc(100% - 380px);font-family:var(--font-mono);font-size:var(--fs-small)}
+.shell:has(nav.frame [data-frame=top])>main.page [data-section=run-head]>p.crumbs{position:relative;z-index:1;
+  margin:-73px 0 27px;max-width:calc(100% - 380px);font-family:var(--font-mono);font-size:var(--fs-small)}
+}
+"""
+
+
+def _icon_rule(label: str, href: str) -> str:
+    """One item's icon: by its href as served, and by the file name an export links it as (`export_static`)."""
+    url = f"/static/icons/{ICONS[label]}.svg"
+    exported = "home.html" if href == "/" else href.rsplit("/", 1)[-1] + ("" if "." in href else ".html")
+    #: A link in the menu's fold, or one drawn straight in the frame (as it was before it folded): the same icon.
+    pick = ":is(nav.frame>a,nav.frame [data-frame-fold=menu]>a)"
+    return (
+        f'{pick}[href="{href}"]::before,{pick}[href$="/{exported}"]::before,{pick}[href="{exported}"]::before'
+        f"{{-webkit-mask:url({url}) center/contain no-repeat;mask:url({url}) center/contain no-repeat}}\n"
+    )
+
+
+SIDEBAR_CSS += "".join(_icon_rule(label, href) for label, href, _page in (*ITEMS, POLICY))
+
 
 #: The one chip (0.1.1's one shared style). Every state chip, wherever a page draws it -- the console's
 #: pills, the run ladder's rung states, a stage page's two badges, the "No records" chip -- has
@@ -511,6 +608,10 @@ CHIP_CSS = (
     #: run's id, and a long command, breaking where they must (copied, the same characters).
     f".cp [data-attention]>.value .rel{{display:block;text-align:right}}\n"
     f".shell .page table.timeline .mono{{overflow-wrap:anywhere}}\n"
+    #: A run's graph as a table (its Proof view): its node names are long words, so on a phone the table keeps the
+    #: window's width and its cells break anywhere.
+    f"@media (max-width:599px){{.shell .page table[data-section=graph-nodes]{{table-layout:fixed;width:100%}}\n"
+    f".shell .page table[data-section=graph-nodes] :is(th,td){{overflow-wrap:anywhere}}}}\n"
     #: onetrace 0.5.0's parts on a run's page (the viewer's): code in them breaks anywhere at 390.
     f".shell .page .onedoor code,.shell .page .span-context code,.shell .page .nesting code{{overflow-wrap:anywhere}}\n"
     f".shell .page .expectations li,.shell .page .expectations p,.shell .page [data-tokenizer-pick],"
@@ -602,7 +703,7 @@ button.btn-primary{color:var(--accent-ink);background:var(--accent);border:1px s
 button.btn-primary:hover{color:var(--accent-ink);background:var(--ink);border-color:var(--ink)}
 button.btn-primary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button.btn-primary:disabled{color:var(--ink-faint);background:var(--surface);border-color:var(--line-strong);cursor:default}
-button.btn-secondary{color:var(--ink);background:var(--surface);border:1px solid var(--line-strong)}
+button.btn-secondary{color:var(--ink);background:var(--surface);border:1px solid var(--ink-faint)}
 button.btn-secondary:hover{color:var(--ink);background:var(--surface-sunk)}
 button.btn-secondary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button.btn-secondary:disabled{color:var(--ink-faint);background:var(--surface);cursor:default}
@@ -616,7 +717,7 @@ a.btn-primary[href],a.btn-secondary[href]{display:inline-block;font:inherit;bord
   padding:4px 12px;text-decoration:none;cursor:pointer}
 a.btn-primary[href]{color:var(--accent-ink);background:var(--accent);border:1px solid var(--accent);font-weight:600}
 a.btn-primary[href]:hover{color:var(--accent-ink);background:var(--ink);border-color:var(--ink)}
-a.btn-secondary[href]{color:var(--ink);background:var(--surface);border:1px solid var(--line-strong)}
+a.btn-secondary[href]{color:var(--ink);background:var(--surface);border:1px solid var(--ink-faint)}
 a.btn-secondary[href]:hover{color:var(--ink);background:var(--surface-sunk)}
 a.btn-primary[href]:focus-visible,a.btn-secondary[href]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 a.btn-primary[href][aria-busy=true],a.btn-secondary[href][aria-busy=true]{color:var(--ink-faint);
@@ -639,7 +740,7 @@ input:not([type=hidden],[type=checkbox],[type=radio]),select,textarea{color:var(
 FOLD_CSS = """
 @media (min-width:1024px){nav.frame .frame-fold{display:none}nav.frame [data-frame-fold]{display:contents}
 }
-@media (max-width:1023px){nav.frame{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px}
+@media (max-width:1023px){nav.frame{flex-direction:row;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:8px;padding:10px 14px}
 nav.frame .brand{padding:0 6px 0 0;margin-right:auto}
 nav.frame .settings{position:static}
 nav.frame .frame-fold{font:inherit;font-size:var(--fs-small);color:var(--nav-ink);background:var(--nav-bg);
@@ -649,7 +750,7 @@ nav.frame .frame-fold:focus-visible{outline:2px solid var(--nav-on-ink);outline-
 nav.frame [data-frame-fold]:popover-open{position:fixed;inset:auto;top:0;left:0;right:0;margin:0;
   max-height:100vh;overflow:auto;background:var(--nav-bg);color:var(--nav-ink);
   border:0;border-bottom:1px solid var(--nav-ink-faint);padding:14px;display:flex;flex-direction:column;gap:4px}
-nav.frame [data-frame-fold=menu] footer{margin-top:8px}
+:is(nav.frame>footer,nav.frame [data-frame-fold=menu] footer){margin-top:8px}
 }
 @media (max-width:599px){
 .shell .card.grid{grid-template-columns:minmax(0,1fr)}
@@ -722,18 +823,42 @@ def stylesheet() -> bytes:
         f"font-display:swap;src:url(/static/fonts/{name}) format('woff2');unicode-range:{chars}}}\n"
         for name, (family, weight, chars) in _FACES.items()
     )
+    from onetrace_console import page_head
+    from onetrace_console.ai_card import CSS as AI_CARD_CSS
+    from onetrace_console.authorization_list import CSS as AUTH_LIST_CSS
+    from onetrace_console.bisect_page import CSS as BISECT_CSS
     from onetrace_console.busy_script import BUSY_CSS
+    from onetrace_console.capture_limits import CSS as CAPTURE_CSS
     from onetrace_console.compare_view import COMPARE_PAGE_CSS
     from onetrace_console.explain import EXPLAIN_CSS
     from onetrace_console.explain_setup import SETUP_CSS
+    from onetrace_console.finding_card import CSS as FINDING_CSS
+    from onetrace_console.full_record import CSS as FULL_RECORD_CSS
+    from onetrace_console.incident_pages import CSS as INCIDENTS_CSS
     from onetrace_console.info_mark import INFO_CSS
+    from onetrace_console.investigate import CSS as INVESTIGATE_CSS
+    from onetrace_console.jump_to import CSS as JUMP_CSS
+    from onetrace_console.memory_graph_svg import CSS as LINEAGE_CSS
+    from onetrace_console.memory_tab import CSS as MEMORY_TAB_CSS
     from onetrace_console.model_call_pages import MODEL_CALL_PAGES_CSS
+    from onetrace_console.next_bar import CSS as NEXT_BAR_CSS
+    from onetrace_console.noise_pages import CSS as NOISE_CSS
+    from onetrace_console.pipeline_pages import CSS as PIPELINE_RUNS_CSS
+    from onetrace_console.proof_questions import CSS as QUESTIONS_CSS
+    from onetrace_console.record_pills import CSS as PILLS_CSS
+    from onetrace_console.red_card import CSS as RED_CARD_CSS
     from onetrace_console.run_head import HEAD_CSS
+    from onetrace_console.run_strip import CSS as RUN_STRIP_CSS
     from onetrace_console.service_link import ACROSS_CSS
     from onetrace_console.settings_menu import SETTINGS_CSS
+    from onetrace_console.settings_page import CSS as SETTINGS_PAGE_CSS
     from onetrace_console.short_answer import SHORT_CSS
+    from onetrace_console.step_panel import CSS as STEP_PANEL_CSS
+    from onetrace_console.stopped import CSS as STOPPED_CSS
     from onetrace_console.token_levels import TOKEN_LEVELS_CSS
+    from onetrace_console.verification_panels import CSS as PANELS_CSS
     from onetrace_console.views import VIEWS_CSS
+    from onetrace_console.what_changed import CSS as NONE_CARD_CSS
 
     return (
         faces
@@ -746,6 +871,33 @@ def stylesheet() -> bytes:
         + CSS
         + FRAME_CSS
         + PAGE_CSS
+        + TRAIL_CSS
+        + SIDEBAR_CSS
+        + TOP_BAR_CSS
+        + PILLS_CSS
+        + FINDING_CSS
+        + RUN_STRIP_CSS
+        + STEP_PANEL_CSS
+        + NEXT_BAR_CSS
+        + QUESTIONS_CSS
+        + NONE_CARD_CSS
+        + LINEAGE_CSS
+        + AUTH_LIST_CSS
+        + page_head._css()
+        + PIPELINE_RUNS_CSS
+        + BISECT_CSS
+        + NOISE_CSS
+        + INCIDENTS_CSS
+        + SETTINGS_PAGE_CSS
+        + MEMORY_TAB_CSS
+        + FULL_RECORD_CSS
+        + PANELS_CSS
+        + AI_CARD_CSS
+        + RED_CARD_CSS
+        + CAPTURE_CSS
+        + EDGE_CSS
+        + INVESTIGATE_CSS
+        + STOPPED_CSS
         + CHIP_CSS
         + BUTTON_CSS
         + BUSY_CSS
@@ -766,6 +918,7 @@ def stylesheet() -> bytes:
         + SETUP_CSS
         + INFO_CSS
         + SETTINGS_CSS
+        + JUMP_CSS
         + NARROW_CSS
     ).encode("utf-8")
 
@@ -878,7 +1031,9 @@ def _footer(mode: str, setup_link: bool = False, team: str = "") -> str:
     )
 
 
-def footer(user: str | None, *, public: bool = False, setup_link: bool = False, team: str = "") -> str:
+def footer(
+    user: str | None, *, public: bool = False, setup_link: bool = False, team: str = "", example: bool = False
+) -> str:
     """An unsealed page's footer, filled as it is served: the session and the version; on a local
     console as it serves the page (`setup_link`), the link to the setup page. Never on a public
     console, nor on an export, whose pages are files."""
@@ -886,17 +1041,55 @@ def footer(user: str | None, *, public: bool = False, setup_link: bool = False, 
 
     if public:
         return _footer(FOOTER_MODE)
-    return _footer("Local mode" if user is None else f"Signed in as {escape(user)}", setup_link, team)
+    #: `example`: the store is the demo's own build (`is_demo_build`), its runs the demo's examples.
+    mode = (
+        (f"{LOCAL_MODE} · {EXAMPLE_DATA}" if example else LOCAL_MODE)
+        if user is None
+        else f"Signed in as {escape(user)}"
+    )
+    return _footer(mode, setup_link, team)
 
 
-def sealed_footer(sign_in: bool, *, public: bool = False, team: str = "") -> str:
+def is_demo_build(store) -> bool:
+    """Whether `store` is the demo's own build: its folder holds the demo builder's record, and the demo's trust file
+    there is byte for byte the one it records (`demo_store.check_build_record`)."""
+    from onetrace_console import demo_store
+
+    #: A team's view of a store (it has no root), or no store: not the demo's own build as such.
+    if store is None or not hasattr(store, "root"):
+        return False
+    folder = Path(store.root).parent.parent
+    if not (folder / demo_store.BUILD_RECORD).is_file():
+        return False
+    try:
+        return demo_store.check_build_record(folder, only=("trust.json",)) == []
+    except Exception:  # noqa: BLE001 - a record that can't be read vouches for nothing
+        return False
+
+
+def counts(store) -> dict[str, int]:
+    """{item: its count}: Incidents', every incident the rules raise from the stored runs, as its page lists them.
+    Empty with no store to read, or where it can't be read: no count is drawn rather than a guess."""
+    if store is None:
+        return {}
+    from onetrace_console.incidents import derive
+
+    try:
+        return {"Incidents": len(derive(store))}
+    except Exception:  # noqa: BLE001 - a count that can't be read is left out; the page itself says why
+        return {}
+
+
+def sealed_footer(sign_in: bool, *, public: bool = False, team: str = "", example: bool = False) -> str:
     """A sealed page's footer, filled as it is rendered: the configuration and the version, never
-    a user; in a team's set, its team, never the person."""
+    a user; in a team's set, its team, never the person. `example`: the store is the demo's own build
+    (`is_demo_build`), said as the served pages' foot says it (`footer`)."""
     from onetrace_console.public import FOOTER_MODE
 
     if public:
         return _footer(FOOTER_MODE)
-    return _footer("Sign-in required" if sign_in else "Local mode", team=team_line(team) if team else "")
+    mode = "Sign-in required" if sign_in else (f"{LOCAL_MODE} · {EXAMPLE_DATA}" if example else LOCAL_MODE)
+    return _footer(mode, team=team_line(team) if team else "")
 
 
 def banner() -> str:
@@ -930,14 +1123,32 @@ def _fold(which: str, words: str, inner: str) -> str:
     )
 
 
-def nav(rel: str, *, onedoor: bool, foot: str, public: bool = False, settings: str = "") -> str:
+def nav(
+    rel: str,
+    *,
+    onedoor: bool,
+    foot: str,
+    public: bool = False,
+    settings: str = "",
+    keys: str = "",
+    counted: dict[str, int] | None = None,
+) -> str:
+    """The frame's navigation. `keys`: a served page's Copy link, keys' button and Jump to (`jump_to.controls`), at the
+    top right before the settings button, the keys' sheet outside the menu's fold; a sealed page's frame is drawn with
+    none, as it was."""
     here = _current(rel)
     #: A person in no team sees one page whatever they ask for: no link that leads back to it.
     links = (
         ""
         if rel == NO_TEAM_REL
-        else "".join(
+        else f'<p class="nav-label" data-frame="label">{escape(WORKSPACE)}</p>'
+        + "".join(
             f'<a href="{href}"{' aria-current="page"' if label == here else ""}>{label}</a>'
+            + (
+                f'<span class="nav-count" data-frame="count">{(counted or {})[label]}</span>'
+                if label in (counted or {})
+                else ""
+            )
             for label, href, _ in items(onedoor)
         )
     )
@@ -945,7 +1156,14 @@ def nav(rel: str, *, onedoor: bool, foot: str, public: bool = False, settings: s
     from onetrace_console.public import BANNER
 
     folded = _fold("banner", BANNER.split(". ")[0] + ".", banner()) if public else ""
-    return f'<div class="brand">onetrace</div>{settings}{folded}{_fold("menu", MENU, links + foot)}'
+    if not keys:
+        return f'<div class="brand">onetrace</div>{settings}{folded}{_fold("menu", MENU, links + foot)}'
+    #: A served page: the top bar's right (the row, then the settings button), and the keys' sheet outside the fold.
+    from onetrace_console.jump_to import overlay, top
+
+    return (
+        f'<div class="brand">onetrace</div>{top(keys, settings)}{folded}{_fold("menu", MENU, links + foot)}{overlay()}'
+    )
 
 
 #: A form's CSRF field on a drawn page, left empty when it is drawn and filled with the session's token
@@ -977,10 +1195,13 @@ def fill(
     store=None,
     csrf: str | None = None,
     team: str = "",
+    keys: bool = True,
 ) -> bytes:
     """An unsealed page with its frame filled as it is served, or the page unchanged when it has
     no empty frame -- a sealed page, whose frame was filled before its seal. `csrf`: the signed-in
-    session's token, for the settings menu's Sign out."""
+    session's token, for the settings menu's Sign out. `keys`: Jump to, the keys' list and Copy link
+    (`jump_to`), on a page the console serves; a static export's files have no console to answer them."""
+    from onetrace_console import record_pills
     from onetrace_console.viewer.page import FRAME_NAV
 
     marker = FRAME_NAV.encode("utf-8")
@@ -999,13 +1220,28 @@ def fill(
             nav(
                 rel,
                 onedoor=onedoor,
-                foot=footer(user, public=public, setup_link=setup_link, team=team),
+                foot=footer(
+                    user,
+                    public=public,
+                    setup_link=setup_link,
+                    team=team,
+                    example=not public and is_demo_build(store),
+                ),
                 public=public,
                 settings=settings,
+                counted=counts(store),
+                #: A run's own page: its record's pills first in the row (`record_pills`).
+                keys="" if rel == NO_TEAM_REL or not keys else record_pills.for_page(rel, store) + _keys(rel),
             ).encode("utf-8"),
         ).decode("utf-8"),
         public=public,
     ).encode("utf-8")
+
+
+def _keys(rel: str) -> str:
+    from onetrace_console.jump_to import controls
+
+    return controls(rel)
 
 
 # ------------------------------------------------------------------- sealed pages
@@ -1024,6 +1260,9 @@ class Rendering:
     tokenizers: tuple = ()
     #: The close-call flag's margin, in nats (`config.close_call_margin`).
     close_call_margin: float = 1.0
+    #: The store drawn is the demo's own build (`is_demo_build`) on a local console: its pipelines are named as the
+    #: public build names them (`pipeline_pages.name`).
+    demo_build: bool = False
     #: The team whose set is drawn; "" for the all-teams set and a console without teams.
     team: str = ""
 
@@ -1041,6 +1280,7 @@ def rendering(
     tokenizers: tuple = (),
     close_call_margin: float = 1.0,
     team: str = "",
+    demo_build: bool = False,
 ):
     """`with rendering(...)`: sealed pages drawn inside are framed, under this configuration.
     The server renders every page inside one; outside it -- a caller with no console around it --
@@ -1054,6 +1294,7 @@ def rendering(
             tokenizers=() if public else tuple(tokenizers),
             close_call_margin=float(close_call_margin),
             team=team,
+            demo_build=demo_build and not public,
         )
     )
     try:
@@ -1078,6 +1319,12 @@ def close_call_margin() -> float:
     """The close-call flag's margin for a render now; 1.0 outside a render."""
     r = _RENDERING.get()
     return r.close_call_margin if r is not None else 1.0
+
+
+def rendering_demo_build() -> bool:
+    """Whether the render now is of the demo's own build, on a local console (`Rendering.demo_build`)."""
+    r = _RENDERING.get()
+    return bool(r is not None and r.demo_build)
 
 
 def rendering_public() -> bool:
@@ -1105,11 +1352,14 @@ def fingerprint_covers() -> str:
     return f'<p data-fingerprint-covers="">{escape(FINGERPRINT_COVERS)}</p>'
 
 
-def fill_sealed(page: str, rel: str, *, sealed_at: str = "", sealed: bool = True) -> str:
+def fill_sealed(page: str, rel: str, *, sealed_at: str = "", sealed: bool = True, store=None) -> str:
     """Fill a sealed page's frame BEFORE it is sealed, so its fingerprint covers the
     frame and the page is served as written. A page drawn outside `rendering` has no frame.
     `sealed_at`: when it is sealed, said in its frame; beside its fingerprint, what the fingerprint covers.
-    `sealed=False`: a page that carries the frame but is not sealed (a runs list), with neither."""
+    `sealed=False`: a page that carries the frame but is not sealed (a runs list), with neither.
+    `store`: a run's page, given its store, carries the top bar as a served page does: the record's pills, Copy link,
+    the keys' button and Jump to (`record_pills`, `jump_to`). Not a local console's settings button: what it says is
+    read as a page is served, and a sealed page is not drawn again."""
     from onetrace_console.viewer.page import FRAME_NAV
     from onetrace_console.viewer.slot import SLOT
     from onetrace_console.words import time_html
@@ -1129,12 +1379,19 @@ def fill_sealed(page: str, rel: str, *, sealed_at: str = "", sealed: bool = True
         from onetrace_console.search_engines import with_noindex
 
         page = with_noindex(page)
-    foot = sealed_footer(r.sign_in, public=r.public, team=r.team)
+    foot = sealed_footer(r.sign_in, public=r.public, team=r.team, example=not r.public and is_demo_build(store))
     if sealed and sealed_at:
+        #: In the foot, under the mode's box: the sealed sidebar looks as the served one does, this line its addition.
         line = escape(SEALED_FRAME).replace("{at}", time_html(sealed_at), 1)
-        foot = f'<p data-sealed-frame="">{line}</p>' + foot
+        mode_end = foot.index("</div>") + len("</div>")
+        foot = foot[:mode_end] + f'<p data-sealed-frame="">{line}</p>' + foot[mode_end:]
+    keys = ""
+    if store is not None and rel != NO_TEAM_REL:
+        from onetrace_console import record_pills
+
+        keys = record_pills.for_page(rel, store) + _keys(rel)
     return with_busy(
-        page.replace(FRAME_NAV, nav(rel, onedoor=r.onedoor, foot=foot, public=r.public)),
+        page.replace(FRAME_NAV, nav(rel, onedoor=r.onedoor, foot=foot, public=r.public, keys=keys)),
         public=r.public,
     )
 

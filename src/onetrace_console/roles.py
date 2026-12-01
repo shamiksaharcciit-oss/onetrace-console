@@ -378,3 +378,9 @@ _DRAWN_LATER = (
 )
 _VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, *(re.compile(p) for p in _DRAWN_LATER))
 _GET_TEAM_RULES.update(dict.fromkeys(_DRAWN_LATER, SCOPED_BY_RUN))
+#: Jump to (`jump_to`): a read of the index, drawn as asked, scoped by run as Runs and Search are; and the keyboard
+#: shortcuts' page, which reads no run. Added here, at the file's end, and not in the table above: the intake note
+#: (docs/intake.md) names this file's lines, and none of them moves.
+_VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, re.compile(r"^jump$"), re.compile(r"^shortcuts$"))
+_GET_TEAM_RULES[r"^jump$"] = SCOPED_BY_RUN
+_GET_TEAM_RULES[r"^shortcuts$"] = DRAWS_NOTHING

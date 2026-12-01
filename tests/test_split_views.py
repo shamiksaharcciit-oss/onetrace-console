@@ -267,7 +267,7 @@ def test_a_run_that_couldn_t_be_checked_is_red_and_withheld(tmp_path, examined):
 
 
 def _head(page: str) -> str:
-    return re.search(r'<section data-section="run-head">.*?</nav></section>', page, re.S).group(0)
+    return re.search(r'<section data-section="run-head">.*?</nav></details></section>', page, re.S).group(0)
 
 
 def _lead(proof: str) -> str:
@@ -420,7 +420,10 @@ def test_a_red_run_s_comparison_and_declined_chips_are_on_proof_only(built, exam
     what, proof = views.split(planted, "run", "case.html", "proof.html", views.RUN_SAID["no"], "no")
     examined(len(found), "chips planted")
     assert set(found) == {"declined", "comparison"} and chips not in whole and chips in planted
-    assert chips in proof and 'class="chips"' not in what and 'class="pill' not in _head(what).split("<ul")[0]
+    #: The record's own chip stays beside the title on both views (`record_pills.record_chip`): it is the record check's,
+    #: not read from the record's contents.
+    bare = re.sub(r'<span class="pill [a-z-]+" data-chip="record">.*?</span>', "", _head(what).split("<ul")[0])
+    assert chips in proof and 'class="chips"' not in what and 'class="pill' not in bare
     assert kept_problems(planted, what, proof, "Contradicts its record") == []
 
 

@@ -74,6 +74,34 @@ MARGIN = 12
 #: BOX_W less 10px each side); the name is never cut. Four boxes and their gaps fit a 1280 page.
 LABEL_MAX = 19
 
+#: Each state's icon, drawn in a 16-unit square in the current colour, for the eye only: the state's words are always
+#: beside it. The console's step path draws the same (`run_strip`).
+ICON_SIZE = 16
+ICONS = {
+    "page": '<path d="M4.5 2.5h5L12 5v8.5H4.5zM9.5 2.5V5H12" fill="none" stroke="currentColor" stroke-width="1.5" '
+    'stroke-linejoin="round"/>',
+    "tick": '<path d="M4 8.5l2.5 2.5L12 5.5" fill="none" stroke="currentColor" stroke-width="1.8" '
+    'stroke-linecap="round" stroke-linejoin="round"/>',
+    "bolt": '<path d="M9 1.5L4 9h3.5L7 14.5 12 7H8.5z" fill="currentColor"/>',
+    "no-entry": '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/>'
+    '<path d="M4.1 11.9L11.9 4.1" stroke="currentColor" stroke-width="1.5"/>',
+    "empty": '<circle cx="8" cy="8" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" '
+    'stroke-dasharray="2 2"/>',
+    "question": '<path d="M6 6.2a2 2 0 1 1 2.8 1.8c-.6.3-.8.7-.8 1.3v.4" fill="none" stroke="currentColor" '
+    'stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="12.2" r=".9" fill="currentColor"/>',
+}
+#: A state's words, as the pages name it, and its icon.
+STATE_ICONS = {
+    "Same": "tick",
+    "Same again": "tick",
+    "First difference": "bolt",
+    "Changed after it": "bolt",
+    "Couldn't check": "question",
+    "Noise only": "page",
+    "Refused": "no-entry",
+    "Did not run": "empty",
+}
+
 
 @dataclass(frozen=True, slots=True)
 class GraphNode:
@@ -366,7 +394,7 @@ def svg(layout: Layout, esc=escape) -> str:
         #: its <title> and in the page's own table.
         names = _label_lines(b.label)
         top = b.y + 14 + LABEL_LINE_H - 4
-        chip = ""
+        chip = icon = ""
         below = top + (layout.label_lines - 1) * LABEL_LINE_H + 6
         if b.tags:
             words = b.tags[0]
@@ -374,6 +402,13 @@ def svg(layout: Layout, esc=escape) -> str:
             chip = (f'<rect class="chip" x="{b.x + 10}" y="{below}" width="{w}" height="{CHIP_H}" '
                     f'rx="{CHIP_H // 2}"/><text class="chip" x="{b.x + 10 + CHIP_PAD}" '
                     f'y="{below + CHIP_H - 6}">{esc(_short(words, STATE_MAX))}</text>')
+            named = STATE_ICONS.get(words)
+            if named:
+                #: The state's icon at the chip's row, against the box's right edge, clear of the chip's words;
+                #: drawn after the box's lines.
+                icon = (f'<g class="state-icon" data-icon="{named}" aria-hidden="true" '
+                        f'transform="translate({b.x + BOX_W - 10 - ICON_SIZE},{below + (CHIP_H - ICON_SIZE) // 2})">'
+                        f'{ICONS[named]}</g>')
         after = below + (CHIP_H + 8 if layout.chip else 0) - 4
         lines = _drawn_lines(b.tags, b.quoted, layout.tag_lines)
         states = "".join(
@@ -388,7 +423,7 @@ def svg(layout: Layout, esc=escape) -> str:
             f'rx="10"{dash}/><title>{esc(title)}</title>'
             + "".join(f'<text class="name" x="{b.x + 10}" y="{top + i * LABEL_LINE_H}">{esc(name)}</text>'
                       for i, name in enumerate(names))
-            + f'{chip}{states}{closing}')
+            + f'{chip}{states}{icon}{closing}')
     parts.append("</svg>")
     return "".join(parts)
 

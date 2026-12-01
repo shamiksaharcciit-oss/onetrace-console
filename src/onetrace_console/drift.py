@@ -206,8 +206,8 @@ def render_drift(
         + "</p>"
     )
     body = [
-        '<p class="crumbs" data-section="crumbs"><a href="home.html">Overview</a> / '
-        f'<a href="{_tag(pipeline_href(label))}">{escape(label)}</a> / Drift</p>',
+        '<p class="crumbs" data-section="crumbs"><a href="pipelines.html">Pipelines</a> / '
+        f'<a href="{_tag(pipeline_href(label))}">{named(pipeline)}</a> / Drift</p>',
         f"<h1>Drift · {named(pipeline)}</h1>",
         f'<p data-section="what">{len(pipeline.runs)} runs, oldest first as this console received '
         f"them, {escape(HOW[against])}, as <code>onetrace drift</code> reports it. This console "

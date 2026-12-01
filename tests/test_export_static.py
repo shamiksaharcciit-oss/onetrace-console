@@ -160,7 +160,8 @@ def test_every_exported_page_is_the_served_page_less_the_rewrite_and_the_banner(
             continue
         if rel.endswith(".css"):
             #: The stylesheet's only change: its fonts, from the site's root to beside it.
-            assert got.decode() == want.decode().replace("url(/static/fonts/", "url(fonts/"), rel
+            #: The stylesheet's own files (the fonts, and from 1.0.1 the sidebar's icons) made relative to it.
+            assert got.decode() == want.decode().replace("url(/static/", "url("), rel
             continue
         page = _unbanner(got.decode("utf-8"))
         #: A file is not to be indexed (`search_engines`): its one `noindex`, and otherwise the page as served.
@@ -182,6 +183,17 @@ def test_every_exported_page_is_the_served_page_less_the_rewrite_and_the_banner(
         from onetrace_console.export_static import without_run_tools
 
         served_page = without_run_tools(served_page)
+        #: A console serves Jump to, the keys' list and Copy link (`jump_to`), with their script; a file has none.
+        from onetrace_console.jump_to import SCRIPT as KEYS_SCRIPT
+
+        served_page = re.sub(r'<div data-frame="keys">.*?</div>', "", served_page, flags=re.S).replace(KEYS_SCRIPT, "")
+        served_page = re.sub(r'<div id="frame-keys" popover data-frame-keys>.*?</p></div>', "", served_page, flags=re.S)
+        #: A run's page carries its record's pills in the top bar (`record_pills`, 1.0.1); a file has no top bar.
+        served_page = re.sub(
+            r'<p class="record-pills" data-frame="pills">.*?</p>', "", served_page, count=1, flags=re.S
+        )
+        #: The top bar's right holds only the pills, the row and the settings menu, all left out above.
+        served_page = served_page.replace('<div class="top" data-frame="top"></div>', "")
         #: Compare, which asks a console, is shown disabled in a file (console 0.7.0).
         from onetrace_console.compare_script import exported as compare_exported
 
@@ -191,6 +203,15 @@ def test_every_exported_page_is_the_served_page_less_the_rewrite_and_the_banner(
         #: The one part drawn otherwise: a comparison's explanation panel, its place only on a file
         #: (no button, no script), where the console serves its presses.
         page, served_page, mine = _without_explain(page), _without_explain(served_page), _explain(page)
+        #: The run's Investigate page's AI reading card, drawn otherwise on a file: with no console to answer it, it says
+        #: Explain is not set up and offers nothing (`ai_card`), where a local console links to Explain's page.
+        card = re.search(r'<section class="ai-card" data-section="ai-card">.*?</section>', page, re.S)
+        if card:
+            assert not re.search(r"<(a|button|form)\b", card.group(0)), rel
+        page, served_page = (
+            re.sub(r'<section class="ai-card" data-section="ai-card">.*?</section>', "", p, flags=re.S)
+            for p in (page, served_page)
+        )
         if mine:
             assert "data-explain-post" not in mine and "<script" not in mine, rel
             assert 'data-explain="not-set-up"' in mine, rel

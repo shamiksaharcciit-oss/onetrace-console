@@ -38,6 +38,10 @@ AUTH_FACTS: ContextVar = ContextVar("onetrace_console_auth_facts", default=None)
 TAB_GRAPH, TAB_TABLE, TAB_IO, TAB_RECEIPT, TAB_COMPARE = ("Graph", "Table", "Inputs & outputs", "Receipt", "Compare")
 #: The run's page as run A, the baseline: the pipeline's other runs as run B (`choose_pages`).
 TAB_CHOOSE = "Choose as run A"
+#: The compact head's fold: everything of the head under the title, closed, as the run screens draw it.
+ABOUT = "About this run's record"
+#: "Proof"'s title line, the run's name its eyebrow (`as_proof`).
+PROOF_TITLE = "Verification & coverage"
 
 HEAD_CSS = """
 :is(.shell .page,.cp) [data-section=run-head] .plain{margin:0;font-size:var(--fs-body);color:var(--ink);max-width:80ch}
@@ -63,6 +67,20 @@ HEAD_CSS = """
 :is(.shell .page,.cp) [data-section=run-head] .dec{background:transparent;color:var(--accent);
   outline:1px solid var(--accent);outline-offset:-1px}
 :is(.shell .page,.cp) [data-section=run-head] .sub{margin:0;color:var(--ink-muted);overflow-wrap:anywhere}
+:is(.shell .page,.cp) [data-section=run-head] p.eyebrow[data-eyebrow]{display:flex;align-items:center;gap:6px;margin:0;
+  font-size:var(--fs-small);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-muted);
+  background:var(--page)}
+:is(.shell .page,.cp) [data-section=run-head] p.eyebrow[data-eyebrow]::before{content:"";width:14px;height:14px;
+  background:currentColor}
+:is(.shell .page,.cp) [data-section=run-head] p.eyebrow[data-eyebrow=runs]::before{
+  -webkit-mask:url(/static/icons/runs.svg) center/contain no-repeat;mask:url(/static/icons/runs.svg) center/contain no-repeat}
+:is(.shell .page,.cp) [data-section=run-head] details.about-record{border:1px solid var(--line);
+  border-radius:var(--r-card);background:var(--surface);padding:8px 14px}
+:is(.shell .page,.cp) [data-section=run-head] details.about-record>summary{cursor:pointer;font-size:var(--fs-small);
+  color:var(--ink-muted);background:var(--surface)}
+:is(.shell .page,.cp) [data-section=run-head] details.about-record[open]{display:flex;flex-direction:column;gap:10px}
+:is(.shell .page,.cp) [data-section=run-head] p.stages{margin:0;font-family:var(--font-mono);font-size:var(--fs-small);
+  color:var(--ink-muted);background:var(--page);overflow-wrap:anywhere}
 :is(.shell .page,.cp) :is([data-section=run-head] .seals,.seals[data-section=answers]){display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
   margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:var(--r-card);
   background:var(--surface)}
@@ -177,11 +195,16 @@ def run_head(
 ) -> str:
     """The head, as HTML. `stage_page` and `receipt` are the run's sibling pages, where it has them."""
     from onetrace_console.overview import pipelines, ran_at
+    from onetrace_console.pipeline_pages import named as named_pipeline
 
-    label = next((p.label for p in pipelines(store) for r in p.runs if r.key == run.key), "")
-    #: No one-word verdict beside the title: the ladder's questions are separate, and a "Verified"
-    #: chip beside "Records agree: Not checked" (a check that held without the output files) would
-    #: read as one answer the page does not give. The comparison chip is the only chip.
+    mine = next((p for p in pipelines(store) for r in p.runs if r.key == run.key), None)
+    label = mine.label if mine is not None else ""
+    #: Beside the title, the record's own state as the top bar's pill says it (`record_pills.record_chip`): whether
+    #: the record holds together, not a verdict on the run. It is read from the check, not the record's contents, so
+    #: it stays on a red run's page. No other one-word verdict is drawn there.
+    from onetrace_console.record_pills import record_chip
+
+    record = record_chip(run, store, kind="chip")
     chips = comparison_chip(model) + declined_chip(run)
     chips = f'<span class="chips"{FROM_CONTENTS}>{chips}</span>' if chips else ""
     ran = ran_at(run)
@@ -236,14 +259,31 @@ def run_head(
         _RECORD_HREF.reset(token)
     crumbs = (
         f'<p class="crumbs"><a href="{up}executions-all.html">Runs</a>'
-        + (f" / {escape(label)}" if label else "")
+        #: The pipeline as its own page's title names it (`pipeline_pages.named`).
+        + (f" / {named_pipeline(mine)}" if mine is not None else "")
         + f' / <span class="mono" data-words="record">{_named(run.run_id)}</span></p>'
     )
+    from onetrace_console import page_head
+    from onetrace_console.words import shown_name
+
+    #: The pipeline over the title, as the run screens draw it, and the title the run alone.
+    brow = page_head.eyebrow(label, "Runs") if label else ""
+    #: The stages the run's receipts declare, in order: read from the record's contents.
+    stages = (
+        f'<p class="stages" data-section="stages"{FROM_CONTENTS}>'
+        + escape(" → ".join(shown_name(s) for s in run.declared_stages))
+        + "</p>"
+        if run.declared_stages
+        else ""
+    )
     return (
-        f'<section data-section="run-head">{crumbs}'
+        f'<section data-section="run-head">{crumbs}{brow}'
         f'<div class="title"><{title_tag} class="run-title"><span class="mono" data-words="record">'
-        f"{_named(run.run_id)}</span>" + (f" · {escape(label)}" if label else "") + f"</{title_tag}>{rest}{chips}</div>"
-        f'<p class="sub"><span{FROM_CONTENTS}>{count} · {ending} · </span>{" · ".join(s for s in sub if s)}</p>'
+        f"{_named(run.run_id)}</span></{title_tag}>{rest}{record}</div>{stages}"
+        #: The rest of the head, whole, in one closed fold: the trail goes straight under the title (`trail.insert`).
+        f'<details class="about-record" data-section="about-record"><summary>{escape(ABOUT)}</summary>'
+        + (f'<div class="title">{chips}</div>' if chips else "")
+        + f'<p class="sub"><span{FROM_CONTENTS}>{count} · {ending} · </span>{" · ".join(s for s in sub if s)}</p>'
         #: Another folder carrying the same run and chain head: each is read on its own, and
         #: the page says which folder this is and how the other's files compare.
         + "".join(f'<p class="sub" data-twin="true">{escape(t)}</p>' for t in twins.sentences(run, store))
@@ -260,8 +300,56 @@ def run_head(
         + (_rungs(model) if rungs else "")
         + '<nav class="tabs" aria-label="This run\'s pages">'
         + " ".join(f'<a href="{escape(h)}">{escape(t)}</a>' for t, h in tabs)
-        + "</nav></section>"
+        + "</nav></details></section>"
     )
+
+
+def as_proof(page: str, run_id: str) -> str:
+    """ "Proof"'s head: the run's name as the eyebrow and `PROOF_TITLE` as the title line; and the row of the page's
+    views folded into the head's "About this run's record", as on every view (`fold_views`)."""
+    import re
+
+    from onetrace_console.viewer.page import _named
+
+    brow = re.compile(r'(<section data-section="run-head">.*?<p class="eyebrow" data-eyebrow="runs">)(.*?)(</p>)', re.S)
+    page, n = brow.subn(
+        lambda m: m.group(1) + f'<span class="mono" data-words="record">{_named(run_id)}</span>' + m.group(3),
+        page,
+        count=1,
+    )
+    title = re.compile(r'(<h1 class="run-title">).*?(</h1>)', re.S)
+    page, k = title.subn(lambda m: m.group(1) + escape(PROOF_TITLE) + m.group(2), page, count=1)
+    if (n, k) != (1, 1):
+        raise RuntimeError("Proof's head does not carry one eyebrow and one title")
+    #: Its crumbs end with its title line, after the run.
+    crumbs = re.compile(r'(<section data-section="run-head"><p class="crumbs">.*?)(</p>)', re.S)
+    page, c = crumbs.subn(lambda m: m.group(1) + f" / {escape(PROOF_TITLE)}" + m.group(2), page, count=1)
+    if c != 1:
+        raise RuntimeError("Proof's head carries no crumbs")
+    return page
+
+
+def fold_views(page: str) -> str:
+    """The row of the page's views (`views.tabs_row`), drawn after the run's head, moved into its "About this run's
+    record", last; a page without either as it is."""
+    import re
+
+    from onetrace_console.sealed import _element
+
+    m = re.search(r'<section data-section="run-head">', page)
+    v = re.search(r'<nav data-section="views"[^>]*>.*?</nav>', page, re.S)
+    if m is None or v is None:
+        return page
+    end = _element(page, m.start(), "section")
+    if v.start() < end:
+        return page
+    row = v.group(0)
+    page = page[: v.start()] + page[v.end() :]
+    close = "</details></section>"
+    at = page.rfind(close, m.start(), end)
+    if at < 0:
+        raise RuntimeError("the run head carries no About this run's record to fold its views into")
+    return page[:at] + row + page[at:]
 
 
 def _run_agent_line(run: StoredRun, store: Store) -> str:

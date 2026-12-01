@@ -90,7 +90,10 @@ def test_sabotage_a_head_missing_misplaced_or_pointing_nowhere_is_named(demo, ex
         "answers on the authorization page": (auth.replace('<nav class="tabs"', strip + '<nav class="tabs"', 1), False),
         #: The run's graph tab opens whichever view holds the graph (Proof, for a red run).
         "a tab to nowhere": (
-            re.sub(r'href="(case|proof)\.html#graph"', r'href="\1.html#nowhere"', answer, count=1),
+            #: In the head's tabs, not the trail's links, which come first under the title.
+            re.sub(
+                r'(<nav class="tabs".*?href="(?:case|proof)\.html#)graph"', r'\1nowhere"', answer, count=1, flags=re.S
+            ),
             True,
         ),
     }

@@ -160,15 +160,17 @@ def test_the_four_demo_runs_raise_no_incidents(demo, examined):
 
 
 def incident_page_problems(page: str, runs: int) -> list[str]:
-    """The Incidents page, where the Overview's incident count is kept: every rule it builds
-    reads 0 runs of the runs stored, and says it raised nothing."""
+    """The Incidents page, where the Overview's incident count is kept: every rule it builds is a row of the one card
+    the rules that raised nothing share, reading "0 of" the runs stored, and no rule has a card of its own."""
+    from onetrace_console.incident_pages import QUIET_HEAD
     from onetrace_console.incidents import RULES
 
+    lines = page.splitlines()
     out = []
     for rule in RULES:
-        if f"{rule.id} — 0 runs of {runs}" not in page:
-            out.append(f"{rule.id}: not 0 runs of {runs}")
-    if page.count(f"This rule raised nothing from the {runs} runs stored.") != len(RULES):
+        if not any(line.startswith(f"{rule.id} · ") and line.endswith(f" 0 of {runs}") for line in lines):
+            out.append(f"{rule.id}: not 0 of {runs}")
+    if lines.count(QUIET_HEAD) != 1 or any(re.match(rf"I-[A-Z-]+ — \d+ runs? of {runs}$", line) for line in lines):
         out.append("a rule that raised something")
     return out
 
@@ -176,11 +178,13 @@ def incident_page_problems(page: str, runs: int) -> list[str]:
 def test_sabotage_an_incident_on_the_incidents_page_is_named(demo):
     _base, root, keys, _cmp = demo
     page = _text((root / "pages" / "incidents.html").read_text(encoding="utf-8"))
-    raised = page.replace(f"I-CONTRADICTS — 0 runs of {len(keys)}", f"I-CONTRADICTS — 1 runs of {len(keys)}", 1)
-    raised = raised.replace(f"This rule raised nothing from the {len(keys)} runs stored.", "", 1)
+    row = next(line for line in page.splitlines() if line.startswith("I-CONTRADICTS · "))
+    raised = page.replace(
+        row, f"I-CONTRADICTS — 1 run of {len(keys)}\n" + row.replace(f" 0 of {len(keys)}", f" 1 of {len(keys)}"), 1
+    )
     assert raised != page
     assert incident_page_problems(raised, len(keys)) == [
-        "I-CONTRADICTS: not 0 runs of 4",
+        "I-CONTRADICTS: not 0 of 4",
         "a rule that raised something",
     ]
 
@@ -422,7 +426,8 @@ def test_each_not_checked_reason_is_said_once(demo, examined):
     _base, root, keys, _cmp = demo
     #: "What was checked and what was not" is on the run page's "Proof" view.
     html = (root / "pages" / "runs" / keys["query-day2"] / "proof.html").read_text(encoding="utf-8")
-    found = re.search(r"<h3>Not checked</h3><ul class=\"plain\">(.*?)</ul>", html, re.S)
+    #: As drawn, or, where every checked row holds, in the "Does not" panel (`verification_panels`).
+    found = re.search(r"<h3>(?:Not checked|Does not)</h3><ul class=\"plain\">(.*?)</ul>", html, re.S)
     assert found, "no Not checked list"
     items = re.findall(r"<li[^>]*>(.*?)</li>", found.group(1), re.S)
     reasons = [_text(i).split(" — ", 1)[-1] for i in items]

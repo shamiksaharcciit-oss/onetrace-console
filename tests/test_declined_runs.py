@@ -201,7 +201,8 @@ def page_problems(case: str, stage: str, reason: str, left: list[str]) -> list[s
     if left and f"Declared steps left without a receipt: {', '.join(left)}." not in said:
         out.append(f"the banner does not name the steps left: {said!r}")
     chips = re.findall(r'<span class="pill (\w+)" data-declined="true">(.*?)</span>', case)
-    if chips != [("dec", escape(f"Declined at {stage}"))]:
+    #: 1.0.1: "Refused", the outcome class the step's receipt records.
+    if chips != [("dec", escape(f"Refused at {stage}"))]:
         out.append(f"the head's chip is {chips}")
     return out
 
@@ -250,7 +251,7 @@ def test_the_runs_list_and_the_overview_count_the_stopped_run(two_runs, examined
     assert keys == [stopped.key], "the count's list is not exactly the stopped run"
     every = pages["executions-all.html"]
     rows = dict(re.findall(r'<tr data-run="[^"]*" data-key="([0-9a-f]{64})">(.*?)</tr>', every, re.S))
-    assert 'class="pill dec" data-declined="true">Declined at approve</span>' in rows[stopped.key]
+    assert 'class="pill dec" data-declined="true">Refused at approve</span>' in rows[stopped.key]
     assert "data-declined" not in rows[whole.key]
 
 

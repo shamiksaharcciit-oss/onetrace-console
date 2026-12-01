@@ -2,6 +2,82 @@
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-02
+
+### Console 1.0.1 at a glance
+
+These are the release notes for this release of the console; every change is set out under Added, Changed and
+Fixed below. Its version and date are in the heading above.
+
+- **What it changes.** How the console's pages look and read, page by page, to match the console's design: a run's
+  page, Proof, a pipeline's pages, Memory, Incidents, Authorization, Settings, the frame, and the same pages on a
+  phone. It changes no stored format, no API and no record. A page sealed before keeps its seal and is never drawn
+  again.
+- **A run's page** opens on the run, its finding card and, for a run stopped by its own rule, how it was stopped as a
+  timeline; then its steps in order, each with an icon for its state on a line joining them; then a panel for each
+  step that says what changed there against the baseline.
+- **A record that fails** is one red card: it says it does not hold up, quotes the failing check and shows the evidence,
+  and offers no comparison.
+- **The local demo** names its pipelines and marks its benchmarks as the public demo does.
+- **A later 0.x format.** Takes in runs whose receipts use a later 0.x format (such as 0.7), reading them as
+  onetrace's format rule for a later minor says.
+- **Moved to 1.1:** the trail's step wording, a few colours, icons and highlights, the tabs' form, the sealed
+  hard-case page's layout, Follow-ups, the Capability map and the baseline chooser.
+- **Known issue:** on the memory pages, a run that only read a value first written by a run that didn't hold up is
+  shown with the same "didn't hold up" mark as that run. The run's own verdict is on its run and pipeline pages. It is
+  fixed in 1.1.
+
+### Added
+
+- **Runs in a later 0.x format.** Takes in runs whose receipts use a later 0.x format (such as 0.7), reading them as
+  onetrace's format rule for a later minor says: as that family's 0.6, with the verifier 0.6 needs. A member it doesn't
+  know is kept as stored. A later major, or another family, is refused as before.
+- **Jump to, the keyboard shortcuts and Copy link** at the top right of every served page, in a top bar that also
+  carries the breadcrumb and the record's state as chips.
+- **A panel for each step** on a run's page: the step's recorded fields against the baseline, what wasn't recorded,
+  and what the step's record rests on, unchanged. ‹ and › move to the previous and the next step's panel.
+- **Proof's four questions**, each answered from the run's own answers, and on Proof what each model call's record
+  leaves out.
+- **A memory read's source**: on a step's panel, where the value it read from memory came from.
+- **Memory lineage** on a pipeline's Memory tab: each store and key drawn as a graph you can pick a run and a number of
+  hops on, its reads and writes in an event log under it, its flags as chips and each key's readers beside it.
+
+### Changed
+
+- **A run's unsealed page** opens on the run, the comparison it picks and its finding card, the first differing
+  field's values under the headline, and for a run stopped by its own rule "How it was stopped": what the step was
+  fed, the decision, its outcome and the reason it records, and the steps that didn't run, each with its icon on a
+  line. Its steps follow in order, each mark with an icon for its state and a line coloured by it, a "First diff" tag
+  over the first difference that matters. It ends with what to look at next and the record's own limit; the sections
+  the page doesn't draw are folded under "The run's full record".
+- **A run's sealed pages** carry the top bar every served page has, a compact head with the rest in one closed fold,
+  and the trail as one bar of three numbered steps.
+- **A record that does not hold up** opens on one red finding card with the failing check quoted and its evidence;
+  the line that stood above it as a banner is in the card. No comparison or benchmark is offered, and its trail starts
+  at the check.
+- **A run with nothing to compare** says so in one short card that names its pipeline.
+- **A pipeline's pages**: its head and what its record can show; its runs as a table, each verdict a chip; where its
+  comparisons first differ, as tiles; the first run to leave the reference, headed as its pipeline, with its reading
+  with the noise fields set aside; its noise fields, a card each; its links and compare form under its full record.
+  Each names the pipeline in its breadcrumb, as its title does.
+- **The Memory tab**: its head, each key's finding, its flags' key, the side cards in a column beside the lineage, and
+  the cards the screen doesn't draw under one heading.
+- **Incidents** draws its head, intro and rows as its screen does, the rules that raised nothing in one card, and each
+  incident's Open as a link.
+- **Authorization** and **Settings** are drawn as their screens are: Settings a card for each setting, its state a
+  chip.
+- **The sidebar**: the mark, a "Workspace" label, an icon on each item and the incident count, the same whether or not
+  the menu folds; its foot a box with the mode and an amber dot. A sealed page's line ("Sealed …; menu and footer as
+  they were then") sits in that foot, and pages sealed from the demo's own build say example data there.
+- **Pills, chips and secondary buttons** have an edge that reads in both themes, and the pages' emphasis is set apart
+  in both themes.
+- **On a phone**, a run's trail is two columns and its steps run down the page on a line.
+
+### Fixed
+
+- **A run's graph shown as a table** now fits the window on a phone; it was wider than the window.
+- **The hosted demo** records every run its kept runs lack, beside them.
+
 ## [1.0.0] - 2026-11-27
 
 ### Console 1.0 at a glance

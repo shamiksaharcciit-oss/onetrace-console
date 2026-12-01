@@ -78,6 +78,8 @@ def test_no_page_loses_a_link_or_a_word(examined):
             before = (
                 '<div class="brand">onetrace</div>'
                 + (frame.banner() if public else "")
+                #: 1.0.1: the label heading the links (`frame.WORKSPACE`).
+                + f'<p class="nav-label" data-frame="label">{frame.WORKSPACE}</p>'
                 + "".join(
                     f'<a href="{h}"' + (' aria-current="page"' if label == "Overview" else "") + f">{label}</a>"
                     for label, h, _ in frame.items(onedoor)
@@ -113,7 +115,8 @@ with sync_playwright() as p:
         page = b.new_page(viewport={"width": width, "height": 900})
         page.set_content(page_html)
         vis = lambda sel: page.evaluate('(s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden" }', sel)
-        links = lambda: page.evaluate('() => [...document.querySelectorAll("nav.frame a[href]")].filter(a => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 }).map(a => a.getAttribute("href"))')
+        #: The frame's links the menu folds; Jump to stays in the top bar at every width (`jump_to`), as drawn.
+        links = lambda: page.evaluate('() => [...document.querySelectorAll("nav.frame a[href]:not([data-jump-to])")].filter(a => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 }).map(a => a.getAttribute("href"))')
         r = {"menu button": vis('[popovertarget="frame-menu"]'), "links shown": links()}
         if width == 390:
             r["bar height"] = page.evaluate('() => Math.round(document.querySelector("nav.frame").getBoundingClientRect().height)')
@@ -156,21 +159,27 @@ def test_in_a_browser_the_menu_folds_opens_by_pointer_and_keyboard_and_closes(tm
     assert "<style>" in page, "the stylesheet was not put in"
     f = tmp_path / "page.html"
     f.write_text(page, encoding="utf-8")
-    #: The same page with the frame as it was before it folded, from the frame's own parts: the brand, the banner, the
-    #: links and the footer, in that order, with no fold.
+    #: The same page with the frame as it was before it folded, from the frame's own parts: the brand, the top bar's
+    #: right (`jump_to`: Copy link, the keys' button, Jump to), the banner, the links and the footer, in that order, with
+    #: no fold; then the keys' sheet, the browser's own popover, outside the fold either way.
+    from onetrace_console import jump_to
+
     old = (
         '<div class="brand">onetrace</div>'
+        + jump_to.top(jump_to.controls("home.html"))
         + frame.banner()
+        + f'<p class="nav-label" data-frame="label">{frame.WORKSPACE}</p>'
         + "".join(
             f'<a href="{h}"' + (' aria-current="page"' if label == "Overview" else "") + f">{label}</a>"
             for label, h, _ in frame.items(False)
         )
         + frame.footer(None, public=True, setup_link=False)
+        + jump_to.overlay()
     )
     head, rest = page.split('<nav class="frame" data-frame>', 1)
     before = head + '<nav class="frame" data-frame>' + old + "</nav>" + rest.split("</nav>", 1)[1]
     frame_before = before.split("<nav", 1)[1].split("</nav>", 1)[0]
-    assert "frame-fold" not in frame_before and "popover" not in frame_before
+    assert "frame-fold" not in frame_before and "data-frame-fold" not in frame_before
     b = tmp_path / "before.html"
     b.write_text(before, encoding="utf-8")
     script = tmp_path / "fold.py"

@@ -175,6 +175,14 @@ CONSOLE_WIDE = {
     ("forward_pages.py", "root_of"): "trace forwarding's destinations and queue, a setting of the whole console",
     ("serve.py", "_tokenizers_page"): "the tokenizers kept by this console, a setting of the whole console",
     ("serve.py", "_handle_model_tokenizers"): "the tokenizers kept by this console, a setting of the whole console",
+    (
+        "frame.py",
+        "is_demo_build",
+    ): "whether the store is the demo's own build: its build record and trust file beside it; it reads no run",
+    (
+        "folder_load.py",
+        "prepare_demo",
+    ): "whether the local demo's own store has ever held a benchmark mark: the folder's being there; it reads no run",
 }
 
 

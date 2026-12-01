@@ -352,7 +352,9 @@ def check(
     #: A run recorded in format 0.3 may declare optional stages; the check is run once more with
     #: every required stage asked for, and only its row says what was left out (`viewer.report`).
     #: An earlier format's check is the check it was.
-    complete = _manifest(manifest_path).get("format") in COMPLETENESS_FORMATS
+    from onetrace_console.ingest import known_format
+
+    complete = known_format(_manifest(manifest_path).get("format")) in COMPLETENESS_FORMATS
     envelope = capture_cli(
         run_dir,
         outputs=(run_dir / "artifacts").is_dir(),
@@ -575,7 +577,7 @@ def derived_from(folder: Path, envelope: dict | None = None) -> dict:
     digests Home's markers read; and the receipts delivered (the files the chain names that
     are receipts). JSON where the record keeps JSON. Kept so no later render reads the run's
     receipts again."""
-    from onetrace_console.ingest import RECEIPT_FORMATS, same_file
+    from onetrace_console.ingest import RECEIPT_FORMATS, known_format, same_file
     from onetrace_console.overview import digests_in
     from onetrace_console.viewer.model import list_row
     from onetrace_console.viewer.record import RecordError, read_record
@@ -630,7 +632,7 @@ def derived_from(folder: Path, envelope: dict | None = None) -> dict:
             receipt = load_json_bounded(held.read_bytes().decode("utf-8"), held.name)
         except (UnicodeDecodeError, ValueError, RecursionError):
             continue
-        if isinstance(receipt, dict) and receipt.get("format") in RECEIPT_FORMATS:
+        if isinstance(receipt, dict) and known_format(receipt.get("format")) in RECEIPT_FORMATS:
             if held in receipts or (i == len(chain) - 1 and i > 0 and is_close(receipt)):
                 continue
             receipts.add(held)

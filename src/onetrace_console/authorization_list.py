@@ -14,7 +14,7 @@ Authorization page.
   gated steps the record names, where it said "No authorization records for this run." beside them.
 
 Every number and word here is read from the record and onetrace-verify's own rows; nothing is inferred. The result in
-one word is FAIL where any decision row fails, PASS only where every one passes, and "couldn't check" where
+one word is FAIL where any decision row fails, PASS only where every one passes, and "Couldn't check" where
 onetrace-verify did not run on the decisions or its rows can't be read.
 """
 
@@ -28,13 +28,18 @@ from onetrace_console.words import escape, generated_footer, hidden_header, scro
 PAGE = "authorization.html"
 TITLE = "Authorization"
 LEAD = (
-    "Every run whose record names a gated step: the decisions those steps cite, and what onetrace-verify's decision "
-    "rows say of them. A decision row says what the record holds, not whether the action should have happened."
+    "Every run whose record names a gated step, the decisions those steps cite, and what the verifier's decision rows "
+    "say."
 )
+#: Under the table: what a decision row is, and what no record shows.
+FOOTNOTE = "A decision row says what the record holds, not whether the action should have happened."
+TABLE_LABEL = "Runs with gated steps"
 NONE = "No authorization records in this console"
-COLUMNS = ("Run", "Pipeline", "Gated steps", "Decisions cited", "onetrace-verify's decision rows")
-OPEN = "Open its Authorization page"
-PASS, FAIL, COULDNT = "PASS", "FAIL", "couldn't check"
+COLUMNS = ("Run", "Pipeline", "Gated steps", "Decisions cited", "Decision rows")
+OPEN = "Open"
+#: The button's name for a screen reader: which run's page it opens.
+OPEN_NAMED = "Open {run}'s Authorization page"
+PASS, FAIL, COULDNT = "PASS", "FAIL", "Couldn't check"
 #: On a run's pages.
 TAB = "Authorization"
 SEE = "Open the run's Authorization page"
@@ -99,6 +104,7 @@ def gated_words(n: int) -> str:
 
 def render(store, *, generated_at: str) -> str:
     """The console's Authorization page: every run of `store` (a team's view in a team's set) with a gated step."""
+    from onetrace_console import page_head
     from onetrace_console.pages import label
     from onetrace_console.render import _document
     from onetrace_console.verdicts import pipeline_of
@@ -113,28 +119,55 @@ def render(store, *, generated_at: str) -> str:
             listed.append((run, got))
     if listed:
         rows = "".join(
-            f'<tr data-run="{escape(run.key)}"><td><a href="runs/{escape(run.key)}/{PAGE}">'
-            f'<span class="mono" data-words="record">{escape(run.run_id)}</span></a></td>'
+            f'<tr data-run="{escape(run.key)}">'
+            f'<td><span class="mono" data-words="record">{escape(run.run_id)}</span></td>'
             f"<td>{escape(_pipeline(run, store, pipeline_of))}</td>"
             f"<td>{got.gated}</td><td>{got.decisions}</td>"
-            f'<td data-result="{escape(str(got.result))}">{escape(str(got.result))}</td>'
-            f'<td><a href="runs/{escape(run.key)}/{PAGE}">{escape(OPEN)}</a></td></tr>'
+            f'<td data-result="{escape(str(got.result))}">{_chip(str(got.result))}</td>'
+            f'<td><a class="btn-primary" href="runs/{escape(run.key)}/{PAGE}" '
+            f'aria-label="{escape(OPEN_NAMED.format(run=run.run_id), quote=True)}">{escape(OPEN)}</a></td></tr>'
             for run, got in listed
         )
         head = "".join(f'<th scope="col">{escape(c)}</th>' for c in COLUMNS) + hidden_header("Action")
         table = scroll_region(
             f'<table class="timeline" data-section="authorization-list"><thead><tr>{head}</tr></thead>'
             f"<tbody>{rows}</tbody></table>",
-            "Runs with gated steps",
+            TABLE_LABEL,
             "authorization-list",
         )
+        table = f'<div class="list-card" data-section="authorization-card">{table}</div>'
     else:
         table = f'<p data-section="none">{escape(NONE)}</p>'
     body = (
-        f'<div class="cp" data-page="authorization-list"><h1>{escape(TITLE)}</h1>'
-        f'<p data-section="what">{escape(LEAD)}</p>{table}{generated_footer(generated_at)}</div>'
+        f'<div class="cp" data-page="authorization-list">{page_head.eyebrow(TITLE, "Authorization")}'
+        f"<h1>{escape(TITLE)}</h1>"
+        f'<p data-section="what">{escape(LEAD)}</p>{table}'
+        f'<p class="note" data-section="footnote">{escape(FOOTNOTE)}</p>'
+        f"{page_head.truth()}{generated_footer(generated_at)}</div>"
     )
     return label(_document(TITLE, body), [run for run, _ in listed])
+
+
+def _chip(result: str) -> str:
+    """The decision rows' word as a chip, in the one chip rule's tone (`tones`): held, failed, or couldn't be done."""
+    from onetrace_console import tones
+
+    kind = {PASS: tones.HELD, FAIL: tones.FAILED}.get(result, tones.NOT_DONE)
+    return f'<span class="pill {tones.TONE[kind]}">{escape(result)}</span>'
+
+
+#: The page's look (its eyebrow and truth line are `page_head`'s): a short grey lead, the table in a card with a grey header band and
+#: the run column the widest, notes small and grey under it.
+CSS = """
+.cp[data-page=authorization-list]>p[data-section=what]{font-size:var(--fs-small);color:var(--ink-muted);
+  background:var(--page)}
+.cp[data-page=authorization-list] .list-card{border:1px solid var(--line);border-radius:var(--r-card);
+  background:var(--surface);color:var(--ink);overflow:hidden}
+.cp[data-page=authorization-list] .list-card .scroll-label{padding:8px 16px 0}
+.cp[data-page=authorization-list] .list-card thead th{background:var(--surface-sunk);color:var(--ink-muted)}
+.cp[data-page=authorization-list] .list-card th:first-child{width:38%}
+.cp[data-page=authorization-list]>p.note{font-size:var(--fs-small);color:var(--ink-muted);background:var(--page)}
+"""
 
 
 def _pipeline(run, store, pipeline_of) -> str:

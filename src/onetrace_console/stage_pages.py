@@ -430,14 +430,17 @@ def _instrument(receipt: dict) -> str:
 
 def _crumbs(run: StoredRun, store: Store) -> str:
     from onetrace_console.overview import pipelines
+    from onetrace_console.pipeline_pages import named
     from onetrace_console.viewer.page import _named
 
-    label = next((p.label for p in pipelines(store) for r in p.runs if r.key == run.key), "")
+    #: The pipeline as its own page's title names it (`pipeline_pages.named`), between Runs and the run, as the
+    #: run's head names it.
+    mine = next((p for p in pipelines(store) for r in p.runs if r.key == run.key), None)
     return (
-        f'<p class="crumbs" data-section="crumbs"><a href="../../executions-all.html">Runs</a>'
-        f' / <a href="case.html"><span class="mono" data-words="record">{_named(run.run_id)}</span>'
-        + (f" · {escape(label)}" if label else "")
-        + f"</a> / {escape(CRUMB)}</p>"
+        '<p class="crumbs" data-section="crumbs"><a href="../../executions-all.html">Runs</a>'
+        + (f" / {named(mine)}" if mine is not None else "")
+        + f' / <a href="case.html"><span class="mono" data-words="record">{_named(run.run_id)}</span></a>'
+        + f" / {escape(CRUMB)}</p>"
     )
 
 

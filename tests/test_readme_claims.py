@@ -21,7 +21,7 @@ import pytest
 from onetrace_console.config import Config
 
 REPO = Path(__file__).resolve().parent.parent
-RELEASE = "1.0.0"
+RELEASE = "1.0.1"
 #: The package's own version: the next release, whose heading says "(not released)" until the release
 #: step drops it. Every other version's heading is plain.
 VERSION = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
@@ -139,9 +139,9 @@ CLAIMS_050 = [
     ("A run's incident takes", "fix", "An incident's page has a new address; the old address no longer answers."),
 ]
 #: The earlier releases' tables, by release.
-#: This release's (1.0.0), under `## [Unreleased]` until its version was set. The README's "What 1.0 adds" holds each
+#: 1.0.0's, under `## [Unreleased]` until its version was set. The README's "What 1.0 adds" holds each
 #: feature, extra and option; the demo's pipelines are its data; "Where it was tested" says where each backend ran.
-CLAIMS: list = [
+CLAIMS_100: list = [
     ("What 1.0 adds", "wording", None),
     ("Upgrading: sealed pages", "upgrade note", None),
     ("Format 0.6.", "format", None),
@@ -411,7 +411,38 @@ CLAIMS_070: list = [
     ("A static export has no live Compare", "fix", None),
     ("CSRF values are compared in constant time", "fix", None),
 ]
+#: This release's (1.0.1): how the console's pages look and read, page by page. No entry is a feature, extra or option
+#: the README must hold: each is a page as it is drawn, the release's wording, a fix, or its one known issue.
+CLAIMS: list = [
+    ("What it changes.", "wording", None),
+    ("A run's page", "page", None),
+    ("A record that fails", "page", None),
+    ("The local demo", "page", None),
+    ("A later 0.x format.", "format", None),
+    ("Moved to 1.1:", "wording", None),
+    ("Known issue:", "known issue", None),
+    ("Runs in a later 0.x format.", "format", None),
+    ("Jump to, the keyboard shortcuts and Copy link", "page", None),
+    ("A panel for each step", "page", None),
+    ("Proof's four questions", "page", None),
+    ("A memory read's source", "page", None),
+    ("Memory lineage", "page", None),
+    ("A run's unsealed page", "page", None),
+    ("A run's sealed pages", "page", None),
+    ("A record that does not hold up", "page", None),
+    ("A run with nothing to compare", "page", None),
+    ("A pipeline's pages", "page", None),
+    ("The Memory tab", "page", None),
+    ("Incidents", "page", None),
+    ("Authorization", "page", None),
+    ("The sidebar", "page", None),
+    ("Pills, chips and secondary buttons", "page", None),
+    ("On a phone", "page", None),
+    ("A run's graph shown as a table", "fix", None),
+    ("The hosted demo", "fix", None),
+]
 EARLIER = {
+    "1.0.0": CLAIMS_100,
     "0.9.1": CLAIMS_091,
     "0.9.0": CLAIMS_090,
     "0.8.0": CLAIMS_080,

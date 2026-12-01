@@ -319,7 +319,8 @@ def test_the_local_mark_says_it_moves_the_pipeline_s_reference(demo, examined):
     from onetrace_console import benchmarks, verdicts
 
     _folder, store, runs = demo
-    unmarked, marked = runs["p1-14-candidate-set3-byte-changed"], runs["p1-02-baseline-set2"]
+    #: An unmarked run whose record agrees: one that contradicts its record is offered no mark (1.0.1).
+    unmarked, marked = runs["p1-08-candidate-set2"], runs["p1-02-baseline-set2"]
     label = verdicts.pipeline_of(unmarked, store).label
     said = {}
     for name, run in (("mark", unmarked), ("undo", marked)):

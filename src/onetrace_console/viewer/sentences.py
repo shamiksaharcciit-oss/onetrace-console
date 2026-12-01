@@ -40,7 +40,7 @@ TABLE: dict[str, str] = {
         "was made.",
     "verb.not_run.boundary": "The record stops here. Nothing past this step is claimed.",
     "outcome.ok": "Completed.",
-    "outcome.refused": "It declined to answer, and says why: {reason}.",
+    "outcome.refused": "It refused, and says why: {reason}.",
     "outcome.error": "Failed — {status}: {body}.",
     "rederivable.false": "The model step is recorded, not replayable.",
     "reproduce.pass": "Re-checked from the record — same result.",
@@ -123,7 +123,7 @@ FIXED: dict[str, str] = {
         "This record is consistent with itself. It has not been anchored, so it cannot be "
         "shown to be the record that was made — here is what anchoring would add.",
     # The timeline's outcome words
-    "timeline.refused": "declined — {reason}",
+    "timeline.refused": "refused — {reason}",
     "timeline.error": "failed — {status}: {body}",
     "timeline.boundary":
         "the record stops here — the next step ran outside what was recorded",
@@ -212,7 +212,7 @@ RULED: dict[str, tuple[str, str]] = {
         "Declared steps not reached: {steps}.",
         RULED_STOPPED_AT + ": rung 3, underneath, the declared steps after it"),
     "declined.chip": (
-        "Declined at {stage}",
+        "Refused at {stage}",
         RULED_STOPPED + ": the chip on the run header and in the runs list, in its words"),
     "declined.overview": (
         "stopped by a step",

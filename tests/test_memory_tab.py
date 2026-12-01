@@ -38,10 +38,20 @@ def test_only_pipelines_with_store_state_have_a_tab_linked_from_their_own_page(p
     assert {n.split("-")[1].split(".")[0] for n in linking} == {"p12", "p15"}, linking
 
 
+def _sections(page: str) -> list[tuple[str, str]]:
+    """(key, its whole section) for each key's section, cards nested in it included."""
+    from onetrace_console.sealed import _element
+
+    return [
+        (m.group(1), page[m.start() : _element(page, m.start(), "section")])
+        for m in re.finditer(r'<section data-memory-key="([^"]+)">', page)
+    ]
+
+
 def _rows(page: str) -> list[tuple[str, str, str]]:
     """(the key's section, read or write, value digest) for each row, in page order."""
     out = []
-    for key, body in re.findall(r'<section data-memory-key="([^"]+)">(.*?)</section>', page, re.S):
+    for key, body in _sections(page):
         for side, row in re.findall(r'<tr data-memory-row="(read|write)"[^>]*>(.*?)</tr>', body, re.S):
             digest = re.search(r"sha256:[0-9a-f]{64}", row)
             out.append((key, side, digest.group(0) if digest else ""))
@@ -55,7 +65,7 @@ def test_one_table_per_key_rows_in_recorded_order_the_memory_read_equal_to_the_g
     assert page.count('data-section="memory-key"') == len({k for k, _s, _d in rows}) == 2
     times = re.findall(r'<tr data-memory-row="(?:read|write)"[^>]*><td[^>]*><time datetime="([^"]+)"', page)
     for key in {k for k, _s, _d in rows}:
-        section = re.search(rf'<section data-memory-key="{re.escape(key)}">(.*?)</section>', page, re.S).group(1)
+        section = dict(_sections(page))[key]
         stamps = re.findall(r'<tr data-memory-row="(?:read|write)"[^>]*><td[^>]*><time datetime="([^"]+)"', section)
         assert stamps == sorted(stamps), key
     assert times
@@ -123,4 +133,7 @@ def test_a_key_with_more_rows_than_the_table_shows_says_how_many_it_leaves_out(e
     examined(1, "planted tab")
     assert page.count('data-memory-row="write"') == memory_tab.ROWS
     assert 'data-memory-left="5"' in page and "The 5 earliest not shown." in page
-    assert f"run-{memory_tab.ROWS + 4}" in page and "run-0<" not in page
+    #: The table leaves the earliest out; the key's finding still names its first writer, from all its rows.
+    table = page[page.index('data-section="event-log"') :]
+    assert f"run-{memory_tab.ROWS + 4}" in table and "run-0<" not in table
+    assert "run-0</span> wrote the value first." in page

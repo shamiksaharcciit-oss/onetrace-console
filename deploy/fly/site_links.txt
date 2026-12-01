@@ -10,5 +10,12 @@
 /pipeline-p7.html
 /pipeline-p8.html
 /pipeline-p9.html
+/pipeline-p12.html
+/pipeline-p12-memory.html
+/bisect-p12.html
+/pipeline-p13.html
+/pipeline-p14.html
+/pipeline-p15.html
+/pipeline-p16.html
 /diff/b56e0b73e5e3324556fbdbcfc2a5561a1389322ba405c2184f2fdb620f8284da.html p1-02-baseline-set2 p1-08-candidate-set2
 /diff/85dc0852a57737a69d71b9e12c697b77e69ab92d30b5c358ca9f8fb7cfc7dd1b.html p1-02-baseline-set2 p1-08-candidate-set2

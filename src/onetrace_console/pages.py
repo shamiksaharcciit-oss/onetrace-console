@@ -186,10 +186,11 @@ def authorization_rung(run: StoredRun, store: Store) -> tuple:
     results = [str(r.get("result", "")) for r in rows]
     combined = "FAIL" if "FAIL" in results else "PASS" if all(x == "PASS" for x in results) else "NOT-RUN"
     counts = ", ".join(f"{results.count(x)} {x}" for x in ("PASS", "FAIL", "NOT-RUN") if x in results)
-    lines = [(Text(AUTHORIZED_ROWS), Text(counts, "check"))]
+    lines: list[tuple[Text, ...]] = [(Text(AUTHORIZED_ROWS), Text(counts, "check"))]
+    #: Each row not PASS quoted whole, its result and its name in one quotation.
     for r in rows:
         if r.get("result") != "PASS":
-            lines.append((Text(f"{r.get('result')} ", "check"), Text(str(r.get("name", "")), "check")))
+            lines.append((Text(f"{r.get('result')} {r.get('name', '')}", "check"),))
     state, key = AUTHORIZED_STATES[combined]
     return state, key, tuple(lines)
 
@@ -480,19 +481,38 @@ COMPARISONS_HEADING = "Comparisons of this run"
 NO_COMPARISON = "No stored comparison of this run"
 
 
-def _comparisons_of(run: StoredRun, store: Store) -> str:
+#: Where the comparison the page picks is drawn at its head (`investigate.lead_pair`), its place in the list says so.
+PICKED_ABOVE = "Its card heads this page."
+
+
+def _comparisons_of(run: StoredRun, store: Store, picked=None) -> str:
     from onetrace_console import finding_card
     from onetrace_console.render import _newest_first
-    from onetrace_console.words import escape
+    from onetrace_console.words import escape, named
 
-    #: Newest first, as the Comparisons list orders them.
+    #: Newest first, as the Comparisons list orders them; the picked one's card is drawn once, at the page's head.
     every = sorted((c for c in store.comparisons() if run.key in (c.run_a, c.run_b)), key=_newest_first)
-    cards = "".join(finding_card.render(c, store, on_page=False, up="../../") for c in every)
+    cards = "".join(
+        (
+            f'<p data-section="picked-above"><a href="../../diff/{escape(c.key, quote=True)}.html">'
+            f"{escape(finding_card.COMPARED_WITH)} "
+            f'<span class="mono" data-words="record">{named(_run_name(c.run_a, store))}</span></a>. '
+            f'<a href="#lead-pair">{escape(PICKED_ABOVE)}</a></p>'
+        )
+        if picked is not None and c.key == picked.key
+        else finding_card.render(c, store, on_page=False, up="../../")
+        for c in every
+    )
     return (
         f'<section id="comparisons" data-section="comparisons"><h2>{escape(COMPARISONS_HEADING)}</h2>'
         + (cards or f'<p data-section="none">{escape(NO_COMPARISON)}</p>')
         + "</section>"
     )
+
+
+def _run_name(key: str, store: Store) -> str:
+    other = store.get_run(key)
+    return other.run_id if other is not None else key[:12]
 
 
 def _compared_page(run: StoredRun, store: Store, generated_at: str, *drawn: str) -> str:
@@ -511,17 +531,31 @@ def _compared_page(run: StoredRun, store: Store, generated_at: str, *drawn: str)
     whole = (
         f'<p data-section="run-named">{named(run.run_id, record_href(run))}</p>' if len(run.run_id) > NAME_CAP else ""
     )
+    from onetrace_console import ai_card, full_record, investigate, next_bar, run_strip, step_panel
+    from onetrace_console.frame import rendering_public
+
+    #: Under the trail: the run, what it is compared with, the picked comparison's card and how the run was stopped.
+    picked = investigate.picked(run, store)
     body = (
         '<div class="cp" data-view="compared">'
         + crumbs
         + whole
-        + sealed.compared_body(*drawn)
-        + _comparisons_of(run, store)
+        + investigate.head(run, store, picked)
+        + investigate.lead_pair(run, store, picked).replace(
+            'class="lead-pair" data-section="lead-pair"', 'class="lead-pair" id="lead-pair" data-section="lead-pair"', 1
+        )
+        + run_strip.html(run, store, picked)
+        + step_panel.html(run, store, picked)
+        #: The AI reading card, apart from the record: whether Explain is set up, and on a local console its way.
+        + ai_card.html(store, public=rendering_public())
+        + next_bar.html(run, store, picked)
+        #: Under the Next bar, what the screen doesn't draw, kept whole in one fold (`full_record`).
+        + full_record.compared(sealed.compared_body(*drawn), _comparisons_of(run, store, picked))
     )
 
     #: The title names the run within the cap the page's own words keep (`words.named`).
     title = f"{sealed.COMPARED_TITLE} · {run.run_id[:NAME_CAP]}"
-    return _document(title, body + generated_footer(generated_at) + "</div>")
+    return _document(title, body + next_bar.limit() + generated_footer(generated_at) + "</div>")
 
 
 def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> RenderedExecution:
@@ -713,6 +747,18 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
         #: One plain line at the top of the run's head, by its state; the format terms stay below it.
         not_anchored = _rung_of(model, "anchored").state == "not-anchored"
         what, proof = (views.with_plain_line(v, state, not_anchored=not_anchored) for v in (what, proof))
+        #: Proof opens on four questions, each answered from the run's own answers, and how it was stopped.
+        from onetrace_console import proof_questions
+
+        proof = proof_questions.with_questions(proof, run, store)
+        #: What was checked and what was not, as screen 10 draws it: Supports and Does not, from the page's own rows.
+        from onetrace_console import verification_panels
+
+        proof = verification_panels.with_panels(proof)
+        #: What each model call's record leaves out, after the four questions (`capture_limits`).
+        from onetrace_console import capture_limits
+
+        proof = capture_limits.with_panel(proof, run, store)
         #: "The decisions, as checked" leads to the run's Authorization page; the Policy line counts its gated steps.
         if auth is not None:
             what, proof = (
@@ -721,6 +767,18 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                 )
                 for v in (what, proof)
             )
+        #: The compact head: each view's row of views in its "About this run's record"; "Proof" titled as its own.
+        from onetrace_console.run_head import as_proof, fold_views
+
+        what, proof = fold_views(what), as_proof(fold_views(proof), run.run_id)
+        #: A record that does not hold up: on "What changed", the red finding card and the evidence table.
+        from onetrace_console import red_card
+
+        what = red_card.with_card(what, proof, state, raised)
+        #: The sections no run screen draws, kept whole in one closed fold after what the screen draws.
+        from onetrace_console import full_record
+
+        what, proof = full_record.fold(what), full_record.fold(proof)
         #: The answer and authorization pages' tabs into the run page, at the view that holds them.
         answer = views.retarget(answer, what, proof, CASE, views.RUN_PROOF)
         authorization_head = authorization_list.without_head_tab(
@@ -738,6 +796,7 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                     ),
                     f"runs/{run.key}/{ANSWER}",
                     sealed_at=generated_at,
+                    store=store,
                 )
             ),
             CASE: fingerprint.seal(
@@ -745,6 +804,7 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                     sealed.as_at(trail.with_ids_insert(what, trail.html(run, store, CASE, sealed=True)), generated_at),
                     f"runs/{run.key}/{CASE}",
                     sealed_at=generated_at,
+                    store=store,
                 )
             ),
             views.RUN_PROOF: fingerprint.seal(
@@ -755,6 +815,7 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                     ),
                     f"runs/{run.key}/{views.RUN_PROOF}",
                     sealed_at=generated_at,
+                    store=store,
                 )
             ),
             AUTHORIZATION: render_authorization(

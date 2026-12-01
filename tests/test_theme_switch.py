@@ -60,8 +60,9 @@ def _framed(folder: Path) -> list[Served]:
 
 def without_the_console_s_own(page: str) -> str:
     """`page` with the console's own inline scripts (each named in the policy by its hash) and the
-    theme switch and the frame's two folds taken out, each where it is: what other tests' "no script, no button" rules
-    then read. The switch and the folds are the named exceptions to "no mechanism to press"."""
+    theme switch, the frame's two folds and a served page's keys taken out, each where it is: what other tests' "no
+    script, no button" rules then read. The switch, the folds and the keys are the named exceptions to "no mechanism to
+    press"."""
     from onetrace_console.public import inline_scripts
 
     for own in (*inline_scripts(), frame.THEME_SWITCH):
@@ -69,6 +70,10 @@ def without_the_console_s_own(page: str) -> str:
     #: The frame's folds below 600 px, each by its exact markup: they open a part of the frame and run nothing.
     for tag in frame.FOLD_BUTTONS.values():
         page = re.sub(re.escape(tag) + r"[^<]*</button>", "", page)
+    #: A served page's Jump to, keys' list and Copy link (`jump_to`): a link, a popover and a copy to the clipboard;
+    #: none starts work on the console. A static export's files have none.
+    page = re.sub(r'<div data-frame="keys">.*?</div>', "", page, flags=re.S)
+    page = re.sub(r'<div id="frame-keys" popover data-frame-keys>.*?</p></div>', "", page, flags=re.S)
     return page
 
 
@@ -103,6 +108,9 @@ def switch_problems(page: str) -> list[str]:
     #: The frame's folds below 600 px, each by its exact markup: they open a part of the frame and run nothing.
     for tag in frame.FOLD_BUTTONS.values():
         page = re.sub(re.escape(tag) + r"[^<]*</button>", "", page)
+    #: A served page's Jump to, keys' list and Copy link (`jump_to`), each by its markup: none starts work.
+    page = re.sub(r'<div data-frame="keys">.*?</div>', "", page, flags=re.S)
+    page = re.sub(r'<div id="frame-keys" popover data-frame-keys>.*?</p></div>', "", page, flags=re.S)
     out = []
     footer = re.findall(r"<footer>(.*?)</footer>", page, re.S)
     if sum(f.count(frame.THEME_SWITCH) for f in footer) != 1 or page.count(frame.THEME_SWITCH) != 1:

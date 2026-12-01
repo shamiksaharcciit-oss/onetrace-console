@@ -204,12 +204,13 @@ def _remove_policy_pages_not_in(root: Path, keep: set[str]) -> None:
             path.unlink()
 
 
-def _rendering(config: Config | None, root=None):
+def _rendering(config: Config | None, root=None, *, store=None):
     """The configuration a sealed page's frame states, for a render now, and the team whose set `root` is. With
-    no configuration -- a caller outside a running console -- sealed pages are drawn unframed."""
+    no configuration -- a caller outside a running console -- sealed pages are drawn unframed. `store`: the store
+    drawn, to say whether it is the demo's own build (`frame.is_demo_build`)."""
     import contextlib
 
-    from onetrace_console.frame import rendering
+    from onetrace_console.frame import is_demo_build, rendering
 
     if config is None:
         return contextlib.nullcontext()
@@ -221,6 +222,7 @@ def _rendering(config: Config | None, root=None):
         tokenizers=tuple((t["folder"], tuple(t["files"])) for t in config.tokenizers or ()) + _kept_tokenizers(config),
         close_call_margin=config.close_call_margin,
         team=root.team if isinstance(root, TeamSet) else "",
+        demo_build=store is not None and not config.public and is_demo_build(store),
     )
 
 
@@ -260,7 +262,7 @@ def _render_run_pages_one(run, store: Store, root: Path, config: Config | None =
     try:
         with (
             sealed.failing_while_drawn(failing),
-            _rendering(config, root),
+            _rendering(config, root, store=store),
             run_index.drawing(index, written) if index is not None and drawn is None else nullcontext(),
         ):
             pages = render_execution(run, store, generated_at=_now()).pages
@@ -325,7 +327,7 @@ def _render_all_pages_one(store: Store, root: Path, config: Config | None = None
         traceback.print_exc(file=sys.stderr)
     #: Built as the pages are drawn (`_rendering`), so each run's verdict in its list entry is made as the runs list
     #: makes it (`run_index.LIST`).
-    with _rendering(config, root):
+    with _rendering(config, root, store=store):
         index = run_index.build(store)
         with run_index.drawing(index, _now()):
             rendered = render_all(store, generated_at=_now())
@@ -372,7 +374,7 @@ def _render_marked_pages_one(run, same: list, store: Store, root: Path, config: 
         label = pipeline.label if pipeline is not None else ""
         from onetrace_console import run_index
 
-        with _rendering(config, root):
+        with _rendering(config, root, store=store):
             index = run_index.build(store)
             with run_index.drawing(index, _now()):
                 drawn = render_all(store, generated_at=_now(), marked=(label, frozenset(r.key for r in same)))
@@ -595,7 +597,7 @@ def _render_startup_drawn(store: Store, root: Path, config: Config | None, runs,
     a step that read what another run wrote says so on the first start."""
     from onetrace_console import run_index
 
-    with _rendering(config, root):
+    with _rendering(config, root, store=store):
         index = run_index.build(store)
     with run_index.drawing(index, _now()):
         for run in runs:
@@ -1738,8 +1740,8 @@ class Handler(BaseHTTPRequestHandler):
         if rel == "search":
             self._handle_search()
             return
-        if rel == "runs":
-            self._handle_runs()
+        if rel in ("runs", "jump", "shortcuts"):
+            {"runs": self._handle_runs, "jump": lambda: _jump(self), "shortcuts": lambda: _shortcuts(self)}[rel]()
             return
         if rel == "bisect":
             self._handle_bisect()
@@ -2859,7 +2861,7 @@ class Handler(BaseHTTPRequestHandler):
         if not re.fullmatch(r"P[0-9]{1,6}", label):
             self._respond(404, b"no such pipeline\n", "text/plain")
             return
-        with self.store.reading(), _rendering(self.config):
+        with self.store.reading(), _rendering(self.config, store=self.store):
             #: `P<n>` within the current team: its P1 is the team's P1.
             html = bisect_page.page_for(
                 self._seen, label, after, generated_at=datetime.now(UTC).isoformat(timespec="seconds")
@@ -4707,3 +4709,53 @@ def _loopback_listener(address: str) -> bool:
         return False
     mapped = getattr(ip, "ipv4_mapped", None)
     return (mapped or ip).is_loopback
+
+
+def _framed(handler, html: str, rel: str) -> None:
+    """A page drawn as asked, its frame filled as every served page's is."""
+    from onetrace_console.frame import fill
+
+    handler._respond(
+        200,
+        fill(
+            html.encode("utf-8"),
+            rel,
+            onedoor=bool(handler.config.extensions.get("onedoor")),
+            user=handler._signed_in_as(),
+            csrf=handler._session_csrf(),
+            public=handler.config.public,
+            setup_link=not handler.config.public,
+            store=handler.store,
+            team=handler._team_frame(),
+        ),
+        "text/html; charset=utf-8",
+    )
+
+
+def _jump(handler) -> None:
+    """Jump to (`jump_to`): the index the store root holds, read and never written (the team's, as Runs and Search
+    read it), and the page drawn as asked. Nothing is run, on either console. Here, at the file's end, and not with
+    the other handlers: the intake note (docs/intake.md) names this file's lines, and none above moves."""
+    from onetrace_console import index_source, jump_to
+
+    q = (parse_qs(urlsplit(handler.path).query).get("q") or [""])[0][: jump_to.MOST_CHARS]
+    with handler.store.reading():
+        index = index_source.read(handler._seen_root, getattr(handler._seen, "team", None), store=handler.store)
+        html = jump_to.page(
+            index, q, onedoor=bool(handler.config.extensions.get("onedoor")), public=handler.config.public
+        )
+    _framed(handler, html, jump_to.PATH)
+
+
+def _shortcuts(handler) -> None:
+    """The keys, on a page of their own (`jump_to.shortcuts_page`)."""
+    from onetrace_console import jump_to
+
+    _framed(handler, jump_to.shortcuts_page(), jump_to.SHORTCUTS_PATH)
+
+
+#: The sidebar's line icons and the brand's mark (`frame.ICONS`, `frame.SIDEBAR_CSS`), drawn by the stylesheet; set
+#: here, at the module's end, beside the console's other static files above.
+STATIC_FILES |= {
+    f"/static/icons/{p.name}": p for p in sorted((Path(__file__).parent / "static" / "icons").glob("*.svg"))
+}

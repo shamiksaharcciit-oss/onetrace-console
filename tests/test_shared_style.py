@@ -31,6 +31,9 @@ ON = {
     "nav.frame .brand": ("nav-bg",),
     "nav.frame a": ("nav-bg",),
     "nav.frame footer": ("nav-bg",),
+    #: Incidents' count sits over its link: on the navigation, or, where Incidents is the page shown, on its fill.
+    "nav.frame .nav-count": ("nav-bg",),
+    "nav.frame a[aria-current]+.nav-count": ("nav-on-bg",),
     #: A graph's text sits in its boxes; on the Compare page a box is filled by its tone.
     "svg.graph text": ("surface", "ok-bg", "cc-bg", "bad-bg", "neu-bg"),
     #: A text diff's words and line numbers sit on its removed (red) and added (green) lines.

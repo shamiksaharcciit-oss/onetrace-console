@@ -1,8 +1,9 @@
 """The run page's head and graph.
 
-The head names the run and its pipeline and -- only where the run is a comparison's candidate --
-carries the comparison, naming its baseline. It gives no one-word verdict: the ladder's questions
-are separate. Its four first questions are
+The head names the run in its title and its pipeline over it, and -- only where the run is a comparison's candidate --
+carries the comparison, naming its baseline. Beside the title, one chip says the record's own state, as the ladder's
+"Records agree" rung states it (`record_pills.record_chip`); no other one-word verdict is drawn there: the ladder's
+questions are separate. Its four first questions are
 the page's own ladder rungs, as the ladder states them. Its times are the record's own and this
 console's, each named. A straight-line run's graph wraps at four boxes a row and still reads in
 the record's order, with no line drawn between boxes (the record holds no links).
@@ -36,8 +37,11 @@ def head_problems(page: str, run_id: str, label: str, baseline: str | None) -> l
         return ["no single head"]
     head = _head(page)
     h1 = _text(re.search(r'<h1 class="run-title">(.*?)</h1>', head, re.S).group(1))
-    if h1 != f"{run_id} · {label}":
+    if h1 != run_id:
         out.append(f"h1 {h1!r}")
+    brow = re.search(r'<p class="eyebrow" data-eyebrow="runs">(.*?)</p>', head, re.S)
+    if (brow and _text(brow.group(1))) != label:
+        out.append(f"eyebrow {brow and _text(brow.group(1))!r}")
     if page.count("<h1") != 1:
         out.append("more than one h1")
     ladder = dict(re.findall(r'<tr data-rung="([^"]+)" data-state="([^"]+)">', page))
@@ -48,7 +52,15 @@ def head_problems(page: str, run_id: str, label: str, baseline: str | None) -> l
     from onetrace_console.records import LABEL
     from onetrace_console.words import VERDICT_WORDS
 
-    title = _text(re.search(r'<div class="title">(.*?)</div>', head, re.S).group(1))
+    title_html = re.search(r'<div class="title">(.*?)</div>', head, re.S).group(1)
+    #: The record's chip, the one chip there: what the head's "Records agree" rung states.
+    record = re.search(r'<span class="pill [a-z-]+" data-chip="record">(.*?)</span>', title_html, re.S)
+    rung = dict(re.findall(r'<li data-head-rung="([^"]+)" data-state="([^"]+)">', head)).get("records-agree")
+    if record is None:
+        out.append("no record chip beside the title")
+    elif _text(record.group(1)) != LABEL.get(rung or "", ""):
+        out.append(f"record chip {_text(record.group(1))!r}, the rung {rung!r}")
+    title = _text(title_html.replace(record.group(0), "") if record else title_html)
     if any(word in title for word in (*VERDICT_WORDS.values(), *LABEL.values())):
         out.append("a one-word verdict beside the title")
     if baseline is None and "vs " in chips:

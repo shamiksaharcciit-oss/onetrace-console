@@ -145,14 +145,25 @@ def _script_hash(script: str) -> str:
 
 def inline_scripts() -> tuple[str, ...]:
     """Every inline script a page may carry: the print helper on the viewer's pages, the
-    Overview's relative times, the watched folder's notice, the theme switch's two, and a comparison's tabs."""
+    Overview's relative times, the watched folder's notice, the theme switch's two, a comparison's tabs, the memory
+    graph's hops, and the frame's keys and Copy link (`jump_to`)."""
     from onetrace_console.compare_view import TABS_SCRIPT
     from onetrace_console.frame import THEME_HEAD_SCRIPT, THEME_SCRIPT
+    from onetrace_console.jump_to import SCRIPT as KEYS_SCRIPT
     from onetrace_console.memory_graph import HOPS_SCRIPT
     from onetrace_console.viewer.page import PRINT_SCRIPT
     from onetrace_console.words import RELATIVE_TIME_SCRIPT, WATCH_SCRIPT
 
-    return (PRINT_SCRIPT, RELATIVE_TIME_SCRIPT, WATCH_SCRIPT, THEME_HEAD_SCRIPT, THEME_SCRIPT, TABS_SCRIPT, HOPS_SCRIPT)
+    return (
+        PRINT_SCRIPT,
+        RELATIVE_TIME_SCRIPT,
+        WATCH_SCRIPT,
+        THEME_HEAD_SCRIPT,
+        THEME_SCRIPT,
+        TABS_SCRIPT,
+        HOPS_SCRIPT,
+        KEYS_SCRIPT,
+    )
 
 
 def content_security_policy(*, local: bool = False) -> str:

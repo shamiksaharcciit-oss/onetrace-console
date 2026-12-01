@@ -1,17 +1,21 @@
 """The trail: three steps on every page of a run, in this order -- locate the change, inspect the model, check the
-record. A row of three links, not a wizard: every step is open from the start, none is marked done by a visit, and
-the step the reader is on is shown as current.
+record. A bar of three numbered steps, not a wizard: every step is open from the start, none is marked done by a visit,
+and the step the reader is on is shown as current. Its rules in the stylesheet aren't under the content block (`.cp`):
+on a sealed page the trail sits outside it.
 
 Each step's status is one short line, linked to the section that holds it, in words that page already says:
 
 1. **Locate the change.** On a sealed page: "The run step by step" and "Comparisons of this run". On a page that
-   isn't sealed, where the comparison "What changed?" picks is held (`what_changed.choose`): "Compared with <run>:
+   isn't sealed, where the page names a held comparison (`what_changed.named`, the one "What changed?" names): "Compared with <run>:
    <its headline>", "1 of N comparisons" linking the rest; a comparison withheld (a side whose records couldn't be
    checked) says its integrity line and no headline, never "no recorded change". A run that contradicts its record
    has its steps on Proof, and says so.
 2. **Inspect the model.** "Model calls recorded at <step>, <step>", each linking to its first call; or "This run
    records no model call".
 3. **Check the record.** The integrity line's own words (`records.LABEL`), linking to it.
+
+A run whose record contradicts itself starts at step 3: its pages that count as step 1 mark step 3, whose line ends
+"Start here".
 
 Pages sealed before 1.0 carry no trail: they are never drawn again (`sealed`).
 """
@@ -32,6 +36,8 @@ COMPARED_WITH = "Compared with {run}: {headline}"
 WITHHELD = "Compared with {run}: {said}; no verdict is shown"
 ONE_OF = "1 of {n} comparisons"
 ONE = "1 comparison"
+#: A run whose record contradicts itself starts at step 3: its pages that count as step 1 mark step 3 instead.
+START_HERE = "Start here"
 
 
 def current_step(page: str) -> int:
@@ -75,8 +81,8 @@ def step_1(run, store, *, sealed: bool) -> str:
     if sealed:
         return base
     every = _of_run(run, store)
-    picked = what_changed.choose(run, store)
-    comparison = what_changed.held(store, picked[0].key, run.key) if picked else None
+    #: The comparison the whole page names (`what_changed.named`): the one its header and "What changed?" name.
+    comparison = what_changed.named(run, store)
     if comparison is None:
         return base
     other = store.get_run(comparison.run_a)
@@ -109,16 +115,23 @@ def step_2(run, store) -> str:
 def step_3(run, store) -> str:
     from onetrace_console import records
 
-    return f'<a href="case.html#integrity">{escape(records.LABEL[records.state(run, store)])}</a>'
+    state = records.state(run, store)
+    start = f" · {escape(START_HERE)}" if state == records.NO else ""
+    return f'<a href="case.html#integrity">{escape(records.LABEL[state])}</a>{start}'
 
 
 def html(run, store, page: str, *, sealed: bool) -> str:
     """The trail for one page of a run: `page` its file name, `sealed` whether that page is sealed."""
+    from onetrace_console import records
+
     current = current_step(page)
+    if current == 1 and records.state(run, store) == records.NO:
+        current = 3
     lines = (step_1(run, store, sealed=sealed), step_2(run, store), step_3(run, store))
     items = "".join(
-        f'<li data-trail-step="{n}"{" aria-current=step" if n == current else ""}>'
-        f'<span class="trail-name">{n}. {escape(name)}</span> <span class="trail-status">{line}</span></li>'
+        f'<li data-trail-step="{n}"{" aria-current=step" if n == current else ""}><span class="trail-num">{n}</span> '
+        f'<span class="trail-txt"><span class="trail-name">{escape(name)}</span> <span class="trail-status">{line}</span>'
+        "</span></li>"
         for n, (name, line) in enumerate(zip(STEPS, lines, strict=True), start=1)
     )
     return f'<nav class="trail" data-section="trail" aria-label="This run, in three steps"><ol>{items}</ol></nav>'
@@ -131,6 +144,10 @@ def insert(page: str, drawn: str) -> str:
 
     from onetrace_console.sealed import _element
 
+    #: A compact head: the trail straight under its title block, before its "About this run's record".
+    about = re.search(r'<section data-section="run-head".*?(<details class="about-record")', page, re.S)
+    if about:
+        return page[: about.start(1)] + drawn + page[about.start(1) :]
     for pattern, tag in (
         (r'<section data-section="run-head"', "section"),
         (r'<p class="crumbs" data-section="crumbs"', "p"),

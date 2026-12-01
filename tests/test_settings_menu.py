@@ -172,7 +172,10 @@ def test_a_local_console_serves_the_gear_and_the_setup_pages_keep_their_addresse
     assert 'data-frame="setup"' not in home, "the sidebar's setup link has left the sidebar"
     assert KEY_VALUE not in home
     nav = re.search(r'<nav class="frame" data-frame>(.*?)</nav>', home, re.S).group(1)
-    assert nav.index('data-frame="settings"') < nav.index("</div>", nav.index('class="brand"')) + 200
+    #: In the top bar's right, after Copy link, the keys and Jump to (`jump_to`), before the menu's fold.
+    top = nav.index('<div class="top" data-frame="top">')
+    assert top == nav.index("</div>", nav.index('class="brand"')) + len("</div>")
+    assert top < nav.index('data-frame="settings"') < nav.index('popovertarget="frame-menu"')
     for path in ("/explain/setup", "/neighbours/setup"):
         status, page = _get(base + path)
         assert status == 200 and 'data-frame="settings"' in page

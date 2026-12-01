@@ -63,7 +63,7 @@ def test_the_needs_attention_list_holds_it_declined(demo, examined):  # noqa: F8
     examined(1, "needs-attention list")
     row = next((r for r in re.findall(r"<tr[^>]*>.*?</tr>", page, re.S) if LAST in r), None)
     assert row is not None, "not listed"
-    assert "Declined at work_order" in _text(row), _text(row)
+    assert "Refused at work_order" in _text(row), _text(row)
 
 
 def test_the_evidence_row_still_counts_each_run_once(demo, examined):  # noqa: F811

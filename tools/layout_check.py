@@ -14,7 +14,10 @@ nothing but those scrolls sideways. Below 1280 px a wide table may also scroll i
 scroll box (`.scroll-x[data-scroll]`), as at 768 px and below; the page itself never scrolls sideways. At desktop width it also fails a runs list whose run name
 breaks onto a new line anywhere but after a hyphen. On the Overview's tables of planted runs it fails
 a row whose three cells are not side by side at 1024 px and above, or do not stack below it,
-and a row that reaches past the window's right edge. With --shots DIR it also saves a screenshot of
+and a row that reaches past the window's right edge. In the theme it is run in (--theme), it fails text whose
+contrast with its own background is under 4.5:1 (3:1 for large text, 24 px or 18.66 px bold), and a control, pill or
+chip whose background or border stands apart from the surface around it by under 3:1 (WCAG 2.2 AA), naming each with
+its ratio. With --shots DIR it also saves a screenshot of
 each page at each width, and a SHA256SUMS over them.
 
 A check of its own, with its own exit code and output kept; an Actions job for it
@@ -88,6 +91,9 @@ KINDS = {
     "runs-page-pipeline": None,  # one pipeline chosen,
     "runs-page-2": None,  # and its second page,
     "runs-page-pair": None,  # and one pipeline with a pair chosen in its picker
+    "jump": None,  # served, not built: Jump to (`JUMP_PAGES`), with nothing asked,
+    "jump-found": None,  # and asked for a pipeline's runs,
+    "shortcuts": None,  # and the keyboard shortcuts' page
     "visitor-comparison": None,  # made by Compare's POST before the pages are drawn (`VISITOR_PAIR`)
     "signin-entra": None,  # sign-in through Microsoft Entra ID's pages (`SIGNIN_KINDS`): the sign-in page,
     "signin-refused": None,  # a refused sign-in's page,
@@ -236,6 +242,8 @@ RUNS_PAGES = {
     #: The busy page's way back: one pipeline, a pair chosen in its picker.
     "runs-page-pair": "runs?pipeline=P1&a=p1-02-baseline-set2&b=p1-09-candidate-set3",
 }
+#: Jump to's views and the shortcuts page, each drawn as asked (`jump_to`).
+JUMP_PAGES = {"jump": "jump", "jump-found": "jump?q=p1", "shortcuts": "shortcuts"}
 #: The first item in tab order on each kind that has a skip link, by its words.
 SKIPS = {
     **{k: "Skip to the runs" for k in RUNS_PAGES},
@@ -352,7 +360,66 @@ PROBE = """(allowed) => {
   const first = tabbable.length ? tabbable[0].textContent.trim().replace(/\\s+/g, ' ').slice(0, 60) : '';
   const ans = document.querySelector('[data-short=headline]');
   const answer = ans ? Math.round(ans.getBoundingClientRect().bottom + window.scrollY) : null;
-  return {doc: document.documentElement.scrollWidth, win: w, over: over, clipped: clipped, names: names, graphs: graphs, planted: planted, first: first, answer: answer};
+  // Contrast, WCAG 2.2 AA, from each element's computed colours: text against the background it is drawn on, at
+  // least 4.5:1, or 3:1 for large text (24 px, or 18.66 px bold); a control's, pill's or chip's edge against the
+  // surface around it at least 3:1, by its own background or its border (a checkbox or radio is the browser's own
+  // control, its look the browser's: not judged). Each failure named: element, ratio, words.
+  const rgba = s => { const m = s && s.match(/rgba?\\(([^)]+)\\)/); if (!m) return null;
+    const v = m[1].split(/[\\s,\\/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+  const over_ = (top, under) => [0, 1, 2].map(k => top[k] * top[3] + under[k] * (1 - top[3]));
+  const ground = el => { const layers = [];
+    for (let e = el; e; e = e.parentElement) { const st = getComputedStyle(e);
+      if (st.display === 'contents') continue;  // no box of its own: its background is never painted
+      if (st.backgroundImage && st.backgroundImage !== 'none') return null;
+      const c = rgba(st.backgroundColor); if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } }
+    let out = [255, 255, 255]; for (let i = layers.length - 1; i >= 0; i--) out = over_(layers[i], out); return out; };
+  const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const label = el => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).join('.') : '')
+    + (el.getAttribute('data-section') ? '[' + el.getAttribute('data-section') + ']' : '')
+    + (el.getAttribute('data-pill') ? '[pill=' + el.getAttribute('data-pill') + ']' : '');
+  const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.visually-hidden, svg');
+  const contrast = [];
+  const EMPHASIS = 'section.next-bar, div.lead-pair, section.finding-card:not(div.lead-pair > section), .finding-row.noise, '
+    + 'table.step-changes tr:has(.pill.cc) > td:first-child, ol.run-steps [data-step-state=first] .step-dot, '
+    + 'nav.trail li[aria-current=step] .trail-num';
+  for (const el of document.querySelectorAll('body *')) {
+    if (contrast.length >= 20) break;
+    if (!shown(el)) continue;
+    const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    if (!own) continue;
+    const st = getComputedStyle(el), bg = ground(el), fg = rgba(st.color);
+    if (!bg || !fg) continue;
+    const size = parseFloat(st.fontSize), bold = parseInt(st.fontWeight, 10) >= 700;
+    const need = (size >= 24 || (size >= 18.66 && bold)) ? 3 : 4.5;
+    const got = ratio(over_(fg, bg), bg);
+    if (got < need) contrast.push(label(el) + ' ' + got.toFixed(2) + ' < ' + need + ' ' + JSON.stringify(el.textContent.trim().slice(0, 40)));
+  }
+  for (const el of document.querySelectorAll('button, input:not([type=hidden],[type=checkbox],[type=radio]), select, textarea, .pill, .chip, [data-pill], [data-chip]')) {
+    if (contrast.length >= 20) break;
+    if (!shown(el) || !el.parentElement) continue;
+    const st = getComputedStyle(el), around = ground(el.parentElement), mine = ground(el);
+    if (!around || !mine) continue;
+    const edge = rgba(st.borderTopColor), width = parseFloat(st.borderTopWidth) || 0;
+    const outline = rgba(st.outlineColor), owidth = st.outlineStyle !== 'none' ? (parseFloat(st.outlineWidth) || 0) : 0;
+    const best = Math.max(ratio(mine, around), width > 0 && edge ? ratio(over_(edge, around), around) : 1,
+      owidth > 0 && outline ? ratio(over_(outline, around), around) : 1);
+    if (best < 3) contrast.push(label(el) + ' edge ' + best.toFixed(2) + ' < 3');
+  }
+  // Emphasis: what a screen sets apart from its page stands apart from the surface around it by at least 3:1, by
+  // its background or by a border on any side (the finding card and its noise row, the Next bar, a Differs row, the
+  // step strip's first-difference mark, the trail's current step).
+  const sides = st => ['Top', 'Right', 'Bottom', 'Left'].map(k => [rgba(st['border' + k + 'Color']), parseFloat(st['border' + k + 'Width']) || 0]);
+  for (const el of document.querySelectorAll(EMPHASIS)) {
+    if (contrast.length >= 20) break;
+    if (!shown(el) || !el.parentElement) continue;
+    const st = getComputedStyle(el), around = ground(el.parentElement), mine = ground(el);
+    if (!around || !mine) continue;
+    const best = Math.max(ratio(mine, around), ...sides(st).map(([c, wd]) => wd > 0 && c ? ratio(over_(c, around), around) : 1));
+    if (best < 3) contrast.push(label(el) + ' emphasis ' + best.toFixed(2) + ' < 3');
+  }
+  return {doc: document.documentElement.scrollWidth, win: w, over: over, clipped: clipped, names: names, graphs: graphs, planted: planted, first: first, answer: answer, contrast: contrast};
 }"""
 
 #: Said by a browser script on its error output, for each page view: the view and each step as it
@@ -510,11 +577,26 @@ def run_browser(cmd: list, limit: Limit) -> list:
         start = at
 
 
+#: A browser script's arguments are handed to it on its standard input, as one JSON list, with this line put
+#: before the script to read them back into `sys.argv`: the list of every page the demo built, at each width, is
+#: past the system's limit on one argument (128 KiB on Linux), which stopped the check before any view was judged.
+ARGS_ON_STDIN = "import json as _json, sys as _sys; _sys.argv[1:] = _json.loads(_sys.stdin.read())\n"
+
+
+def _on_stdin(cmd: list) -> tuple[list, str | None]:
+    """`cmd` as it is run: a `python -c SCRIPT ARGS...` with ARGS on its standard input (that text second);
+    anything else as it is, with nothing on its input."""
+    if len(cmd) > 2 and cmd[1] == "-c":
+        return [cmd[0], "-c", ARGS_ON_STDIN + cmd[2]], json.dumps(list(cmd[3:]))
+    return list(cmd), None
+
+
 def _run_once(cmd: list, limit: Limit) -> tuple[list, str | None]:
     """One run of the browser script: (its views' results, None), or, where it stalled, (the results of the
     views it judged before, its stall line)."""
+    run, given = _on_stdin(cmd)
     try:
-        ran = subprocess.run(cmd, capture_output=True, text=True, timeout=limit.left())
+        ran = subprocess.run(run, input=given, capture_output=True, text=True, timeout=limit.left())
     except subprocess.TimeoutExpired as e:
         err = e.stderr.decode("utf-8", "replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
         last = [line for line in err.splitlines() if line.startswith("view ")]
@@ -635,7 +717,7 @@ def _served(base: str) -> dict[str, str]:
             return None
 
     #: Settings, drawn as asked (`settings_page`).
-    out = {"search": SEARCH, "settings": "settings.html", **RUNS_PAGES}
+    out = {"search": SEARCH, "settings": "settings.html", **RUNS_PAGES, **JUMP_PAGES}
     body = urlencode({"a": VISITOR_PAIR[0], "b": VISITOR_PAIR[1]}).encode("ascii")
     req = urllib.request.Request(base + "/compare", data=body, method="POST")
     try:
@@ -678,6 +760,34 @@ def _kinds_of(chosen: dict[str, str]) -> set[str]:
 #: The check's own sabotage: planted pages the probe must judge, each with what it must find, and the window's width
 #: it is judged at where that is not 1280.
 SELF_TEST = (
+    #: Contrast (WCAG 2.2 AA): grey text on white, 2.3:1; large text at 3.5:1, allowed; a chip with no edge against
+    #: its surface; black on white.
+    ("text too faint for its ground", '<p style="color:#aaa;background:#fff">faint words</p>', True),
+    ("large text at 3.5 to 1, allowed", '<p style="color:#888;background:#fff;font-size:26px">large words</p>', False),
+    (
+        "a chip with no edge",
+        '<p style="background:#fff"><span class="pill" style="background:#f4f4f4;color:#000">chip</span></p>',
+        True,
+    ),
+    ("black on white", '<p style="color:#000;background:#fff">plain words</p>', False),
+    (
+        "a Next bar the colour of its page",
+        '<div style="background:#0f1b2d"><section class="next-bar" style="background:#0f1b2d;color:#fff">'
+        '<h2 style="background:#0f1b2d;color:#fff">Next</h2></section></div>',
+        True,
+    ),
+    (
+        "a Next bar with a border that stands apart",
+        '<div style="background:#0f1b2d"><section class="next-bar" style="background:#0f1b2d;color:#fff;'
+        'border:1px solid #8fa0b8"><h2 style="background:#0f1b2d;color:#fff">Next</h2></section></div>',
+        False,
+    ),
+    (
+        "light words on navy, inside a box drawn as its contents",
+        '<nav style="background:#0f1b2d"><div style="display:contents;background:#fff">'
+        '<a style="color:#c9d3e0">Overview</a></div></nav>',
+        False,
+    ),
     ("a clipped box", '<div style="width:100px;overflow:hidden;white-space:nowrap">' + "x" * 400 + "</div>", True),
     (
         "a table scrolled inside its region",
@@ -775,7 +885,7 @@ with sync_playwright() as p:
         page.set_viewport_size({"width": width[0] if width else 1280, "height": 900})
         page.set_content("<!doctype html><body>" + html + "</body>")
         got = page.evaluate(probe, allowed)
-        out.append(bool(got["clipped"] or got["over"] or got["names"] or got["graphs"] or got["planted"]))
+        out.append(bool(got["clipped"] or got["over"] or got["names"] or got["graphs"] or got["planted"] or got["contrast"]))
     b.close()
 print(json.dumps(out))
 """
@@ -1009,6 +1119,7 @@ def _check(args, limit: Limit) -> int:
             and not r["planted"]
             and not r["skip"]
             and not r["late"]
+            and not r.get("contrast")
         )
         failed += not ok
         print(
@@ -1021,6 +1132,7 @@ def _check(args, limit: Limit) -> int:
             + (f"  planted runs: {'; '.join(r['planted'])}" if r["planted"] else "")
             + (f"  skip link: {r['skip']}" if r["skip"] else "")
             + (f"  {r['late']}" if r["late"] else "")
+            + (f"  contrast: {'; '.join(r['contrast'])}" if r.get("contrast") else "")
             + (f"  short answer ends at {r.get('answer')} px" if r.get("answer") is not None else "")
         )
     for kind in missing:

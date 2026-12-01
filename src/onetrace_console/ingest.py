@@ -98,6 +98,26 @@ RECEIPT_FORMATS = (
     "stage-receipt/0.0-preview",
 )
 
+#: A later 0.x minor of either family, from 0.6 on, is read as that family's 0.6, as onetrace's format rule for a later
+#: minor says: the verifier reads it as it reads 0.6 (and needs what 0.6 needs), and a member this console doesn't know
+#: is kept as stored and drawn nowhere. A later major, or another family, is refused as any unknown format is.
+_LATER_MINOR = re.compile(r"(stage-receipt(?:-chain)?)/0\.([0-9]{1,4})")
+LATER_FROM = 6
+
+
+def known_format(fmt: object) -> str | None:
+    """The format this console reads `fmt` as: itself where `MANIFEST_FORMATS` or `RECEIPT_FORMATS` names it; for a
+    later 0.x minor from 0.6 on, its family's 0.6; None for any other."""
+    if not isinstance(fmt, str):
+        return None
+    if fmt in MANIFEST_FORMATS or fmt in RECEIPT_FORMATS:
+        return fmt
+    m = _LATER_MINOR.fullmatch(fmt)
+    if m is not None and int(m.group(2)) >= LATER_FROM:
+        return f"{m.group(1)}/0.{LATER_FROM}"
+    return None
+
+
 #: A format, and the onetrace-verify release that first checks it.
 NEEDS_VERIFIER = {"stage-receipt-chain/0.6": (0, 10), "stage-receipt/0.6": (0, 10)}
 VERIFIER_TOO_OLD = "{fmt!r} is checked only by onetrace-verify {need} or later; this console has {have}"
@@ -115,7 +135,7 @@ def verifier_version() -> str:
 
 def verifier_refusal(fmt: object) -> str | None:
     """Why a run of `fmt` can't be checked here, or None where the verifier beside the console checks it."""
-    need = NEEDS_VERIFIER.get(fmt) if isinstance(fmt, str) else None
+    need = NEEDS_VERIFIER.get(known_format(fmt) or "") if isinstance(fmt, str) else None
     if need is None:
         return None
     have = verifier_version()
@@ -709,7 +729,7 @@ def accept(
         return Rejection(tuple(e.rows), body="\n".join(e.rows) + "\n")
 
     fmt = manifest.get("format")
-    if fmt not in MANIFEST_FORMATS:
+    if known_format(fmt) not in MANIFEST_FORMATS:
         rows.append(
             row(MANIFEST_NAME, "format is one this store implements", f"{fmt!r} is not among {list(MANIFEST_FORMATS)}")
         )
@@ -792,7 +812,8 @@ def accept(
         if not isinstance(receipt, dict):
             continue
         receipt_format = receipt.get("format")
-        if receipt_format is not None and receipt_format not in RECEIPT_FORMATS:
+        read_as = known_format(receipt_format)
+        if receipt_format is not None and read_as not in RECEIPT_FORMATS:
             rows.append(
                 row(
                     held,
@@ -802,9 +823,9 @@ def accept(
             )
         elif (too_old := verifier_refusal(receipt_format)) is not None:
             rows.append(row(held, "format is one this console's verifier checks", too_old))
-        if receipt_format in RECEIPT_FORMATS and i == last_entry and i > 0 and is_close(receipt):
+        if read_as in RECEIPT_FORMATS and i == last_entry and i > 0 and is_close(receipt):
             pass
-        elif receipt_format in RECEIPT_FORMATS:
+        elif read_as in RECEIPT_FORMATS:
             #: Delivered: a file the chain names that is a receipt (otherwise `notes.txt` and
             #: `SHA256SUMS` named in the chain read "3 of 3 delivered").
             receipts.add(held)

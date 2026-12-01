@@ -29,6 +29,15 @@ MAX_BYTES = 1_000_000
 #: The formats whose runs the press is offered on: those onetrace-verify reads `--expectations` on, 0.4 (onetrace
 #: 0.7) and 0.5 (onetrace 0.8, the same rows for the same file). An earlier run is not offered it.
 FORMATS = ("stage-receipt-chain/0.4", "stage-receipt-chain/0.5", "stage-receipt-chain/0.6")
+
+
+def known_format(fmt: object) -> str | None:
+    """The format the store reads `fmt` as (`ingest.known_format`): a later 0.x minor reads as 0.6."""
+    from onetrace_console.ingest import known_format as read_as
+
+    return read_as(fmt)
+
+
 LABEL = "declared after the run"
 HEADING = "Expectations declared after the run"
 #: The manual's own words (16.22).
@@ -133,7 +142,7 @@ def check(store, run, named: str, *, folder: str = "", when: str | None = None) 
     from onetrace_console.checks import materialise
     from onetrace_console.store import _atomic_write
 
-    if run.format not in FORMATS:
+    if known_format(run.format) not in FORMATS:
         raise ExpectationsError(
             f"this run is recorded in {run.format}; expectations are read on {', '.join(FORMATS)} runs"
         )
@@ -181,7 +190,7 @@ def section(run, store, *, public: bool) -> str:
             + f'<p data-expectations-after="says-nothing">{escape(SAYS_NOTHING)}</p>'
             f'<ul class="plain" data-expectations-after="rows">{"".join(_row(r) for r in entry["rows"])}</ul>'
         )
-    if public or run.format not in FORMATS:
+    if public or known_format(run.format) not in FORMATS:
         if entry is None:
             return ""
         return f'<section data-section="expectations-after" class="expectations">{_h2()}{said}</section>'

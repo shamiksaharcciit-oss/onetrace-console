@@ -137,8 +137,18 @@ CONTRAST = """() => {
   return {seen: seen, bad: bad};
 }"""
 
+#: Every fold (`<details>`) around the element a selector names, opened: a press reaches a button its page folds away.
+OPEN_FOLDS = (
+    "(sel) => { const el = document.querySelector(sel);"
+    " for (let d = el && el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details'))"
+    " d.open = true; }"
+)
+
 BROWSER = (
     layout_check.WATCH
+    + "OPEN_FOLDS = "
+    + json.dumps(OPEN_FOLDS)
+    + "\n"
     + r"""
 import json, sys
 from playwright.sync_api import sync_playwright
@@ -155,14 +165,17 @@ with sync_playwright() as p:
         step("loading")
         page.goto(url, wait_until="networkidle")
         if anchor.startswith("press:"):
-            #: A small action pressed, its section updated in place: judged with its status line.
+            #: A small action pressed, its section updated in place: judged with its status line. Every fold around
+            #: what is pressed is opened first: a section the page folds under "The run's full record" is there, closed.
             step("pressing")
             sid = anchor[len("press:"):]
             if sid == "benchmark":
+                page.evaluate(OPEN_FOLDS, "section[data-section=benchmark] button[data-benchmark-post]")
                 page.click("section[data-section=benchmark] button[data-benchmark-post]")
                 page.wait_for_function("() => (document.querySelector('[data-benchmark-said]') || {}).textContent",
                                        timeout=120000)
             else:
+                page.evaluate(OPEN_FOLDS, "#" + sid + " button[type=submit]")
                 page.click("#" + sid + " button[type=submit]")
                 page.wait_for_function("(s) => (document.querySelector('#' + s + ' [data-status]') || {}).textContent",
                                        arg=sid, timeout=120000)

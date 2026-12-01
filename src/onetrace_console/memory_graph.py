@@ -5,7 +5,7 @@ and, from one step, on that step's page.
 Four views are drawn into the page, one per hop setting, 1 to 4: the view for the default (2) shows, and a link to
 another view's anchor shows that one instead, by CSS alone. The setting is kept in the browser only, never in the store:
 `HOPS_SCRIPT` remembers the reader's last choice and opens the page on it. Each run listed links to its step's page,
-with the flags its entry carries (`memory_lineage.flags`). The words stay "equal digest" and "equal version".
+with the flags its entry carries (`memory_lineage.flags`), each a chip as the step panel draws it. The words stay "equal digest" and "equal version".
 """
 
 from __future__ import annotations
@@ -39,7 +39,10 @@ def _item(run: dict, entry: dict, how: str, side: str, flags: set[str]) -> str:
     step = entry.get("_step", "")
     href = f"../{run['key']}/{stage_page(str(step))}" if step else f"../{run['key']}/memory.html"
     said = "wrote" if side == "write" else "read"
-    marks = "".join(f" <span data-flag>{escape(f)}</span>" for f in sorted(flags))
+    from onetrace_console.step_panel import _chips
+
+    #: Each flag a short chip in its tone, its whole words kept as the chip's title, as the step panel draws them.
+    marks = _chips(flags)
     return (
         f'<li data-graph-run="{escape(run["key"], quote=True)}"><a href="{escape(href, quote=True)}">'
         f'<span class="mono" data-words="record">{escape(str(run.get("run_id", "")))}</span></a>'

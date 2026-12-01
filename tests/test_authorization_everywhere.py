@@ -61,7 +61,9 @@ def test_a_failing_record_s_authorization_page_shows_what_it_says_under_the_same
     examined(1, "page")
     withheld = page.index('data-section="withheld"')
     integrity = page.index('data-section="integrity"')
-    gated = page.index("approve_payment")
+    #: The gated step's row, past the run's head, whose declared stages name it too.
+    head = page.index('data-section="run-head"')
+    gated = page.index("approve_payment", page.index("</section>", head))
     assert withheld < integrity < gated
     assert "These rows come from a record that does not hold up." in unescape(page)
 
@@ -92,13 +94,16 @@ def test_the_console_s_page_lists_each_run_with_a_gated_step_and_its_result(shar
     rows = re.findall(r'<tr data-run="[0-9a-f]{64}">(.*?)</tr>', page, re.S)
     examined(len(rows), "rows")
     by_id = {
-        re.search(r'data-words="record">([^<]+)<', r).group(1): re.findall(r"<td[^>]*>(.*?)</td>", r, re.S)
+        re.search(r'data-words="record">([^<]+)<', r).group(1): [
+            re.sub(r"<[^>]+>", "", c) for c in re.findall(r"<td[^>]*>(.*?)</td>", r, re.S)
+        ]
         for r in rows
     }
     assert "p8-50-invoice-permit-other-amount" in by_id and "p1-01-baseline-set1" not in by_id
     cells = by_id["p8-50-invoice-permit-other-amount"]
     assert cells[2] == "1" and cells[4] == "FAIL", cells
-    assert all(c[4] in ("PASS", "FAIL", "couldn&#x27;t check") for c in by_id.values()), by_id
+    #: 1.0.1: "Couldn't check" capitalised, as the console's other states are.
+    assert all(c[4] in ("PASS", "FAIL", "Couldn&#x27;t check") for c in by_id.values()), by_id
 
 
 def test_with_no_gated_step_the_page_says_so(tmp_path, examined):

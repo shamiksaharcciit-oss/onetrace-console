@@ -217,7 +217,25 @@ def _titles(page: str) -> dict[str, str]:
 #: the old digest.
 #: Moved by the version, 0.9.1 to 1.0.0, from b1923beed79e5cfad958cb38bb09a3b0c2deee343dbadc09a1bad3a4d93b1f59.
 #: Measured by rendering it with the version alone set back to 0.9.1: the old digest.
-UNMARKED_R_CASE_SHA256 = "f40476fd69a2fcf46ea39b99befa1f79a78a2261f269a8115bd1a1a8a8c92d77"
+#: Moved by the record's own words for a stopped step and its check rows (1.0.1): "Refused" for "Declined", each decision
+#: row quoted whole, "not recorded in either run", from f40476fd69a2fcf46ea39b99befa1f79a78a2261f269a8115bd1a1a8a8c92d77:
+#: measured with those four wordings alone set back, the old digest.
+#: Moved by the run screens' compact head (1.0.1), from 59b023bc3345398cb0f93da6d557d0dadc2c15eb6d3b7316db9d06c4ecd52bd0.
+#: Measured by diffing the two renderings: the pipeline as an eyebrow over the title; the title the run's id alone
+#: (" · P<n>" gone); the declared stages under it ("zeta → alpha → join"); and the rest of the head, its sub lines,
+#: rungs and tabs, moved whole into one closed "About this run's record", the row of the page's views last in it.
+#: No word of the record moves; the fold's summary is the only new one.
+#: Moved by the run's full record (1.0.1), from 9dba8825bf6f11045ad24babc9cab772950b8592e7945924b0788a31498310ff.
+#: Measured by diffing the two renderings: the sections no run screen draws moved, in their order, into closed folds
+#: under "The run's full record", each its heading as its summary, before the page's closing lines; three of them
+#: (configuration, search, re-check) are left out above (`_before_050`), so their folds read empty here. "Where the
+#: record stops" now comes before the folds. No word of the record moves.
+#: Moved by the record's chip beside the title (1.0.1), from ae39667ae8554d708a8a6d42e667d1c5677404171b383484c1e96d82cf6e52c0.
+#: Measured by diffing the two renderings: one chip after the title, the record's state as the top bar's pill says it
+#: ("Not checked"). No word of the record moves.
+#: Moved by the version alone (1.0.1), from eb6f12000961579cdac120e2b41d0d87aac7d1aa86dcbd5032fd716a2a95b0bd: with only
+#: the version set back to 1.0.0 it is the old one.
+UNMARKED_R_CASE_SHA256 = "05ad40f4465e9d4a1c4926149a11c2e0b6a584e64217a597bdb8bd9decf9faa3"
 _VERIFIER_PATH = re.compile(r"\S*onetrace_verify[/\\]verify\.py")
 _FINGERPRINT = re.compile(r"<!--fingerprint-->[0-9a-f]{64}<!--/fingerprint-->")
 _VERIFIER_BLOCK = re.compile(r'(<pre data-layer="3">)(\[[A-Z][A-Z-]* *\] .*?)(</pre>)', re.S)
@@ -225,9 +243,9 @@ _VERIFIER_EOL = re.compile(r"\r+\n")
 #: The time this console received the run, in the run page's head: the console's clock at
 #: delivery, which differs between any two deliveries of the same record.
 _RECEIVED = re.compile(r'received by this console <time datetime="[^"]*" title="[^"]*">[^<]*</time>')
-#: The run's pipeline label in the head (its crumbs and its title): labels follow the order the
+#: The run's pipeline label in the head (its crumbs and its eyebrow): labels follow the order the
 #: pipelines first arrived in, which differs between deliveries whose arrivals share a second.
-_LABEL = re.compile(r"( / | · )P\d+(</h1>| / )")
+_LABEL = re.compile(r'( / | · |<p class="eyebrow" data-eyebrow="runs">)P\d+(</h1>| / |</p>)')
 
 
 def _before_050(page: str) -> str:

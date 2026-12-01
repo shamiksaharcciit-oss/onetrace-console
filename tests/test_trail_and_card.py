@@ -69,9 +69,9 @@ def test_step_1_names_the_picked_comparison_where_the_page_is_not_sealed(demo, e
     unsealed = _trail((folder / "stage-1.html").read_text(encoding="utf-8"))[0][2]
     sealed = _trail((folder / "case.html").read_text(encoding="utf-8"))[0][2]
     examined(2, "step 1 lines")
-    assert unsealed.startswith(f"1. Locate the change Compared with {GOOD}: The runs first differ at"), unsealed
+    assert unsealed.startswith(f"1 Locate the change Compared with {GOOD}: The runs first differ at"), unsealed
     assert unsealed.endswith("1 comparison"), unsealed
-    assert sealed == "1. Locate the change The run step by step · Comparisons of this run", sealed
+    assert sealed == "1 Locate the change The run step by step · Comparisons of this run", sealed
 
 
 def test_a_withheld_pair_says_its_record_state_and_no_headline(demo, examined):
@@ -82,7 +82,7 @@ def test_a_withheld_pair_says_its_record_state_and_no_headline(demo, examined):
         r'<section class="finding-card".*?</section>', (folder / "compared.html").read_text(encoding="utf-8"), re.S
     )
     examined(2, "a withheld pair's step 1 and card")
-    assert step_1 == f"1. Locate the change Compared with {A}: Couldn't check; no verdict is shown · 1 comparison", (
+    assert step_1 == f"1 Locate the change Compared with {A}: Couldn't check; no verdict is shown · 1 comparison", (
         step_1
     )
     assert card and 'data-finding="headline"' not in card.group(0)
@@ -147,6 +147,71 @@ def test_the_trail_sits_right_under_the_run_head_or_the_crumbs(demo, examined):
         )
         assert head, path.name
         end = _element(page, head.start(), "section" if head.group(0).startswith("<section") else "p")
-        assert page[end:].startswith('<nav class="trail" data-section="trail"'), (path.name, page[end : end + 80])
+        #: A compact run head: the trail straight under its title block, before its "About this run's record".
+        about = page.find('<details class="about-record"', head.start(), end)
+        if about >= 0:
+            trail = page.rfind('<nav class="trail" data-section="trail"', head.start(), about)
+            assert trail >= 0 and page[trail:about].endswith("</ol></nav>"), (path.name, page[about - 80 : about])
+            assert page[trail:about].count("<nav") == 1, path.name
+        else:
+            assert page[end:].startswith('<nav class="trail" data-section="trail"'), (path.name, page[end : end + 80])
         checked += 1
     examined(checked, "pages of one run")
+
+
+def test_the_trail_is_a_bar_of_three_numbered_steps(demo, examined):
+    """1.0.1: the trail as a step bar. Each step its number in a circle, then its name and its status line, unchanged;
+    no fourth step; three across, and at phone width two columns."""
+    from onetrace_console import trail
+    from onetrace_console.frame import stylesheet
+
+    pages, _store, runs = demo
+    folder = pages / "runs" / runs[MISREAD].key
+    checked = 0
+    for path in sorted(folder.glob("*.html")):
+        nav = re.search(r'<nav class="trail" data-section="trail"[^>]*>(.*?)</nav>', path.read_text("utf-8"), re.S)
+        assert nav, path.name
+        steps = re.findall(
+            r'<li data-trail-step="(\d)"(?: aria-current=step)?><span class="trail-num">(\d)</span> '
+            r'<span class="trail-txt"><span class="trail-name">([^<]*)</span> <span class="trail-status">',
+            nav.group(1),
+        )
+        assert [(n, m, name) for n, m, name in steps] == [
+            (str(i), str(i), html.escape(step)) for i, step in enumerate(trail.STEPS, start=1)
+        ], (path.name, nav.group(1)[:300])
+        assert nav.group(1).count("<li ") == 3, path.name
+        checked += 1
+    sheet = stylesheet().decode("utf-8")
+    #: Unscoped: on a sealed page the trail sits outside the content block (`.cp`), so a rule under `.cp` misses it.
+    assert (
+        "\nnav.trail ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))"
+        in sheet
+    )
+    #: At phone width two columns (the phone screen's trail).
+    assert "@media (max-width:600px){nav.trail ol{grid-template-columns:repeat(2,minmax(0,1fr))}}" in sheet
+    assert ".cp nav.trail" not in sheet
+    #: Out of `.cp`'s rules, and reaching the trail alone: no other page part moves with it.
+    from onetrace_console.frame import PAGE_CSS, TRAIL_CSS
+
+    assert "nav.trail" not in PAGE_CSS and TRAIL_CSS in sheet
+    for selectors in re.findall(r"([^{}]+)\{[^{}]*\}", re.sub(r"@media[^{]*\{", "", TRAIL_CSS)):
+        for selector in selectors.split(","):
+            assert selector.strip().startswith("nav.trail"), selector
+    examined(checked, "pages of one run")
+
+
+def test_each_step_s_number_is_drawn_once(demo, examined):
+    """The list draws no number of its own (`list-style:none`, in a rule every page's trail meets, not under `.cp`),
+    and each step's text holds its number once, in its circle: never "1. 1. Locate the change"."""
+    from onetrace_console.frame import stylesheet
+
+    pages, _store, runs = demo
+    folder = pages / "runs" / runs[MISREAD].key
+    assert re.search(r"(?m)^nav\.trail ol\{list-style:none", stylesheet().decode("utf-8")), "the list numbers itself"
+    checked = 0
+    for path in sorted(folder.glob("*.html")):
+        for n, _cur, text in _trail(path.read_text(encoding="utf-8")):
+            words = text.split()
+            assert words[0] == n and words[1] not in (n, f"{n}."), (path.name, text[:40])
+            checked += 1
+    examined(checked, "steps on the pages of one run")

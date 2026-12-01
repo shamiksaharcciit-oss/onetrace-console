@@ -57,7 +57,7 @@ def row_problems(list_page: str, store, pages) -> list[str]:
             out.append(f"{short}: its chip opens no page of its own")
         if incident.subject_kind == "run":
             #: Incident pages link the run at its "Proof" view.
-            if f'href="runs/{incident.subject}/proof.html"' not in cells[1]:
+            if f'href="runs/{incident.subject}/proof.html"' not in cells[-1]:
                 out.append(f"{short}: no link to its run")
             if _text(cells[2]) != label.get(incident.subject, ""):
                 out.append(f"{short}: pipeline {_text(cells[2])!r}")

@@ -1462,11 +1462,11 @@ COMPARE_PAGE_CSS = """
 .cp .first-card h2 code{color:var(--cc-ink)}
 .cp .first-card [data-section=said]{max-width:62ch;margin:0 0 14px;font-size:var(--fs-body);color:var(--ink)}
 .cp .first-card .actions{display:flex;flex-wrap:wrap;gap:8px;margin:0}
-.cp .mark{display:inline-block;padding:2px 8px;border-radius:var(--r-ctl);font-size:var(--fs-small);font-weight:600;
+.cp span.mark{display:inline-block;padding:2px 8px;border-radius:var(--r-ctl);font-size:var(--fs-small);font-weight:600;
   letter-spacing:.03em;text-transform:uppercase;background:var(--neu-bg);color:var(--neu-ink)}
-.cp .mark[data-mark=first]{background:var(--cc-bg);color:var(--cc-ink)}
-.cp .mark:is([data-mark=same],[data-mark=again]){background:var(--ok-bg);color:var(--ok-ink)}
-.cp .mark[data-mark=couldnt]{background:var(--bad-bg);color:var(--bad-ink)}
+.cp span.mark[data-mark=first]{background:var(--cc-bg);color:var(--cc-ink)}
+.cp span.mark:is([data-mark=same],[data-mark=again]){background:var(--ok-bg);color:var(--ok-ink)}
+.cp span.mark[data-mark=couldnt]{background:var(--bad-bg);color:var(--bad-ink)}
 .cp .changed-here h2,.cp .step-cards h2,.cp .near-runs h2,.cp .compare-explain h2{font-size:var(--fs-body);
   font-weight:600;margin:0 0 10px}
 .cp .changed-here h2{font-size:var(--fs-small);letter-spacing:.04em;text-transform:uppercase;color:var(--ink-muted)}

@@ -23,9 +23,11 @@ served by a real console started with a configuration file that says `"public": 
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -475,10 +477,20 @@ def test_the_checker_names_each_header_dropped(served, examined):
         dropped = {k: v for k, v in headers.items() if k != name.lower()}
         problems = container_check.page_problems(status, dropped, body)
         assert problems[0] == f"no {name} header", name
-        #: The Overview carries the relative-times script (0.1.1) and the theme switch's two: with
-        #: no policy, each is also one the policy doesn't name, and the checker says so for each.
-        extra = ["an inline script the policy does not name"] * 3 if name == "Content-Security-Policy" else []
-        assert [p.split(" (")[0] for p in problems[1:]] == extra, (name, problems)
+        #: The Overview carries the relative-times script (0.1.1), the theme switch's two and, served, the frame's keys
+        #: and Copy link (`jump_to`): with no policy, each is also one the policy doesn't name, and the checker names
+        #: each by its own hash -- exactly the hashes of the scripts on the page, the keys' among them.
+        scripts = re.findall(r"<script>(.*?)</script>", body.decode("utf-8"), re.S)
+        hashes = [base64.b64encode(hashlib.sha256(s.encode("utf-8")).digest()).decode() for s in scripts]
+        from onetrace_console.jump_to import SCRIPT as KEYS
+
+        assert len(hashes) == 4 and _hash_of(KEYS) in hashes, hashes
+        extra = (
+            [f"an inline script the policy does not name (sha256-{h})" for h in hashes]
+            if name == "Content-Security-Policy"
+            else []
+        )
+        assert problems[1:] == extra, (name, problems)
 
 
 def test_the_policy_names_the_one_inline_script_and_the_checker_catches_another(served, examined):
@@ -640,7 +652,32 @@ def _slow(folder):
 
 
 demo_store.check_build_record = _slow
+
+#: This console's answer, told from any other process that takes the port after it was picked as free.
+import onetrace_console.serve as _serve
+
+_serve.Handler.server_version = "onetrace-console/0.1 " + {token!r}
 """
+
+
+def _ours(port: int, token: str) -> bool:
+    """Whether what listens on `port` is the console that carries `token` in its Server header (`_SLOW_CHECK`)."""
+    import socket
+
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1) as s:
+            s.settimeout(2)
+            s.sendall(b"GET / HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
+            reply = b""
+            while b"\r\n\r\n" not in reply and len(reply) < 65536:
+                got = s.recv(4096)
+                if not got:
+                    break
+                reply += got
+    except OSError:
+        return False
+    head = reply.split(b"\r\n\r\n", 1)[0].decode("latin-1")
+    return any(line.lower().startswith("server:") and token in line for line in head.split("\r\n"))
 
 
 def test_public_over_an_edited_build_never_answers_however_long_its_check_takes(built, tmp_path, examined):
@@ -659,7 +696,8 @@ def test_public_over_an_edited_build_never_answers_however_long_its_check_takes(
     port = json.loads(config.read_text(encoding="utf-8"))["port"]
     plant, mark = tmp_path / "plant", tmp_path / "check-began"
     plant.mkdir()
-    (plant / "sitecustomize.py").write_text(_SLOW_CHECK.format(mark=str(mark), slow=3), encoding="utf-8")
+    token = f"edited-build-{os.getpid()}-{time.monotonic_ns()}"
+    (plant / "sitecustomize.py").write_text(_SLOW_CHECK.format(mark=str(mark), slow=3, token=token), encoding="utf-8")
     env = {"ONETRACE_CONSOLE_CONFIG": str(config), "PYTHONPATH": os.pathsep.join([str(plant), str(REPO / "src")])}
     c = _Console(tmp_path, "serve", env=env)
     answered, tries = [], 0
@@ -669,10 +707,14 @@ def test_public_over_an_edited_build_never_answers_however_long_its_check_takes(
             tries += 1
             try:
                 socket.create_connection(("127.0.0.1", port), timeout=1).close()
-                answered.append(tries)
-                break
             except OSError:
                 time.sleep(0.1)
+                continue
+            #: Something listens: it counts only where it is this console, not a process that took the free port.
+            if _ours(port, token):
+                answered.append(tries)
+                break
+            time.sleep(0.1)
         assert answered == [], f"the console's port answered, at try {answered[0]}: it listened over an edited build"
         code, out = c.exited(timeout=_start_wait(copy))
     finally:
@@ -681,6 +723,36 @@ def test_public_over_an_edited_build_never_answers_however_long_its_check_takes(
     assert mark.is_file(), "the slowed check never ran: " + out
     assert tries >= 10, f"only {tries} tries in the check's 3 s"
     _refused(code, out, "store/pages/home.html was changed", "--build")
+
+
+def test_sabotage_a_listener_that_is_not_this_console_is_not_counted(examined):
+    """The port is free when it is picked, and any process may take it after: what answers counts only where it is
+    this console, by the token its planted check gives its Server header."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Other(BaseHTTPRequestHandler):
+        server_version = "onetrace-console/0.1"
+
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    token = "this-run-0123456789"
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Other)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        port = server.server_address[1]
+        examined(2, "listeners")
+        assert _ours(port, token) is False, "another process's listener was counted as this console"
+        Other.server_version = f"onetrace-console/0.1 {token}"
+        assert _ours(port, token) is True, "this console's own answer was not counted"
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_building_into_a_folder_that_is_not_new_and_empty_is_refused(tmp_path, examined):
@@ -824,3 +896,9 @@ def console():
     yield start
     for c in started:
         c.stop()
+
+
+def _hash_of(script: str) -> str:
+    """A script's sha256, as the checker names it."""
+    body = script.removeprefix("<script>").removesuffix("</script>")
+    return base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode()

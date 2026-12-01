@@ -69,6 +69,8 @@ def _footer_text(page: bytes) -> str:
     assert footer[0].count(THEME_SWITCH) == 1 and footer[0].count(THEME_SCRIPT) == 1
     assert footer[0].count(SETUP_LINK) <= 1
     stated = footer[0].replace(THEME_SWITCH, "").replace(THEME_SCRIPT, "").replace(SETUP_LINK, "")
+    #: A sealed page's frame line, under the mode's box, is held by tests/test_sidebar_foot_box.py.
+    stated = re.sub(r'<p data-sealed-frame="">.*?</p>', "", stated, count=1, flags=re.S)
     return " ".join(re.sub(r"<[^>]+>", " ", stated).split())
 
 
@@ -133,6 +135,9 @@ def test_nothing_is_drawn_as_not_available(onedoor, examined):
         import re
 
         nav = re.sub(r'<div class="settings" data-frame="settings">.*?</ul></div></div>', "", nav, flags=re.S)
+        #: Jump to and the keys' list link to Jump to and the shortcuts page (`jump_to`); they are not items either.
+        nav = re.sub(r'<div data-frame="keys">.*?</div>', "", nav, flags=re.S)
+        nav = re.sub(r'<div id="frame-keys" popover data-frame-keys>.*?</p></div>', "", nav, flags=re.S)
         assert nav.count("<a ") == len(_items(page)), "an item that is not a link"
 
 

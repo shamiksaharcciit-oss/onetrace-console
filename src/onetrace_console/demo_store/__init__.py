@@ -623,28 +623,17 @@ def write_traces(runs: Path, folders) -> None:
         )
 
 
-def build(folder: Path) -> list[RunSpec]:
-    """Record, sign and act on every run into `folder`/runs, and write the trust file and the
-    build record. `folder` must be new or empty."""
-    folder = Path(folder)
-    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
-        raise FileExistsError(f"{folder} is not a new, empty folder")
-    specs = runs()
-    #: onetrace 0.5: the build's onedoor issuer (P8's gated step), and a span per run.
-    from onetrace_console.demo_store.onedoor_demo import Issuer
-
-    issuer = Issuer()
-    before = os.environ.get("TRACEPARENT")
+def _record_specs(folder: Path, specs: list, issuer, label: str = "recording the demo's runs") -> None:
+    """Record, sign and act on each of `specs` into `folder`/runs, each inside a span of its own."""
     from onetrace_console import startup_progress
 
+    before = os.environ.get("TRACEPARENT")
     pipelines = len({s.folder.split("-", 1)[0] for s in specs})
     try:
         with startup_progress.phase(
-            "recording the demo's runs",
+            label,
             len(specs),
-            done=lambda n, took: (
-                f"recording the demo's runs: {pipelines} pipelines \u2026 {n} runs, {startup_progress.seconds(took)}"
-            ),
+            done=lambda n, took: f"{label}: {pipelines} pipelines \u2026 {n} runs, {startup_progress.seconds(took)}",
         ) as step:
             for spec in specs:
                 run_dir = folder / RUNS_DIRNAME / spec.folder
@@ -661,6 +650,20 @@ def build(folder: Path) -> list[RunSpec]:
             os.environ.pop("TRACEPARENT", None)
         else:
             os.environ["TRACEPARENT"] = before
+
+
+def build(folder: Path) -> list[RunSpec]:
+    """Record, sign and act on every run into `folder`/runs, and write the trust file and the
+    build record. `folder` must be new or empty."""
+    folder = Path(folder)
+    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+        raise FileExistsError(f"{folder} is not a new, empty folder")
+    specs = runs()
+    #: onetrace 0.5: the build's onedoor issuer (P8's gated step), and a span per run.
+    from onetrace_console.demo_store.onedoor_demo import Issuer
+
+    issuer = Issuer()
+    _record_specs(folder, specs, issuer)
     issuer.write_beside(folder / RUNS_DIRNAME)
     write_traces(folder / RUNS_DIRNAME, [s.folder for s in specs])
     #: P10's and P3's app spans, example data (`app_traces`), beside onetrace's own export.
@@ -673,7 +676,7 @@ def build(folder: Path) -> list[RunSpec]:
 def build_from(folder: Path, earlier: Path) -> None:
     """An earlier build's runs and trust file into `folder`, byte for byte, with a build record over
     them, as `build` writes one: only where the earlier build's record vouches for every byte of
-    `runs/` and `trust.json`. The record's entries for anything else (a built store) are not read,
+    `runs/` and `trust.json`. A run the builder holds that the earlier build lacks is recorded now, beside them. The record's entries for anything else (a built store) are not read,
     and no store is needed: an earlier build's runs/, trust.json and BUILD_RECORD.json are
     enough. A builder explains one build's runs; a later build from them keeps those explanations."""
     folder, earlier = Path(folder), Path(earlier)
@@ -690,6 +693,18 @@ def build_from(folder: Path, earlier: Path) -> None:
             raise ValueError(f"{earlier} holds a link, {p.relative_to(earlier)}; a build copies files only")
     shutil.copytree(earlier / RUNS_DIRNAME, folder / RUNS_DIRNAME)
     shutil.copyfile(earlier / TRUST_NAME, folder / TRUST_NAME)
+    if (folder / TRUST_NAME).read_bytes() != keys.trust_file_bytes():
+        raise ValueError(f"{earlier}'s trust file is not this builder's: runs recorded now would not be trusted")
+    #: Each run the builder holds that the earlier build lacks (a pipeline added since), recorded now as a fresh
+    #: build records it, its decisions by an issuer of its own beside the earlier build's (`onedoor_demo`).
+    added = [s for s in runs() if not (folder / RUNS_DIRNAME / s.folder).is_dir()]
+    if added:
+        from onetrace_console.demo_store.onedoor_demo import ADDED_ISSUER, Issuer
+
+        issuer = Issuer(ADDED_ISSUER)
+        _record_specs(folder, added, issuer, "recording the runs the earlier build lacks")
+        issuer.add_beside(folder / RUNS_DIRNAME)
+        write_traces(folder / RUNS_DIRNAME, [s.folder for s in added])
     app_traces.write(folder / RUNS_DIRNAME, sorted(p.name for p in (folder / RUNS_DIRNAME).iterdir() if p.is_dir()))
     write_build_record(folder, (RUNS_DIRNAME, TRUST_NAME))
 

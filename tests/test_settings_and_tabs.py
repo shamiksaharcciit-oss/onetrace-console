@@ -47,7 +47,10 @@ def test_the_local_page_lists_the_gear_s_rows_and_the_public_one_offers_none(sto
     rows = settings_menu.rows(store)
     examined(len(rows), "rows")
     for r in rows:
-        assert f'<li data-setting="{r.feature}" data-state="{r.state}"><a href="{html.escape(r.href)}">' in local
+        card = re.search(
+            rf'<li class="setting-card" data-setting="{r.feature}" data-state="{r.state}">.*?</li>', local, re.S
+        )
+        assert card and f'href="{html.escape(r.href)}"' in card.group(0)
     said = re.findall(r'<li data-setting="([a-z]+)" data-state="not-offered">([^<]*)</li>', public)
     assert [f for f, _ in said] == ["explain", "neighbours", "tokenizers", "forwarding"]
     assert all(text.endswith(": not offered on a public console") for _f, text in said)
@@ -62,7 +65,7 @@ def test_a_pipeline_s_pages_carry_its_tabs(demo, examined):
     pages = {
         "Runs": f"pipeline-{P15}.html",
         "Drift": f"drift-{P15}.html",
-        "First run to leave the reference": f"bisect-{P15}.html",
+        "First to leave the reference": f"bisect-{P15}.html",
         "Memory": f"pipeline-{P15}-memory.html",
     }
     examined(len(pages), "pages of one pipeline")

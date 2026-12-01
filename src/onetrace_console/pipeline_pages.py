@@ -20,7 +20,7 @@ from __future__ import annotations
 from onetrace_console import records, tones
 from onetrace_console.render import _document, _tag
 from onetrace_console.store import Store
-from onetrace_console.words import escape, generated_footer, record_href, rest, shown_name, time_html
+from onetrace_console.words import escape, generated_footer, record_href, rest, scroll_region, shown_name, time_html
 
 #: The page's views: every run, the runs whose records agree, the runs that need attention.
 FILTERS = ("all", "agree", "attention")
@@ -85,11 +85,11 @@ def legend() -> str:
 
 
 def name(pipeline) -> str | None:
-    """The demo builder's name for the pipeline, on a public demo only and only where every one
-    of its runs is the builder's own."""
-    from onetrace_console.frame import rendering_public
+    """The demo builder's name for the pipeline, on a public demo or the local demo's own build
+    (`frame.rendering_demo_build`), and only where every one of its runs is the builder's own."""
+    from onetrace_console.frame import rendering_demo_build, rendering_public
 
-    if not rendering_public():
+    if not (rendering_public() or rendering_demo_build()):
         return None
     from onetrace_console import demo_store
 
@@ -203,20 +203,70 @@ def runs_of(pipeline, store: Store, which: str) -> list:
     return list(pipeline.runs)
 
 
-def _tile(i: int, run, store: Store) -> str:
+#: The card over a pipeline's runs: where its stored comparisons first differ, a tile a declared step.
+FIRST_HEAD = "Where comparisons first differ"
+FIRST_LEAD = "Of this pipeline's {n} stored comparison{s}, as each stored report reads: under each step, how many first differ there."
+
+#: The runs table's columns: the run's number, its name (oldest first), its "Records agree" as a chip, and its
+#: comparison in one line, as the Overview reads it.
+RUN_COLUMNS = ("#", "Run, oldest first", "Verdict", "Against its baseline")
+STOPPED_AT = "stopped at {stage}"
+
+
+def verdict_chip(run, store: Store) -> str:
+    """A run's "Records agree" as its own page reads it (`records.said`), as a chip in its rung's tone, and where the
+    run stopped at a step by its own rule, that step."""
+    from onetrace_console.overview import declined
+
     state = records.state(run, store)
+    words = records.said(run, store)
+    stop = declined(run)
+    if stop is not None:
+        words += " · " + STOPPED_AT.format(stage=stop["stage"])
+    return f'<span class="pill {tones.tone(tones.RUNG, state)}" data-verdict="{_tag(state)}">{escape(words)}</span>'
+
+
+def _row(i: int, run, store: Store) -> str:
     from onetrace_console.benchmarks import badge
     from onetrace_console.viewer.model import NAME_CAP
 
     return (
-        f'<li data-run="{_tag(run.key)}" data-state="{_tag(state)}">'
-        f'<a href="runs/{_tag(run.key)}/case.html"><span class="n">{i}</span> '
-        f'<span class="mono" data-words="record">{escape(run.run_id[:NAME_CAP])}</span></a>'
+        f'<tr data-run="{_tag(run.key)}" data-state="{_tag(records.state(run, store))}">'
+        f'<td class="n">{i}</td>'
+        f'<td><a href="runs/{_tag(run.key)}/case.html"><span class="mono" data-words="record">'
+        f"{escape(run.run_id[:NAME_CAP])}</span></a>"
         + rest(run.run_id, record_href(run))
         + badge(store, run.key)
-        + f'<p data-line="state">{mark(state)} {escape(records.said(run, store))}</p>'
-        f'<p data-line="vs">{escape(run_line(run, store))}</p></li>'
+        + f'</td><td data-line="state">{verdict_chip(run, store)}</td>'
+        f'<td data-line="vs">{escape(run_line(run, store))}</td></tr>'
     )
+
+
+def _runs_table(rows: list, store: Store) -> str:
+    head = "".join(f'<th scope="col">{escape(c)}</th>' for c in RUN_COLUMNS)
+    return scroll_region(
+        f'<table class="board runs-list" data-section="runs"><thead><tr>{head}</tr></thead>'
+        f"<tbody>{''.join(_row(i, r, store) for i, r in rows)}</tbody></table>",
+        "This pipeline's runs",
+        "pipeline-runs",
+    )
+
+
+#: The runs table's look: the run's name in mono, not underlined until pointed at.
+CSS = """
+.cp section.first-differ{margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:var(--r-card);
+  background:var(--surface);color:var(--ink)}
+.cp section.first-differ h2{margin:0 0 4px;font-size:var(--fs-body)}
+.cp section.first-differ p.sub{margin:0 0 12px;font-size:var(--fs-small);color:var(--ink-muted);background:var(--surface)}
+.cp section.first-differ ol.chain{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;
+  margin:0;padding:0;list-style:none}
+.cp section.first-differ ol.chain>li{display:flex;flex-direction:column;gap:4px;margin:0;padding:10px 12px;
+  border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--surface-sunk);color:var(--ink)}
+.cp section.first-differ ol.chain .stage{font-family:var(--font-mono);font-size:var(--fs-small);border:0;padding:0}
+.cp section.first-differ ol.chain .n{font-weight:700;font-size:var(--fs-body)}
+.cp table.runs-list td>a{text-decoration:none}
+.cp table.runs-list td>a:hover{text-decoration:underline}
+"""
 
 
 def _picker(pipeline) -> str:
@@ -232,6 +282,11 @@ def _picker(pipeline) -> str:
 
 #: A local console's picker (console 0.6.1 item 4): its heading, labels and button.
 LOCAL_PICKER_HEAD = "Compare two runs"
+#: What screen 22 doesn't draw, kept whole under "The pipeline's full record" (`full_record.fold`): the row of links to
+#: the pipeline's other pages, and "Compare two runs", a public console's form or a local console's.
+FOLDED = ("compare", "visitor-compare", "local-compare")
+#: The row of links' summary: it has no heading of its own.
+LINKS_HEAD = "This pipeline's other pages"
 LOCAL_PICKER_WORDS = (
     "Choose a baseline and a candidate from this pipeline's runs, oldest first as this console "
     "received them. Compare makes the comparison, or opens it where this console holds it."
@@ -306,7 +361,10 @@ def _memory_link(pipeline) -> str:
 
 #: A pipeline's tabs, each a link to its existing address: its runs, its memory where its runs hold store state, its
 #: drift, the first run to leave its reference, and its noise fields.
-TABS = ("Runs", "Memory", "Drift", "First run to leave the reference", "Noise fields")
+TABS = ("Runs", "Memory", "Drift", "First to leave the reference", "Noise fields")
+#: Over the title of a pipeline's page.
+EYEBROW = "Pipeline"
+SUBTITLE = "{n} run{s} declaring these steps, oldest first as this console received them."
 
 
 def tabs(pipeline, current: str, *, up: str = "") -> str:
@@ -320,7 +378,7 @@ def tabs(pipeline, current: str, *, up: str = "") -> str:
         if memory_tab.holds_state(pipeline, run_index.drawn_with())
         else "",
         "Drift": drift.page_href(pipeline.label),
-        "First run to leave the reference": bisect_page.page_href(pipeline.label),
+        "First to leave the reference": bisect_page.page_href(pipeline.label),
         "Noise fields": f"pipelines/{pipeline.label.lower()}/noise",
     }
     links = "".join(
@@ -347,7 +405,7 @@ def with_tabs(page: str, pipeline, current: str, *, up: str = "") -> str:
 
 def render_pipeline(pipeline, store: Store, *, generated_at: str, which: str = "all") -> str:
     """The pipeline's page, or one of its filters."""
-    from onetrace_console import fingerprint_change
+    from onetrace_console import fingerprint_change, page_head
     from onetrace_console.bisect_page import TITLE as BISECT
     from onetrace_console.bisect_page import page_href as bisect_href
     from onetrace_console.choose_pages import choose_href
@@ -356,8 +414,7 @@ def render_pipeline(pipeline, store: Store, *, generated_at: str, which: str = "
     counts, n_held, same, unread = stage_counts(pipeline, store)
     if n_held:
         said = (
-            f"Under each stage: how many of this pipeline's {n_held} stored comparison"
-            f"{'' if n_held == 1 else 's'} first differ there, as each one's stored report reads."
+            FIRST_LEAD.format(n=n_held, s="" if n_held == 1 else "s")
             + (f" {same} found no difference." if same else "")
             + (f" {unread} couldn't be read." if unread else "")
         )
@@ -375,10 +432,10 @@ def render_pipeline(pipeline, store: Store, *, generated_at: str, which: str = "
     )
     n = len(pipeline.runs)
     body = [
-        f'<p class="crumbs" data-section="crumbs"><a href="home.html">Overview</a> / {escape(pipeline.label)}</p>',
+        f'<p class="crumbs" data-section="crumbs"><a href="pipelines.html">Pipelines</a> / {named(pipeline)}</p>',
+        page_head.eyebrow(EYEBROW, "Pipelines"),
         f"<h1>{named(pipeline)}</h1>",
-        f'<p data-section="what">{n} run{"" if n == 1 else "s"} declaring these stages, oldest first '
-        "as this console received them.</p>",
+        f'<p class="sub" data-section="what">{escape(SUBTITLE.format(n=n, s="" if n == 1 else "s"))}</p>',
         f'<p data-section="compare"><a href="{_tag(choose_href(pipeline.label))}" '
         'data-link="compare">Compare two runs</a> · '
         f'<a href="{_tag(drift_href(pipeline.label))}" data-link="drift">Drift across its runs</a> · '
@@ -387,23 +444,30 @@ def render_pipeline(pipeline, store: Store, *, generated_at: str, which: str = "
         f'<a href="pipelines/{_tag(pipeline.label.lower())}/fields" data-link="fields">Search runs by a field</a>'
         + _memory_link(pipeline)
         + "</p>",
-        chain(pipeline, counts),
-        f'<p data-section="first-differences">{escape(said)}</p>',
+        f'<section class="first-differ" data-section="first-differ"><h2>{escape(FIRST_HEAD)}</h2>'
+        f'<p class="sub" data-section="first-differences">{escape(said)}</p>{chain(pipeline, counts)}</section>',
         #: Where the model identity its runs' model-call records state changed, run to run (`fingerprint_change`).
         fingerprint_change.section(pipeline.runs, store, lambda r: f"runs/{_tag(r.key)}/case.html"),
         _picker(pipeline),
         _local_picker(pipeline),
         f'<p data-section="filters">Show: {filters}</p>',
         f'<p data-section="shown">{len(shown)} of {n} run{"" if n == 1 else "s"} shown.</p>',
-        legend(),
-        '<ol class="tiles" data-section="runs">' + "".join(_tile(number[r.key], r, store) for r in shown) + "</ol>",
+        _runs_table([(number[r.key], r) for r in shown], store),
         #: Tokens and cost per model across the pipeline's runs, through the run index (`usage`).
         usage_section([r.key for r in pipeline.runs]),
+        page_head.truth(),
         generated_footer(generated_at),
     ]
-    return with_tabs(
-        _document(f"Pipeline · {pipeline.label}", "\n".join(['<div class="cp">', *body, "</div>"])), pipeline, "Runs"
+    from onetrace_console import full_record
+
+    folded = full_record.fold(
+        "\n".join(body),
+        names=FOLDED,
+        head=full_record.PIPELINE_HEAD,
+        before=(r'<p class="note" data-section="truth"', r"<footer>"),
+        summaries={"compare": LINKS_HEAD},
     )
+    return with_tabs(_document(f"Pipeline · {pipeline.label}", f'<div class="cp">\n{folded}\n</div>'), pipeline, "Runs")
 
 
 # --------------------------------------------------------------- the public demo's way in

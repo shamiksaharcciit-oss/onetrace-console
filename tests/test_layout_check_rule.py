@@ -30,6 +30,27 @@ def test_the_planted_pages_name_each_band_s_rule():
     assert named["a named scroll box scrolling at 1280"] == (True, 1280)
     assert named["a scroll box with no name scrolling at 1024"] == (True, 1024)
     assert named["the page wider than the window at 1024"] == (True, 1024)
+    #: Contrast, WCAG 2.2 AA, in both themes (the check runs once a theme): text 4.5:1, large text 3:1, a chip's edge
+    #: 3:1 against its surface; a box drawn as its contents paints no background of its own.
+    assert named["text too faint for its ground"] == (True, 1280)
+    assert named["large text at 3.5 to 1, allowed"] == (False, 1280)
+    assert named["a chip with no edge"] == (True, 1280)
+    assert named["black on white"] == (False, 1280)
+    assert named["light words on navy, inside a box drawn as its contents"] == (False, 1280)
+    #: Emphasis: a block the screen sets apart stands apart from its surface by 3:1, by background or border.
+    assert named["a Next bar the colour of its page"] == (True, 1280)
+    assert named["a Next bar with a border that stands apart"] == (False, 1280)
+
+
+def test_the_contrast_rule_is_wcag_2_2_aa():
+    sys.path.insert(0, str(REPO / "tools"))
+    try:
+        from layout_check import PROBE
+    finally:
+        sys.path.pop(0)
+    assert "(size >= 24 || (size >= 18.66 && bold)) ? 3 : 4.5" in PROBE
+    assert "if (best < 3) contrast.push(" in PROBE
+    assert "0.2126 * r + 0.7152 * g + 0.0722 * b" in PROBE
 
 
 @pytest.mark.skipif(

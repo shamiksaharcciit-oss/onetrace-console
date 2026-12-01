@@ -525,6 +525,12 @@ def test_what_changed_names_its_rule_and_offers_only_held_comparisons_on_a_publi
         sec = _section(case, "what-changed")
         assert sec, name
         assert "data-compare-post" not in case, f"{name} offers a comparison to make on a public demo"
+        #: A run whose record contradicts itself is offered none, and is sent to its check (1.0.1).
+        from onetrace_console import records
+
+        if records.state(run, store) == records.NO:
+            assert 'data-what-changed="contradicts"' in sec and 'data-rule="' not in sec, name
+            continue
         #: The page is a public console's: its pick is the first candidate whose comparison is held.
         got = what_changed.choose(run, store, public=True)
         if got is None:

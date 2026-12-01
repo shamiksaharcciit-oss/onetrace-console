@@ -442,7 +442,7 @@ def _item_html(item: Item) -> str:
         said = f"{escape(item.name)}: {escape(NOT_READ)}"
     elif item.word == NOT_RECORDED:
         where = (
-            "in neither run"
+            "in either run"
             if not item.reference and not item.this
             else "in the reference run"
             if not item.reference

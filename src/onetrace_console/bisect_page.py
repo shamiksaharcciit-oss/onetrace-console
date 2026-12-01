@@ -96,6 +96,18 @@ GAPS_BETWEEN = "Between them, {n} not seen: {runs}."
 GAPS_AFTER = "After {run}, {n} not seen: {runs}."
 COMPARE = "Compare the two"
 HELD = "Their comparison"
+#: Screen 24's second reading, where the pipeline marks noise fields (`noise_html`): said as its own reading, never as
+#: onetrace's verdict.
+NOISE_HEAD = "With the noise fields set aside:"
+NOISE_LEAVES = (
+    "the first run, in recorded order, whose stored comparison with the benchmark {bench} differs in a field that "
+    "matters is {run}, at {step}. This reads the stored comparisons, not onetrace's verdict above."
+)
+NOISE_NONE = (
+    "no run's stored comparison with the benchmark {bench} differs in a field that matters. This reads the stored "
+    "comparisons, not onetrace's verdict above."
+)
+NOISE_GAPS = "Not compared with the benchmark, so not read here: {runs}."
 RUNS_HEAD = "The runs, in recorded order"
 RUNS_COLUMNS = ("#", "Run", "Recorded start", "Its verdict")
 UNPLACED = "Not placed, their receipts stating no readable start time: {runs}."
@@ -348,6 +360,45 @@ def _pipelines(store: Store):
     return pipelines(store)
 
 
+def noise_html(walk: Walk, bench, held: dict) -> str:
+    """Where the pipeline marks noise fields: the first run in recorded order whose stored comparison with the
+    benchmark differs in a field that matters, once they are set aside (`compare_view._noise_first`, as the finding
+    card reads it), and where; each run with no stored comparison with the benchmark named, never read as it. ""
+    where the pipeline marks none, or has no benchmark."""
+    from onetrace_console import compare_view, noise
+    from onetrace_console.render import _tag, read_diff
+
+    store = walk.store
+    runs = walk.pipeline.runs
+    if bench is None or not runs or not noise.read(store, runs[0].declared_digest):
+        return ""
+    left, gaps = None, []
+    for run, _when in walk.placed:
+        if run.key == bench.key:
+            continue
+        comparison = held.get((bench.key, run.key))
+        got = read_diff(comparison, store) if comparison is not None else None
+        if got is None:
+            gaps.append(run)
+            continue
+        f = compare_view.facts(got[0], got[1], comparison, store)
+        if f.first is None:
+            continue
+        marked = compare_view._noise_first(f, comparison, store)
+        at = f.first if marked is None else marked[2]
+        if at is not None:
+            left = (run, f.steps[at].stage)
+            break
+    if left is None:
+        said, attrs = _said(NOISE_NONE, store, bench=bench), ""
+    else:
+        run, step = left
+        said = _said(NOISE_LEAVES, store, bench=bench, run=run, step=Drawn(f"<code>{escape(step)}</code>"))
+        attrs = f' data-left="{_tag(run.key)}" data-step="{escape(step)}"'
+    gap = '<p data-section="bisect-noise-gaps">' + _said(NOISE_GAPS, store, runs=gaps) + "</p>" if gaps else ""
+    return f'<div data-section="bisect-noise"{attrs}><p>{escape(NOISE_HEAD)} {said}</p>{gap}</div>'
+
+
 def answer_html(walk: Walk, held: dict) -> str:
     """The page's answer, from the by-step walk: the earliest run, in recorded order, to leave the
     reference at any step (the first such step in the reference's order where one run leaves first at
@@ -553,6 +604,25 @@ def form_result(said: str | None) -> bool:
     return said is not None and bool(said.strip())
 
 
+def _non_claims() -> str:
+    return (
+        f'<section class="non-claims" data-section="bisect-non-claims"><h2>{escape(NON_CLAIMS_HEAD)}</h2><ul class="plain">'
+        + "".join(f"<li>{escape(n)}</li>" for n in NON_CLAIMS)
+        + "</ul></section>"
+    )
+
+
+#: The page's look: the finding's tag in small amber capitals over its answer, and what the page does not say as a
+#: card right under it.
+CSS = """
+.cp>p.finding-tag{margin:16px 0 4px;font-size:var(--fs-small);font-weight:600;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--cc-ink);background:var(--page)}
+.cp>section.non-claims{margin:12px 0 16px;padding:12px 16px;border:1px solid var(--line);border-radius:var(--r-card);
+  background:var(--surface);color:var(--ink)}
+.cp>section.non-claims h2{margin:0 0 6px;font-size:var(--fs-body)}
+"""
+
+
 def render_bisect(
     pipeline,
     store: Store,
@@ -565,8 +635,11 @@ def render_bisect(
 ) -> str:
     """The pipeline's page; `after`, the window form's time as asked. `compute`: make the reference
     and verdicts where none is kept; by default a local console does and a public one never does."""
+    from onetrace_console import page_head
     from onetrace_console.choose_pages import held_comparisons
-    from onetrace_console.pipeline_pages import named
+    from onetrace_console.finding_card import TAG as FINDING_TAG
+    from onetrace_console.pipeline_pages import EYEBROW as PIPELINE_EYEBROW
+    from onetrace_console.pipeline_pages import SUBTITLE, named
     from onetrace_console.pipeline_pages import page_href as pipeline_href
     from onetrace_console.render import _document, _tag
     from onetrace_console.viewer.page import shortened_in_text
@@ -575,9 +648,12 @@ def render_bisect(
     compute = (not _public()) if compute is None else (compute and not _public())
     label = pipeline.label
     body = [
-        '<p class="crumbs" data-section="crumbs"><a href="home.html">Overview</a> / '
-        f'<a href="{_tag(pipeline_href(label))}">{escape(label)}</a> / {escape(TITLE)}</p>',
-        f"<h1>{escape(TITLE)} · {named(pipeline)}</h1>",
+        '<p class="crumbs" data-section="crumbs"><a href="pipelines.html">Pipelines</a> / '
+        f'<a href="{_tag(pipeline_href(label))}">{named(pipeline)}</a> / {escape(TITLE)}</p>',
+        page_head.eyebrow(PIPELINE_EYEBROW, "Pipelines"),
+        f"<h1>{named(pipeline)}</h1>",
+        f'<p class="sub" data-section="what-runs">'
+        f"{escape(SUBTITLE.format(n=len(pipeline.runs), s='' if len(pipeline.runs) == 1 else 's'))}</p>",
     ]
     try:
         walk = Walk(pipeline, store, compute=compute)
@@ -585,7 +661,13 @@ def render_bisect(
         walk, unreadable = None, str(e)
     if walk is not None and walk.doc is not None:
         held = held_comparisons(store) if held is None else held
+        body.append(f'<p class="finding-tag" data-section="finding-tag">{escape(FINDING_TAG)}</p>')
         body.append(answer_html(walk, held))
+        #: Where the pipeline marks noise fields, the reading with them set aside, said as its own (screen 24).
+        made = walk.ref.get("runs") or []  # type: ignore[union-attr]  # a reference document comes from a record
+        body.append(noise_html(walk, store.get_run(made[0]) if made else None, held))
+        #: What the page does not say, right under what it does.
+        body.append(_non_claims())
     bench = None
     if walk is not None and walk.doc is not None:
         made = walk.ref.get("runs") or []  # type: ignore[union-attr]  # a reference document comes from a record
@@ -642,18 +724,16 @@ def render_bisect(
         )
         if walk.unplaced:
             body.append(f'<p data-section="bisect-unplaced">{_said(UNPLACED, store, runs=walk.unplaced)}</p>')
-    body.append(
-        f'<section data-section="bisect-non-claims"><h2>{escape(NON_CLAIMS_HEAD)}</h2><ul class="plain">'
-        + "".join(f"<li>{escape(n)}</li>" for n in NON_CLAIMS)
-        + "</ul></section>"
-    )
+    if walk is None or walk.doc is None:
+        body.append(_non_claims())
+    body.append(page_head.truth())
     body.append(generated_footer(generated_at))
-    from onetrace_console.pipeline_pages import with_tabs
+    from onetrace_console.pipeline_pages import TABS, with_tabs
 
     return with_tabs(
         _document(f"{TITLE} · {label}", "\n".join(['<div class="cp">', *body, "</div>"])),
         pipeline,
-        "First run to leave the reference",
+        TABS[3],
     )
 
 

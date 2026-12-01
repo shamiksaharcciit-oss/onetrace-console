@@ -2444,11 +2444,11 @@ for _page, _kinds in _RECORDED_VALUE_PAGES.items():
 #: and the Overview the count. Measured, not typed.
 _STOPPED = "a run stopped by a step's own rule: its chip, its banner, and the Overview's count"
 _STOPPED_PAGES: dict[str, dict[str, list[str]]] = {
-    "executions-all.html": {"new": ["3 of 3 declared stages Declined at join"]},
-    "executions-holds.html": {"new": ["3 of 3 declared stages Declined at join"]},
-    "executions-most-recent.html": {"new": ["3 of 3 declared stages Declined at join"]},
-    "executions-nothing-missing.html": {"new": ["3 of 3 declared stages Declined at join"]},
-    "executions-pipeline-p1.html": {"new": ["3 of 3 declared stages Declined at join"]},
+    "executions-all.html": {"new": ["3 of 3 declared stages Refused at join"]},
+    "executions-holds.html": {"new": ["3 of 3 declared stages Refused at join"]},
+    "executions-most-recent.html": {"new": ["3 of 3 declared stages Refused at join"]},
+    "executions-nothing-missing.html": {"new": ["3 of 3 declared stages Refused at join"]},
+    "executions-pipeline-p1.html": {"new": ["3 of 3 declared stages Refused at join"]},
     "home.html + counts.html": {
         "new": [
             "1 of 4 stopped by a step",
@@ -2457,14 +2457,14 @@ _STOPPED_PAGES: dict[str, dict[str, list[str]]] = {
     },
     "run[r11]/answer.html": {
         "new": [
-            "Declined at join",
+            "Refused at join",
             "The run stopped at join: the step declined by its own rule, and recorded why: inputs never arrived: both roots refused. No declared step was left without a receipt.",
         ]
     },
-    "run[r11]/authorization.html": {"new": ["Declined at join"]},
+    "run[r11]/authorization.html": {"new": ["Refused at join"]},
     "run[r11]/case.html": {
         "new": [
-            "Declined at join",
+            "Refused at join",
             "The run stopped at join: the step declined by its own rule, and recorded why: inputs never arrived: both roots refused. No declared step was left without a receipt.",
         ]
     },
@@ -3495,7 +3495,7 @@ EXPLAINED.setdefault("executions-holds.html", {}).setdefault("gone", {}).update(
 EXPLAINED.setdefault("executions-needs-attention.html", {}).setdefault("new", {}).update(
     dict.fromkeys(
         [
-            "3 of 3 declared stages Declined at join",
+            "3 of 3 declared stages Refused at join",
             "Not checked",
             "P1",
             "Runs in this list: 3 of 4 stored, and this page lists all 3. Nothing is summarised across runs on this page.",
@@ -3508,7 +3508,7 @@ EXPLAINED.setdefault("executions-needs-attention.html", {}).setdefault("new", {}
 EXPLAINED.setdefault("executions-not-checked.html", {}).setdefault("new", {}).update(
     dict.fromkeys(
         [
-            "3 of 3 declared stages Declined at join",
+            "3 of 3 declared stages Refused at join",
             "<time>",
             "Committed by a known time",
             "How far it got",
@@ -4394,99 +4394,219 @@ for _run in ("forged", "held-a", "held-b", "r11"):
     NEW_PAGES[f"run[{_run}]/compared.html"] = "the run's unsealed page: what its sealed pages fixed at sealing, as now"
 
 
+#: 1.0.1: a step a run stopped at by its own rule, in the outcome class its receipt records ("refused"), not
+#: "declined"; the chip's change is in the blocks above, which name it.
+_REFUSED_101 = "1.0.1: a stopped step in its receipt's own word, refused"
+_REFUSED_REASONS = (
+    "inputs never arrived: both roots refused",
+    "source withheld: no rows were released to this node",
+    "source withheld: the right-hand rows were not released",
+)
+_REFUSED_101_PAGES: dict[str, dict[str, list[str]]] = {
+    "run[r11]/answer.html": {
+        "gone": [f"It declined to answer, and says why: {r}." for r in _REFUSED_REASONS],
+        "new": [f"It refused, and says why: {r}." for r in _REFUSED_REASONS],
+    },
+    "run[r11]/case.html + run[r11]/proof.html": {
+        "gone": [f"It declined to answer, and says why: {r}." for r in _REFUSED_REASONS]
+        + [f"declined \u2014 {r}" for r in _REFUSED_REASONS],
+        "new": [f"It refused, and says why: {r}." for r in _REFUSED_REASONS]
+        + [f"refused \u2014 {r}" for r in _REFUSED_REASONS],
+    },
+}
+for _page, _kinds in _REFUSED_101_PAGES.items():
+    for _kind, _texts in _kinds.items():
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _REFUSED_101))
+
+
+#: 1.0.1: a run whose record contradicts itself is offered no comparison, and starts at step 3 (the trail's "Start
+#: here", in the trail's blocks above).
+_CONTRADICTS_101 = "1.0.1: no comparison offered on a run whose record contradicts itself; sent to its check"
+for _run in ("forged", "held-b"):
+    EXPLAINED.setdefault(f"run[{_run}]/case.html + run[{_run}]/proof.html", {}).setdefault("new", {}).update(
+        {"No comparison is offered: this run's record contradicts itself. Start with its check.": _CONTRADICTS_101}
+    )
+
+
+#: 1.0.1: a run's Proof opens on four questions (`proof_questions`), each answered from the run's own answers: their
+#: labels, answers and, where the answer has one, its line. Measured, not typed.
+_QUESTIONS_101 = "1.0.1: Proof's four questions, each answered from the run's own answers"
+_QUESTIONS_101_PAGES: dict[str, list[str]] = {
+    "run[forged]/case.html + run[forged]/proof.html": [
+        "Contradicts its record",
+        "Integrity",
+        "Not anchored",
+        "Outcome",
+        "Unsigned",
+        "When",
+        "Who signed",
+        "beta: ok",
+    ],
+    "run[held-a]/case.html + run[held-a]/proof.html": [
+        "Integrity",
+        "Not anchored",
+        "Outcome",
+        "Records agree",
+        "Unsigned",
+        "When",
+        "Who signed",
+        "beta: ok",
+    ],
+    "run[held-b]/case.html + run[held-b]/proof.html": [
+        "Contradicts its record",
+        "Integrity",
+        "Not anchored",
+        "Outcome",
+        "Unsigned",
+        "When",
+        "Who signed",
+        "beta: ok",
+    ],
+    "run[preview]/case.html + run[preview]/proof.html": [
+        "Couldn't check",
+        "Integrity",
+        "Not anchored",
+        "Outcome",
+        "Unsigned",
+        "When",
+        "Who signed",
+        "answer: ok",
+    ],
+    "run[r11]/case.html + run[r11]/proof.html": [
+        "Integrity",
+        "Not anchored",
+        "Not checked",
+        "Outcome",
+        "Unsigned",
+        "When",
+        "Who signed",
+        "inputs never arrived: both roots refused",
+    ],
+}
+#: The When card's line: the run page's own not-anchored line, less the label its answer already says.
+from onetrace_console.proof_questions import _after_label  # noqa: E402
+from onetrace_console.views import RUN_PLAIN_NOT_ANCHORED  # noqa: E402
+
+for _page, _texts in _QUESTIONS_101_PAGES.items():
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(
+        dict.fromkeys([*_texts, _after_label(RUN_PLAIN_NOT_ANCHORED)], _QUESTIONS_101)
+    )
+
+
+#: 1.0.1: a run with no earlier run of its pipeline says so in one short card, under its tag, naming the pipeline by
+#: the run index's label. Measured, not typed.
+_NONE_CARD_101 = "1.0.1: the no-comparison card, its tag and its pipeline named"
+_NONE_CARD_101_PAGES: dict[str, list[str]] = {
+    "run[held-a]/case.html + run[held-a]/proof.html": [
+        "From the record · no comparison",
+        "No earlier run of P2, so there is nothing to compare this run with.",
+    ],
+    "run[preview]/case.html + run[preview]/proof.html": [
+        "From the record · no comparison",
+        "No earlier run of P1, so there is nothing to compare this run with.",
+    ],
+    "run[r11]/case.html + run[r11]/proof.html": [
+        "From the record · no comparison",
+        "No earlier run of P1, so there is nothing to compare this run with.",
+    ],
+}
+for _page, _texts in _NONE_CARD_101_PAGES.items():
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(dict.fromkeys(_texts, _NONE_CARD_101))
+
+
 #: 1.0's trail on every page of a run (`trail`): three steps, each with its status in words its page already says.
-#: Measured, not typed.
+#: Measured, not typed. Since 1.0.1 a step bar: each step's number once, in its circle ("1", not "1.").
 _TRAIL_10 = "1.0's trail: locate the change, inspect the model, check the record, each with its status"
 _TRAIL_10_PAGES: dict[str, dict[str, list[str]]] = {
     "run[forged]/answer.html": {
         "new": [
-            "1. Locate the change Steps are on Proof: this run contradicts its record",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Contradicts its record",
+            "1 Locate the change Steps are on Proof: this run contradicts its record",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Contradicts its record · Start here",
         ]
     },
     "run[forged]/authorization.html": {
         "new": [
-            "1. Locate the change Steps are on Proof: this run contradicts its record",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Contradicts its record",
+            "1 Locate the change Steps are on Proof: this run contradicts its record",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Contradicts its record · Start here",
         ]
     },
     "run[forged]/case.html + run[forged]/proof.html": {
         "new": [
-            "1. Locate the change Steps are on Proof: this run contradicts its record",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Contradicts its record",
+            "1 Locate the change Steps are on Proof: this run contradicts its record",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Contradicts its record · Start here",
         ]
     },
     "run[held-a]/answer.html": {
         "new": [
-            "1. Locate the change The run step by step · Comparisons of this run",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Records agree",
+            "1 Locate the change The run step by step · Comparisons of this run",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Records agree",
         ]
     },
     "run[held-a]/authorization.html": {
         "new": [
-            "1. Locate the change The run step by step · Comparisons of this run",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Records agree",
+            "1 Locate the change The run step by step · Comparisons of this run",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Records agree",
         ]
     },
     "run[held-a]/case.html + run[held-a]/proof.html": {
         "new": [
-            "1. Locate the change The run step by step · Comparisons of this run",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Records agree",
+            "1 Locate the change The run step by step · Comparisons of this run",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Records agree",
         ]
     },
     "run[held-b]/answer.html": {
         "new": [
-            "1. Locate the change Steps are on Proof: this run contradicts its record",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Contradicts its record",
+            "1 Locate the change Steps are on Proof: this run contradicts its record",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Contradicts its record · Start here",
         ]
     },
     "run[held-b]/authorization.html": {
         "new": [
-            "1. Locate the change Steps are on Proof: this run contradicts its record",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Contradicts its record",
+            "1 Locate the change Steps are on Proof: this run contradicts its record",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Contradicts its record · Start here",
         ]
     },
     "run[held-b]/case.html + run[held-b]/proof.html": {
         "new": [
-            "1. Locate the change Steps are on Proof: this run contradicts its record",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Contradicts its record",
+            "1 Locate the change Steps are on Proof: this run contradicts its record",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Contradicts its record · Start here",
         ]
     },
     "run[preview]/case.html + run[preview]/proof.html": {
         "new": [
-            "1. Locate the change The run step by step · Comparisons of this run",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Couldn't check",
+            "1 Locate the change The run step by step · Comparisons of this run",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Couldn't check",
         ]
     },
     "run[r11]/answer.html": {
         "new": [
-            "1. Locate the change The run step by step · Comparisons of this run",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Not checked",
+            "1 Locate the change The run step by step · Comparisons of this run",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Not checked",
         ]
     },
     "run[r11]/authorization.html": {
         "new": [
-            "1. Locate the change The run step by step · Comparisons of this run",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Not checked",
+            "1 Locate the change The run step by step · Comparisons of this run",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Not checked",
         ]
     },
     "run[r11]/case.html + run[r11]/proof.html": {
         "new": [
-            "1. Locate the change The run step by step · Comparisons of this run",
-            "2. Inspect the model This run records no model call",
-            "3. Check the record Not checked",
+            "1 Locate the change The run step by step · Comparisons of this run",
+            "2 Inspect the model This run records no model call",
+            "3 Check the record Not checked",
         ]
     },
 }
@@ -4518,3 +4638,253 @@ _SCROLL_LABEL_10_PAGES: dict[str, list[str]] = {
 }
 for _page, _texts in _SCROLL_LABEL_10_PAGES.items():
     EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(dict.fromkeys(_texts, _SCROLL_LABEL_10))
+
+
+#: 1.0.1: the Incidents page as its screen draws it: the eyebrow, each rule's words with a capital, and each row's
+#: "Open" button (its column's header hidden, "Action"), on the page and each rule's list. Measured, not typed.
+_INCIDENTS_101 = "1.0.1: the Incidents screen: eyebrow, capitalised rule words, an Open button a row"
+_INCIDENTS_101_WORDS = {
+    "A check was not run, and the record says why. Raised when the runner recorded a check it did not run, with a "
+    "stated reason. this rule's list": "a check was not run, and the record says why. Raised when the runner "
+    "recorded a check it did not run, with a stated reason. this rule's list",
+    "The delivery's header contradicted its own manifest. Raised when the store flagged that a delivery header "
+    "disagrees with the manifest. this rule's list": "the delivery's header contradicted its own manifest. Raised "
+    "when the store flagged that a delivery header disagrees with the manifest. this rule's list",
+    "Two chains arrived under one run name. Raised when the store flagged 'run_id reused' at ingest. this rule's "
+    "list": "two chains arrived under one run name. Raised when the store flagged 'run_id reused' at ingest. this "
+    "rule's list",
+}
+_INCIDENTS_101_PAGES: dict[str, dict[str, list[str]]] = {
+    "incidents.html": {
+        "new": [
+            "Action",
+            "Open",
+            "Incidents",
+            "The verifier's report carries a failing row. Raised when the run's recorded verdict is contradicts. "
+            "this rule's list",
+            *_INCIDENTS_101_WORDS,
+        ],
+        "gone": list(_INCIDENTS_101_WORDS.values()),
+    },
+    "incidents-i-contradicts.html": {"new": ["Action", "Open"]},
+    "incidents-i-runid-reused.html": {"new": ["Action", "Open"]},
+}
+for _page, _kinds in _INCIDENTS_101_PAGES.items():
+    for _kind, _texts in _kinds.items():
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _INCIDENTS_101))
+
+
+#: 1.0.1: a run's compact head as the run screens draw it: the pipeline as an eyebrow over the title, the title the
+#: run's id alone, the declared stages under it; Proof titled "Verification & coverage"; the rest of the head in one
+#: closed fold, "About this run's record", on each of the run's pages that carries the head. Measured, not typed.
+_RUN_HEAD_101 = (
+    "1.0.1: the compact run head: the pipeline as its eyebrow, the run's id alone, its declared stages, Proof's own "
+    "title, and the rest of the head in one closed fold"
+)
+_RUN_HEAD_101_PAGES: dict[str, list[str]] = {
+    "run[forged]/answer.html": [
+        "P2",
+        "alpha → beta",
+    ],
+    "run[forged]/authorization.html": [
+        "P2",
+        "alpha → beta",
+        "nb2-cand",
+    ],
+    "run[forged]/case.html + run[forged]/proof.html": [
+        "P2",
+        "alpha → beta",
+        "nb2-cand",
+    ],
+    "run[held-a]/answer.html": [
+        "P2",
+        "alpha → beta",
+    ],
+    "run[held-a]/authorization.html": [
+        "P2",
+        "alpha → beta",
+        "nb2-base",
+    ],
+    "run[held-a]/case.html + run[held-a]/proof.html": [
+        "P2",
+        "alpha → beta",
+        "nb2-base",
+    ],
+    "run[held-b]/answer.html": [
+        "P2",
+        "alpha → beta",
+    ],
+    "run[held-b]/authorization.html": [
+        "P2",
+        "alpha → beta",
+        "nb2-cand",
+    ],
+    "run[held-b]/case.html + run[held-b]/proof.html": [
+        "P2",
+        "alpha → beta",
+        "nb2-cand",
+    ],
+    "run[preview]/case.html + run[preview]/proof.html": [
+        "P1",
+        "document in → converted → cleaned → split → embedded → indexed → retrieved → prompt built → answer",
+        "ingest-r1-chunker-3.4",
+    ],
+    "run[r11]/answer.html": [
+        "P1",
+        "zeta → alpha → join",
+    ],
+    "run[r11]/authorization.html": [
+        "P1",
+        "dag-r37-r",
+        "zeta → alpha → join",
+    ],
+    "run[r11]/case.html + run[r11]/proof.html": [
+        "P1",
+        "dag-r37-r",
+        "zeta → alpha → join",
+    ],
+}
+for _page, _texts in _RUN_HEAD_101_PAGES.items():
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(dict.fromkeys(_texts, _RUN_HEAD_101))
+_RUN_HEAD_101_FOLD: dict[str, list[str]] = {
+    "run[forged]/answer.html": ["About this run's record"],
+    "run[forged]/authorization.html": ["About this run's record"],
+    "run[forged]/case.html + run[forged]/proof.html": ["About this run's record", "Verification & coverage"],
+    "run[held-a]/answer.html": ["About this run's record"],
+    "run[held-a]/authorization.html": ["About this run's record"],
+    "run[held-a]/case.html + run[held-a]/proof.html": ["About this run's record", "Verification & coverage"],
+    "run[held-b]/answer.html": ["About this run's record"],
+    "run[held-b]/authorization.html": ["About this run's record"],
+    "run[held-b]/case.html + run[held-b]/proof.html": ["About this run's record", "Verification & coverage"],
+    "run[preview]/case.html + run[preview]/proof.html": ["About this run's record", "Verification & coverage"],
+    "run[r11]/answer.html": ["About this run's record"],
+    "run[r11]/authorization.html": ["About this run's record"],
+    "run[r11]/case.html + run[r11]/proof.html": ["About this run's record", "Verification & coverage"],
+}
+for _page, _texts in _RUN_HEAD_101_FOLD.items():
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(dict.fromkeys(_texts, _RUN_HEAD_101))
+
+
+#: 1.0.1: the run's full record: the sections no run screen draws, each in its own closed fold under one heading,
+#: its summary its own heading. Measured, not typed.
+_FULL_RECORD_101 = "1.0.1: the run's full record: what the screens don't draw, each section folded under one heading"
+_FULL_RECORD_101_PAGES: dict[str, list[str]] = {
+    "run[forged]/case.html + run[forged]/proof.html": ["The run's full record", "What could be re-checked"],
+    "run[held-a]/case.html + run[held-a]/proof.html": ["The run's full record", "What could be re-checked"],
+    "run[held-b]/case.html + run[held-b]/proof.html": ["The run's full record", "What could be re-checked"],
+    "run[preview]/case.html + run[preview]/proof.html": ["The run's full record", "What could be re-checked"],
+    "run[r11]/case.html + run[r11]/proof.html": ["The run's full record", "What could be re-checked"],
+}
+for _page, _texts in _FULL_RECORD_101_PAGES.items():
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(dict.fromkeys(_texts, _FULL_RECORD_101))
+
+
+#: 1.0.1: Proof's checked section as screen 10 draws it, where every checked row holds: "What verification does, and
+#: does not, establish", its rows in a "Supports" and a "Does not" panel. Measured, not typed.
+_PANELS_101 = "1.0.1: what verification supports and does not, two panels from the page's own rows"
+_PANELS_101_PAGES: dict[str, dict[str, list[str]]] = {
+    "run[held-a]/case.html + run[held-a]/proof.html": {
+        "new": ["Does not", "Supports", "What verification does, and does not, establish"],
+        "gone": ["Checked", "Not checked", "What was checked and what was not"],
+    },
+    "run[preview]/case.html + run[preview]/proof.html": {
+        "new": ["Does not", "Supports", "What verification does, and does not, establish"],
+        "gone": ["Checked", "Not checked", "What was checked and what was not"],
+    },
+    "run[r11]/case.html + run[r11]/proof.html": {
+        "new": ["Does not", "Supports", "What verification does, and does not, establish"],
+        "gone": ["Checked", "What was checked and what was not"],
+    },
+}
+for _page, _kinds in _PANELS_101_PAGES.items():
+    for _kind, _texts in _kinds.items():
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _PANELS_101))
+
+
+#: 1.0.1: a record that does not hold up, on its What changed: the red finding card, its failing rows quoted, and
+#: the evidence table, each rung read from the contents not shown. Measured, not typed.
+_RED_CARD_101 = "1.0.1: the red finding card and its evidence table, on a record that does not hold up"
+_RED_CARD_101_PAGES: dict[str, dict[str, list[str]]] = {
+    "run[forged]/case.html + run[forged]/proof.html": {
+        "new": [
+            "Action authorized, effect confirmed",
+            "Committed by a known time",
+            "Each rung is a separate question, with its own evidence.",
+            "Finding from the record · no comparison · no AI summary",
+            "None of these says the run's output or action was correct.",
+            "Not shown: the record does not hold up",
+            "Nothing declared is missing",
+            "Re-runnable stages reproduced",
+            "Records agree",
+            "Signed by a known recorder",
+            "This record does not hold up.",
+        ],
+    },
+    "run[held-b]/case.html + run[held-b]/proof.html": {
+        "new": [
+            "Action authorized, effect confirmed",
+            "Committed by a known time",
+            "Each rung is a separate question, with its own evidence.",
+            "Finding from the record · no comparison · no AI summary",
+            "None of these says the run's output or action was correct.",
+            "Not shown: the record does not hold up",
+            "Nothing declared is missing",
+            "Re-runnable stages reproduced",
+            "Records agree",
+            "Signed by a known recorder",
+            "This record does not hold up.",
+        ],
+    },
+}
+for _page, _kinds in _RED_CARD_101_PAGES.items():
+    for _kind, _texts in _kinds.items():
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _RED_CARD_101))
+
+
+#: 1.0.1: Proof's crumbs end with its title line, after the run. Measured, not typed.
+_PROOF_CRUMBS_101 = "1.0.1: Proof's crumbs end with its title line"
+_PROOF_CRUMBS_101_PAGES: dict[str, list[str]] = {
+    "run[forged]/case.html + run[forged]/proof.html": ["Runs / P2 / nb2-cand / Verification & coverage"],
+    "run[held-a]/case.html + run[held-a]/proof.html": ["Runs / P2 / nb2-base / Verification & coverage"],
+    "run[held-b]/case.html + run[held-b]/proof.html": ["Runs / P2 / nb2-cand / Verification & coverage"],
+    "run[preview]/case.html + run[preview]/proof.html": ["Runs / P1 / ingest-r1-chunker-3.4 / Verification & coverage"],
+    "run[r11]/case.html + run[r11]/proof.html": ["Runs / P1 / dag-r37-r / Verification & coverage"],
+}
+for _page, _texts in _PROOF_CRUMBS_101_PAGES.items():
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(dict.fromkeys(_texts, _PROOF_CRUMBS_101))
+
+
+#: 1.0.1: the record's chip beside a run's title, the record's own state as the top bar's pill says it. Measured, not
+#: typed.
+_TITLE_CHIP_101 = "1.0.1: the record's chip beside a run's title"
+_TITLE_CHIP_101_PAGES: dict[str, list[str]] = {
+    "run[forged]/answer.html": ["Contradicts its record"],
+    "run[forged]/authorization.html": ["Contradicts its record"],
+    "run[held-a]/answer.html": ["Records agree"],
+    "run[held-a]/authorization.html": ["Records agree"],
+    "run[held-b]/answer.html": ["Contradicts its record"],
+    "run[held-b]/authorization.html": ["Contradicts its record"],
+    "run[r11]/answer.html": ["Not checked"],
+    "run[r11]/authorization.html": ["Not checked"],
+}
+for _page, _texts in _TITLE_CHIP_101_PAGES.items():
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(dict.fromkeys(_texts, _TITLE_CHIP_101))
+
+
+#: 1.0.1: the rules that raised nothing in the one card they share, a row each: its id, its words and "0 of N", where
+#: each had a card of its own. Measured, not typed.
+_QUIET_CARD_101 = "1.0.1: the rules that raised nothing share one card, a row each"
+_QUIET_CARD_101_PAGES: dict[str, dict[str, list[str]]] = {
+    "incidents.html": {
+        "new": [
+            "I-COULD-NOT-CHECK · A check was not run, and the record says why 0 of 4",
+            "I-HEAD-SHARED · Two folders share a chain head but their contents differ 0 of 4",
+            "I-HEADER-DISAGREES · The delivery's header contradicted its own manifest 0 of 4",
+            "Rules that raised nothing",
+        ],
+        "gone": ["I-HEADER-DISAGREES — 0 runs of 4", "This rule raised nothing from the 4 runs stored."],
+    },
+}
+for _page, _kinds in _QUIET_CARD_101_PAGES.items():
+    for _kind, _texts in _kinds.items():
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _QUIET_CARD_101))

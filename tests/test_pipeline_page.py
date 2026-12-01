@@ -6,7 +6,7 @@ Checked on the demo, as a public console serves it:
 2. the stage chain is the pipeline's declared stages, each with the number of the pipeline's stored
    comparisons that first differ there, as each comparison's stored report reads
    (`overview.comparison_reading`); none computed for the page;
-3. the runs as tiles, oldest first, each with its "Records agree" as its own page reads it
+3. the runs as a table's rows, oldest first, each with its "Records agree" as its own page reads it
    (`records.state`) and one line: its run page's comparison, as the Overview reads it
    (`overview.vs_baseline`); a run that is only a stored comparison's baseline says that;
 4. the filters hold exactly the pipeline's runs whose records agree, and exactly those the
@@ -51,11 +51,11 @@ def _text(fragment: str) -> str:
 
 
 def _tiles(page: str) -> list[tuple[str, str, str]]:
-    """(run key, state, line) for each tile, in page order."""
+    """(run key, state, line) for each run's row in the runs table, in page order."""
     return [
         (k, s, _text(line))
         for k, s, line in re.findall(
-            r'<li data-run="([0-9a-f]{64})" data-state="([\w-]+)">.*?<p data-line="vs">(.*?)</p>', page, re.S
+            r'<tr data-run="([0-9a-f]{64})" data-state="([\w-]+)">.*?<td[^>]*data-line="vs"[^>]*>(.*?)</td>', page, re.S
         )
     ]
 

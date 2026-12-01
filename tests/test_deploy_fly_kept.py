@@ -160,7 +160,7 @@ def test_every_link_the_public_site_makes_into_the_demo_resolves(built, examined
     pages = folder / "store" / "pages"
     links = site_links.read(SITE_LINKS)
     examined(len(links), "site links")
-    assert len(links) == 10 and links[0] == "/"
+    assert len(links) == 17 and links[0] == "/"
     assert link_problems(pages, links) == []
     for path in links:
         if path.startswith("/pipeline-p"):
@@ -260,24 +260,64 @@ def _said(folder, run) -> tuple[str, str]:
     return both, " ".join(html.unescape(re.sub(r"<[^>]+>", " ", both)).split())
 
 
-def test_nothing_is_recorded_beside_the_kept_runs(built, examined):
-    """The kept runs hold P10's agent pair with its records in model-call-record/1.0 already, so the build from them
-    records nothing beside them: its runs are the kept runs, byte for byte, and its comparisons the kept ones."""
+def test_beside_the_kept_runs_the_build_records_only_the_runs_kept_lacks(built, examined):
+    """The hosted demo shows the mockups' example runs: the build from the kept runs records, beside them, every run the
+    demo's builder holds that they lack (P12 to P16, the `pzz-` runs), as a fresh build records it. The kept runs stay
+    byte for byte; P10's agent pair keeps its records in model-call-record/1.0, so none of them is recorded again."""
+    from onetrace_console import demo_store
     from onetrace_console.demo_store import COMPARISONS
 
     folder, store, pairs = built
-    kept = sorted(p.name for p in (KEPT / "runs").iterdir() if p.is_dir())
-    examined(len(kept), "kept runs")
-    assert sorted(p.name for p in (folder / "runs").iterdir() if p.is_dir()) == kept
+    kept = sorted(p.name for p in (KEPT / "runs").iterdir() if p.is_dir() and p.name != "traces")
+    added = sorted(s.folder for s in demo_store.runs() if s.folder not in kept)
+    examined(len(kept) + len(added), "runs")
+    assert added and all(a.startswith("pzz-") for a in added), added
+    assert sorted(p.name for p in (folder / "runs").iterdir() if p.is_dir() and p.name != "traces") == sorted(
+        kept + added
+    )
     assert not any("-1-0" in r.run_id for r in store.runs())
     assert not any("-1-0" in a or "-1-0" in b for a, b in pairs)
     assert [p for p in COMPARISONS if p[0].startswith("pz-5")] == [
         ("pz-51-agent-baseline", "pz-53-agent-amount-changed")
     ]
-    for name in ("pz-51-agent-baseline", "pz-53-agent-amount-changed"):
+    for name in kept:
         for f in (KEPT / "runs" / name).rglob("*"):
             if f.is_file():
                 assert (folder / "runs" / name / f.relative_to(KEPT / "runs" / name)).read_bytes() == f.read_bytes(), f
+
+
+def test_the_added_runs_decisions_sit_beside_the_kept_ones_under_an_issuer_of_their_own(built, examined):
+    """The kept decisions stay as written, first in the export; the added runs' rows follow, the sidecar is over the
+    whole export, and the readers trust both issuers, each with its one key. P12's runs read as a fresh build's:
+    pzz-65 FAIL, pzz-66 PASS, pzz-67 Couldn't check, pzz-68 PASS."""
+    import hashlib
+    import json
+
+    from onetrace_console import authorization_list
+    from onetrace_console.demo_store.onedoor_demo import ADDED_ISSUER, ISSUER
+
+    folder, store, _pairs = built
+    runs = folder / "runs"
+    kept_export = (KEPT / "runs" / "decisions.jsonl").read_bytes()
+    export = (runs / "decisions.jsonl").read_bytes()
+    assert export.startswith(kept_export) and len(export) > len(kept_export)
+    assert (runs / "decisions.jsonl.sha256").read_text(encoding="utf-8").split()[0] == hashlib.sha256(
+        export
+    ).hexdigest()
+    issuers = json.loads((runs / "permit-issuers.json").read_text(encoding="utf-8"))["issuers"]
+    assert [e["issuer"] for e in issuers] == [ISSUER, ADDED_ISSUER]
+    said = {}
+    with store.reading():
+        for r in store.runs():
+            if r.run_id.startswith(("pzz-65", "pzz-66", "pzz-67", "pzz-68")):
+                said[r.run_id[:6]] = authorization_list.facts(r, store).result
+    examined(len(said), "P12's runs")
+    assert said == {
+        "pzz-65": authorization_list.FAIL,
+        "pzz-66": authorization_list.PASS,
+        "pzz-67": authorization_list.COULDNT,
+        "pzz-68": authorization_list.PASS,
+    }, said
 
 
 def test_p10_s_reference_is_its_kept_baseline_and_the_kept_pair_gets_its_verdict(built, examined):
@@ -623,13 +663,23 @@ def _draft_pairs(store, pairs) -> dict:
 
 def test_every_other_comparisons_page_says_none_is_kept(built, examined):
     """Every comparison with no kept explanation says so, but a pair whose runs hold draft model-call
-    records: those runs' records could not be checked, so the page shows no verdict and no panel
-    (held below), until the kept runs are recorded again in model-call-record/1.0."""
-    from onetrace_console import explain
+    records (held below, until the kept runs are recorded again in model-call-record/1.0), or whose runs' records
+    could not be checked, as P15's (recorded at build): such a page shows no verdict and no panel, as a fresh build
+    draws it."""
+    from onetrace_console import explain, records
 
     folder, store, pairs = built
     drafts = _draft_pairs(store, pairs)
-    others = [c for pair, c in pairs.items() if pair not in RECORDS.values() and pair not in drafts]
+    runs = {r.key: r for r in store.runs()}
+    unchecked = {
+        pair
+        for pair, c in pairs.items()
+        if records.COULDNT in (records.state(runs[c.run_a], store), records.state(runs[c.run_b], store))
+    }
+    assert all(p[0].startswith("pzz-") for p in unchecked), unchecked
+    others = [
+        c for pair, c in pairs.items() if pair not in RECORDS.values() and pair not in drafts and pair not in unchecked
+    ]
     examined(len(others), "comparisons with none kept")
     assert others
     for c in others:

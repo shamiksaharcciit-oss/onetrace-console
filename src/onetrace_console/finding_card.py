@@ -31,6 +31,104 @@ CHECKED_HERE = "checked here: yes"
 NOT_CHECKED_HERE = "not checked on this page"
 DEMO_KEY_LINE = "The demo key signs every demo run: it shows the demo built this run, not who ran it."
 WITHHELD = "No verdict is shown: {said}"
+#: Under the headline: the first JSON output field that differs where the first difference that matters is.
+FIELD_LINE = "{step} · {path}: {a} in the baseline, {b} in this run"
+NOT_IN_OUTPUT = "not recorded"
+#: Where the pair's pipeline marks noise fields: the two rows' labels.
+RAW_RECORD = "Raw record"
+NOISE_ASIDE = "Noise set aside"
+
+
+def _shown(value) -> str:
+    """A field's value as recorded: a string as it is, anything else as its JSON."""
+    import json
+
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def _at(value, place: tuple):
+    for key in place:
+        if isinstance(value, dict) and key in value:
+            value = value[key]
+        elif isinstance(value, list) and isinstance(key, int) and key < len(value):
+            value = value[key]
+        else:
+            return None, False
+    return value, True
+
+
+def _model_call_file(name: str) -> bool:
+    """A model call's record (`model_call.NAME`) or its tokens file (`<record>.steps.json`)."""
+    from onetrace_console.model_call import NAME
+
+    return bool(
+        NAME.fullmatch(name) or (name.endswith(".steps.json") and NAME.fullmatch(name[: -len(".steps.json")] + ".json"))
+    )
+
+
+def first_field(comparison, store) -> tuple[str, str, str, str] | None:
+    """(step, the field's path, the baseline's value, this run's) for the first JSON output field that differs where
+    the first difference that matters is (`compare_view._noise_first`: noise fields set aside where the pair's
+    pipeline marks them; the record's first difference otherwise), in the step's own outputs (a model call's record and
+    its tokens file, shown on the call's pages, passed over), at the first place whose values are a string, a number,
+    true, false or null on each side, a field marked noise passed over; each value as recorded, "not recorded" where its output has no such field. None where that step's outputs aren't JSON objects
+    both runs kept, or where nothing there differs but noise."""
+    from onetrace_console import compare_view, noise
+    from onetrace_console.render import read_diff
+
+    got = read_diff(comparison, store)
+    if got is None:
+        return None
+    f = compare_view.facts(got[0], got[1], comparison, store)
+    if f.first is None:
+        return None
+    marked = compare_view._noise_first(f, comparison, store)
+    at = marked[2] if marked is not None else f.first
+    if at is None:
+        return None
+    step = f.steps[at]
+    if step.a is None or step.b is None:
+        return None
+    quiet = [x.path for x in (marked[1] if marked is not None else []) if x.step == step.stage]
+    outs_b = {str(o.get("name")): o for o in compare_view._outputs(step.b["receipt"])}
+    for oa in compare_view._outputs(step.a["receipt"]):
+        ob = outs_b.get(str(oa.get("name")))
+        if ob is None or oa.get("digest") == ob.get("digest") or _model_call_file(str(oa.get("name"))):
+            continue
+        ja = compare_view._json(compare_view._kept(store, comparison.run_a, oa.get("digest")))
+        jb = compare_view._json(compare_view._kept(store, comparison.run_b, ob.get("digest")))
+        if not (isinstance(ja, dict) and isinstance(jb, dict)):
+            continue
+        for place in noise.differences(ja, jb):
+            if not place or any(noise.covers(p, place) for p in quiet):
+                continue
+            (va, ina), (vb, inb) = _at(ja, place), _at(jb, place)
+            if isinstance(va, (dict, list)) or isinstance(vb, (dict, list)):
+                continue
+            return (
+                step.stage,
+                ".".join(str(k) for k in place),
+                _shown(va) if ina else NOT_IN_OUTPUT,
+                _shown(vb) if inb else NOT_IN_OUTPUT,
+            )
+    return None
+
+
+def _field_line(comparison, store) -> str:
+    from onetrace_console.words import named
+
+    got = first_field(comparison, store)
+    if got is None:
+        return ""
+    step, path, a, b = got
+    code = {
+        k: f'<code data-words="record">{named(v)}</code>'
+        for k, v in (("step", step), ("path", path), ("a", a), ("b", b))
+    }
+    line = escape(FIELD_LINE.format(step="@S@", path="@P@", a="@A@", b="@B@"))
+    for key, mark in (("step", "@S@"), ("path", "@P@"), ("a", "@A@"), ("b", "@B@")):
+        line = line.replace(mark, code[key], 1)
+    return f'<p class="finding-field" data-finding="field">{line}</p>'
 
 
 def _signed_demo(run, store) -> str | None:
@@ -71,21 +169,29 @@ def _first(comparison, store, on_page: bool, up: str) -> str:
             if len(frontier) == 1
             else escape(FRONTIER.format(n=len(frontier))) + nodes
         )
-        return f'<p data-finding="first"><a href="{here}#first-difference">{said}</a></p>'
+        return f'<p class="finding-row" data-finding="first"><a href="{here}#first-difference">{said}</a></p>'
     f = compare_view.facts(got[0], got[1], comparison, store)
     if f.first is None:
-        return f'<p data-finding="first">{escape(NO_RECORDED_CHANGE)}</p>'
+        return f'<p class="finding-row" data-finding="first">{escape(NO_RECORDED_CHANGE)}</p>'
     here = "" if on_page else f"{up}diff/{escape(comparison.key, quote=True)}.html"
     s = f.steps[f.first]
     step = f"<code>{escape(s.stage)}</code>"
     marked = compare_view._noise_first(f, comparison, store)
     if marked is None:
-        return f'<p data-finding="first"><a href="{here}#first-difference">{escape(FIRST_DIFFERS)} {step}</a></p>'
-    out = f'<p data-finding="first"><a href="{here}#first-difference">{escape(FIRST_DIFFERS_RECORD)} {step}</a></p>'
+        return (
+            f'<p class="finding-row" data-finding="first"><a href="{here}#first-difference">'
+            f"{escape(FIRST_DIFFERS)} {step}</a></p>"
+        )
+    label = f'<span class="finding-label">{escape(RAW_RECORD)}</span> '
+    out = (
+        f'<p class="finding-row" data-finding="first">{label}<a href="{here}#first-difference">'
+        f"{escape(FIRST_DIFFERS_RECORD)} {step}</a></p>"
+    )
     at = marked[2]
     if at is not None and at != f.first:
         out += (
-            f'<p data-finding="noise"><a href="{here}#noise">{escape(compare_view.NOISE_POINTS_TO)} '
+            f'<p class="finding-row noise" data-finding="noise"><span class="finding-label">{escape(NOISE_ASIDE)}</span> '
+            f'<a href="{here}#noise">{escape(compare_view.NOISE_POINTS_TO)} '
             f"<code>{escape(f.steps[at].stage)}</code></a>. {escape(noise.NOT_THE_RECORD)}</p>"
         )
     return out
@@ -125,6 +231,8 @@ def render(comparison, store, *, on_page: bool, up: str) -> str:
         if headline:
             shown = re.sub(r"`([^`]*)`", lambda m: f"<code>{escape(m.group(1))}</code>", escape(headline))
             parts.append(f'<p class="headline" data-finding="headline"><a href="{here}#compare-first">{shown}</a></p>')
+            #: Right under it, the first field that differs where the difference that matters is, and its values.
+            parts.append(_field_line(comparison, store))
         parts.append(_first(comparison, store, on_page, up))
         got = read_diff(comparison, store)
         kind = first_kind.line(got[0], comparison, store) if got is not None else ""
@@ -160,3 +268,25 @@ def heading(page: str, card: str) -> str:
         return page[:end] + card + page[end:]
     at = page.find("<main>")
     return page if at < 0 else page[: at + len("<main>")] + card + page[at + len("<main>") :]
+
+
+#: The card's look, wherever it is drawn: the tag line in small amber capitals, its note in small grey; the headline
+#: in large type; where it first differs as boxed rows, the noise row in amber; the records' and signatures' lines
+#: small and muted.
+CSS = """
+.cp section.finding-card .card-tag>a{font-size:var(--fs-small);font-weight:600;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--cc-ink);background:var(--surface);text-decoration:none}
+.cp section.finding-card .card-tag .note{display:block;font-size:var(--fs-small);color:var(--ink-muted);
+  background:var(--surface)}
+.cp section.finding-card .headline{font-size:20px;font-weight:600;line-height:1.3;margin:6px 0}
+.cp section.finding-card .finding-field{margin:2px 0 8px}
+.cp section.finding-card .finding-row{border:1px solid var(--line);border-radius:var(--r-ctl);padding:8px 12px;
+  margin:6px 0}
+.cp section.finding-card .finding-row.noise{background:var(--cc-bg);color:var(--cc-ink);border-color:var(--cc-ink)}
+.cp section.finding-card .finding-label{font-size:var(--fs-small);font-weight:600;letter-spacing:.06em;
+  text-transform:uppercase;margin-right:10px}
+.cp section.finding-card [data-finding="records"]{font-size:var(--fs-small);color:var(--ink-muted);
+  background:var(--surface)}
+.cp section.finding-card [data-finding="signed"]{font-size:var(--fs-small);color:var(--ink-muted);
+  background:var(--surface)}
+"""

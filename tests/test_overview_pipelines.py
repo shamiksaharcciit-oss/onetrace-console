@@ -123,9 +123,9 @@ def card_problems(page: str, store, read=None) -> list[str]:
         if not line or _text(line.group(1)) != want:
             out.append(f"{label}: count line {line.group(1) if line else None!r}")
         if read is not None:
-            tiles = re.findall(r'<li data-run="[0-9a-f]{64}" data-state="([\w-]+)">', read(href))
+            tiles = re.findall(r'<tr data-run="[0-9a-f]{64}" data-state="([\w-]+)">', read(href))
             if tiles != marks:
-                out.append(f"{label}: card marks {marks}, its page's tiles {tiles}")
+                out.append(f"{label}: card marks {marks}, its page's rows {tiles}")
     return out
 
 
@@ -233,4 +233,4 @@ def test_sabotage_a_card_s_marks_unlike_its_page_is_named(demo):
         text = _read(rel)
         return text.replace('data-state="yes"', 'data-state="no"', 1) if rel == "pipeline-p1.html" else text
 
-    assert any("its page's tiles" in p for p in card_problems(demo["home"], demo["store"], read))
+    assert any("its page's rows" in p for p in card_problems(demo["home"], demo["store"], read))

@@ -9,11 +9,6 @@ from onetrace_console.words import escape, scroll_region
 
 POST_PATH = "/noise"
 TITLE = "Noise fields · {label}"
-INTRO = (
-    "A field marked noise is set aside when a comparison of this pipeline's runs looks for its first difference that "
-    "matters: a difference found only in marked fields is passed over, and the comparison shows both that first "
-    "difference and the record's own."
-)
 LIMITS = (
     "A path names a field of a step's JSON output, from its top: keys joined by dots, such as meta.read_at, and * for "
     "any index of an array, at most once. A difference in an output that isn't kept, or isn't JSON, is never set aside."
@@ -28,7 +23,11 @@ REMOVE = "Remove"
 ADDED = "Marked noise: {step} · {path}."
 REMOVED = "No longer noise: {step} · {path}."
 NOT_SAVED = "Not saved: {why}."
-COLUMNS = ("Step", "Path", "Matches")
+COLUMNS = ("Step", "Field", "Matches")
+#: The card of marked fields: its heading and what marking does, in the screen's words.
+CARD_HEAD = "Fields marked as noise"
+CARD_LEAD = "Set aside in comparisons. The raw first difference is still shown beside the finding."
+FIELD_LABEL = "Field"
 #: The table's region, named above it and for a screen reader (`words.scroll_region`).
 REGION = "The fields marked noise"
 
@@ -115,23 +114,45 @@ def body(store, pipeline, *, public: bool, said: str = "", refused: str = "") ->
         add = f'<p data-noise="public">{escape(PUBLIC)}</p>'
     else:
         options = "".join(f'<option value="{escape(s)}">{escape(s)}</option>' for s in pipeline.stages)
-        add = f'<h2 id="noise-add-h">{escape(ADD_HEAD)}</h2>' + _form(
-            pipeline,
-            "add",
-            f'<label class="field">Step <select name="step">{options}</select></label>'
-            '<label class="field">Path <input type="text" name="path" value="" autocomplete="off" '
-            'placeholder="meta.read_at" spellcheck="false"></label>',
-            ADD,
-            "primary",
+        add = (
+            f'<section class="noise-card noise-mark" data-section="noise-mark"><h2 id="noise-add-h">{escape(ADD_HEAD)}</h2>'
+            + _form(
+                pipeline,
+                "add",
+                f'<label class="field">Step <select name="step">{options}</select></label>'
+                f'<label class="field">{escape(FIELD_LABEL)} <input type="text" name="path" value="" autocomplete="off" '
+                'placeholder="meta.read_at" spellcheck="false"></label>',
+                ADD,
+                "primary",
+            )
+            + f'<p class="note">{escape(LIMITS)}</p></section>'
         )
-    from onetrace_console.pipeline_pages import page_href
+    from onetrace_console import page_head
+    from onetrace_console.pipeline_pages import EYEBROW, SUBTITLE, named, page_href
 
+    n = len(pipeline.runs)
     return (
-        f"<h1>{escape(TITLE.format(label=pipeline.label))}</h1>"
-        f'<p class="lead">{escape(INTRO)}</p><p class="note">{escape(noise.NOT_THE_RECORD)}</p>'
-        f"<p>{escape(LIMITS)}</p>{told}{table}{add}"
-        f'<p><a href="../../{escape(page_href(pipeline.label))}">The pipeline\'s page</a></p>'
+        f'<p class="crumbs" data-section="crumbs"><a href="../../pipelines.html">Pipelines</a> / '
+        f'<a href="../../{escape(page_href(pipeline.label))}">{named(pipeline)}</a> / Noise fields</p>'
+        + page_head.eyebrow(EYEBROW, "Pipelines")
+        + f"<h1>{named(pipeline)}</h1>"
+        f'<p class="sub" data-section="what">{escape(SUBTITLE.format(n=n, s="" if n == 1 else "s"))}</p>'
+        f'<section class="noise-card" data-section="noise-card"><h2>{escape(CARD_HEAD)}</h2>'
+        f'<p class="sub">{escape(CARD_LEAD)}</p><p class="note">{escape(noise.NOT_THE_RECORD)}</p>{told}{table}</section>'
+        f"{add}{page_head.truth()}"
     )
+
+
+#: The page's look: its two cards, and the mark form's fields side by side where they fit.
+CSS = """
+.cp[data-page=noise]>section.noise-card{margin:16px 0;padding:16px;border:1px solid var(--line);
+  border-radius:var(--r-card);background:var(--surface);color:var(--ink)}
+.cp[data-page=noise]>section.noise-card h2{margin:0 0 4px;font-size:var(--fs-body)}
+.cp[data-page=noise]>section.noise-card p.sub{margin:0 0 8px;font-size:var(--fs-small);color:var(--ink-muted);
+  background:var(--surface)}
+.cp[data-page=noise]>section.noise-mark form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.cp[data-page=noise]>section.noise-mark form>label.field{flex:1 1 220px;margin:0}
+"""
 
 
 def page(store, pipeline, *, public: bool, said: str = "", refused: str = "") -> str:

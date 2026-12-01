@@ -39,6 +39,9 @@ INSTANT = (
     'class="frame-fold ',
     #: A comparison's text diff switch, side by side or inline: it shows one view, and waits on nothing.
     "data-view=",
+    #: The frame's keys' list (a popover) and Copy link to this view (`jump_to`): each waits on nothing.
+    'popovertarget="frame-keys"',
+    "data-copy-view",
 )
 #: A static export's disabled stand-ins: no press at all.
 NEITHER = ("data-compare-needs-console", 'type="button" \'\n')

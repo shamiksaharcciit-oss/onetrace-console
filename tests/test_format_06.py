@@ -4,7 +4,8 @@
    that checks 0.6: onetrace-verify 0.9.1 reads a 0.6 run and says PASS without checking its new members. So while the
    verifier beside the console is older than 0.10, a 0.6 run is refused (422), saying which verifier it needs and which
    is here, and nothing is stored.
-2. A later format (0.7) is still refused, naming every format this console stores, 0.6 among them.
+2. A later major (1.0) is still refused, naming every format this console stores, 0.6 among them. A later 0.x minor is
+   read as 0.6 (tests/test_format_07_later_minor.py).
 3. With a verifier of 0.10 or later, the intake's format check lets a 0.6 run through.
 4. Storing real 0.6 runs, and their completeness check and expectations, waits for the onetrace 0.10 pin: its 0.6 runs
    are those tests' fixtures. Each says so as its reason.
@@ -42,13 +43,13 @@ def test_a_0_6_run_is_refused_while_the_verifier_is_older_than_0_10(runs, store,
     assert list(store.runs()) == before
 
 
-def test_a_later_format_is_refused_naming_every_format_stored_0_6_among_them(runs, store, examined):  # noqa: F811
+def test_a_later_major_is_refused_naming_every_format_stored_0_6_among_them(runs, store, examined):  # noqa: F811
     from onetrace_console.ingest import accept
 
-    examined(2, "0.7 deliveries")
+    examined(2, "1.0 deliveries")
     for part, fmt, stored in (
-        ("chain", "stage-receipt-chain/0.7", "stage-receipt-chain/0.6"),
-        ("receipt", "stage-receipt/0.7", "stage-receipt/0.6"),
+        ("chain", "stage-receipt-chain/1.0", "stage-receipt-chain/0.6"),
+        ("receipt", "stage-receipt/1.0", "stage-receipt/0.6"),
     ):
         data = _unknown(runs["plain"], part, fmt)
         assert refused_problems(data, store, fmt) == [], fmt

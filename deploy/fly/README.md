@@ -53,7 +53,10 @@ Without `--explanations`, each comparison's page says "Explanations are not set 
 The Dockerfile here uses `kept/` where it is there: its build line is step 3, with `--runs-from
 /app/deploy/fly/kept --explanations /app/deploy/fly/kept`, so the image serves `kept/runs/` and the
 four explanations under `kept/explain/`, and every other comparison's page says they are not set
-up. Its build record is `kept/BUILD_RECORD.json`, over `kept/runs/` and `kept/trust.json` only; the
+up. Every run the demo holds that `kept/runs/` lacks (P12 to P16, the `pzz-` runs) is recorded at
+build, as a fresh build records it, beside the kept runs: their decisions follow the kept ones in
+`decisions.jsonl`, under an issuer of their own in `permit-issuers.json`, since the kept build's
+issuer key was never written. Its build record is `kept/BUILD_RECORD.json`, over `kept/runs/` and `kept/trust.json` only; the
 record the first build wrote is beside it, unchanged (`kept/README.md`). Where `kept/` is not there,
 the Dockerfile builds as before: the runs recorded at build time and no explanation kept.
 

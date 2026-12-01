@@ -543,9 +543,10 @@ def populated(files, store):
 def test_the_incidents_page_shows_every_rule_including_the_ones_that_raised_nothing(populated, examined):
     store, *_ = populated
     page = render_incidents(store, generated_at=GENERATED_AT)
-    groups = re.findall(r'<section data-group="([^"]+)"', page)
+    #: Each rule once: its own card if it raised something, else a row of the card the quiet rules share.
+    groups = re.findall(r'<(?:section|li) data-group="([^"]+)"', page)
     examined(len(groups), "rule groups on the Incidents page")
-    assert tuple(groups) == RULE_IDS, groups
+    assert sorted(groups) == sorted(RULE_IDS) and len(groups) == len(RULE_IDS), groups
     assert RULE_TABLE_DIGEST in page, "the page does not carry the rule table's digest"
     assert NOT_BUILT[0] in page, "the page does not say which rule was left out"
 
@@ -560,8 +561,13 @@ def test_every_count_on_the_incidents_page_equals_the_list_it_links_to(populated
     examined(len(grouped), "groups whose counts are compared with their lists")
 
     for rule_id, mine in grouped.items():
-        sentence = group_sentence(rule_id, mine, runs_total)
-        assert escape(sentence) in page, f"the Incidents page lacks {sentence!r}"
+        if mine:
+            sentence = group_sentence(rule_id, mine, runs_total)
+            assert escape(sentence) in page, f"the Incidents page lacks {sentence!r}"
+        else:
+            #: A rule that raised nothing: its row in the shared card says "0 of N".
+            row = re.search(rf'<li data-group="{re.escape(rule_id)}">(.*?)</li>', page, re.S)
+            assert row and f'data-chip="quiet">0 of {runs_total}</span>' in row.group(1), rule_id
         href = rule_href(rule_id)
         assert href in pages, f"{rule_id} links to {href}, which was not rendered"
         listed = pages[href]

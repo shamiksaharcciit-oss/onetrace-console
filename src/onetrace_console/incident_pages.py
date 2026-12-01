@@ -62,6 +62,21 @@ RULE_CHIP = {
 }
 INCIDENT_DIR = "incidents"
 LIST_COLUMNS = ("Incident", "Run", "Pipeline", "Raised")
+#: Each row's way to its run: a link, named for a screen reader by its run.
+OPEN = "Open"
+OPEN_NAMED = "Open {run}'s page"
+#: The one card the rules that raised nothing share (screen 26).
+QUIET_HEAD = "Rules that raised nothing"
+
+
+def _run_id(store: Store, key: str) -> str:
+    try:
+        run = store.get_run(key)
+    except Exception:  # noqa: BLE001 - a run that can't be read is named by its key
+        run = None
+    return run.run_id if run is not None else key[:12]
+
+
 FOUND_LEAD = (
     "The console's own run of the verifier over the stored record, as it wrote it: its "
     "summary, one fix line for each failing row, and its rows."
@@ -109,7 +124,7 @@ def _incident_table(incidents: tuple[Incident, ...], store: Store, up: str = "")
     """A rule's incidents as rows: its chip (linked to the incident's own page), the run (linked to
     its page), its pipeline, and when it was raised."""
     from onetrace_console.overview import pipelines
-    from onetrace_console.words import run_named, scroll_region, time_html
+    from onetrace_console.words import hidden_header, run_named, scroll_region, time_html
 
     label = {r.key: p.label for p in pipelines(store) for r in p.runs}
     #: Only the console's own rules' incidents have a page of their own; an extension's incident
@@ -118,7 +133,7 @@ def _incident_table(incidents: tuple[Incident, ...], store: Store, up: str = "")
     rows = []
     for i in incidents:
         run = (
-            f'<a href="{up}runs/{escape(i.subject)}/{RUN_PROOF}">{run_named(store, i.subject)}</a>'
+            run_named(store, i.subject)
             if i.subject_kind == "run"
             else f'{escape(i.subject_kind)} <span class="mono">{escape(i.subject[:12])}</span>'
             + (
@@ -133,9 +148,16 @@ def _incident_table(incidents: tuple[Incident, ...], store: Store, up: str = "")
             f'<tr data-incident="{escape(i.id[:12], quote=True)}">'
             f"<td>{chip}</td>"
             f"<td>{run}</td><td>{escape(label.get(i.subject, ''))}</td>"
-            f'<td class="value">{time_html(raised) if raised else "not recorded"}</td></tr>'
+            f'<td class="value">{time_html(raised) if raised else "not recorded"}</td>'
+            + (
+                f'<td><a class="open-link" href="{up}runs/{escape(i.subject)}/{RUN_PROOF}" '
+                f'aria-label="{escape(OPEN_NAMED.format(run=_run_id(store, i.subject)), quote=True)}">{escape(OPEN)}</a></td>'
+                if i.subject_kind == "run"
+                else "<td></td>"
+            )
+            + "</tr>"
         )
-    head = "".join(f"<th>{c}</th>" for c in LIST_COLUMNS)
+    head = "".join(f"<th>{c}</th>" for c in LIST_COLUMNS) + hidden_header("Action")
     return scroll_region(
         f'<table class="board" data-section="incident-rows"><thead><tr>{head}</tr>'
         f"</thead><tbody>{''.join(rows)}</tbody></table>",
@@ -505,14 +527,23 @@ def render_incidents(
     grouped = by_rule(incidents, rules=rules)
     totals = {"run": len(store.runs()), **(extra_totals or {})}
 
-    groups = []
+    groups, quiet = [], []
     for rule in rules:
         mine = grouped[rule.id]
         total = totals.get(rule.unit, 0)
+        if not mine:
+            #: A rule that raised nothing: one row in the card the quiet rules share, its id linked to its own list
+            #: (where its words, condition and source are said whole), and "0 of N".
+            quiet.append(
+                f'<li data-group="{escape(rule.id, quote=True)}"><a href="{escape(rule_href(rule.id), quote=True)}">'
+                f"<code>{escape(rule.id)}</code></a> · {escape(rule.words[:1].upper() + rule.words[1:])} "
+                f'<span class="pill neu" data-chip="quiet">0 of {total}</span></li>'
+            )
+            continue
         groups.append(
             f'<section data-group="{escape(rule.id, quote=True)}">'
-            f"<h2>{escape(group_sentence(rule.id, mine, total, unit=rule.unit))}</h2>"
-            f'<p data-section="words">{escape(rule.words)}. '
+            f'<h2 class="rule-head">{escape(group_sentence(rule.id, mine, total, unit=rule.unit))}</h2>'
+            f'<p data-section="words">{escape(rule.words[:1].upper() + rule.words[1:])}. '
             f"Raised when {_code_spans(rule.condition)}. "
             f'<a href="{escape(rule_href(rule.id), quote=True)}">this rule\'s list</a></p>'
             + _notes((extra_notes or {}).get(rule.id, ()))
@@ -528,16 +559,25 @@ def render_incidents(
     #: One sentence on a line of its own; absent where every rule is built.
     not_built = f'<p data-section="not-built">Rules not built: {escape(", ".join(NOT_BUILT))}.</p>' if NOT_BUILT else ""
     digest_text = RULE_TABLE_DIGEST if not extra_rules else rule_table_digest(rules)
+    from onetrace_console import page_head
+
     body = [
+        page_head.eyebrow("Incidents", "Incidents"),
         "<h1>Incidents</h1>",
-        f'<p data-section="total">{escape(incident_total(store))}</p>',
-        '<p data-section="what">An incident records that a stored report says a specific '
-        "thing. It is raised by a named rule, quotes the report's own field, and links to "
-        "it. There is no severity, no score and nothing to acknowledge.</p>",
+        f'<p class="sub" data-section="total">{escape(incident_total(store))}</p>',
+        '<section class="intro-card" data-section="intro"><p data-section="what">An incident records that a stored '
+        "report says a specific thing. It is raised by a named rule, quotes the report's own field, and links to "
+        "it. There is no severity, no score and nothing to acknowledge.</p>"
         #: Said on the Overview's Incidents card before the Overview led with its pipelines.
-        f'<p data-section="no-state">{escape(NO_OPEN_STATE)}</p>',
+        f'<p data-section="no-state">{escape(NO_OPEN_STATE)}</p></section>',
         underived_note(store),
         "".join(groups),
+        (
+            f'<section class="quiet-rules" data-section="quiet-rules"><h2>{escape(QUIET_HEAD)}</h2>'
+            f'<ul class="plain">{"".join(quiet)}</ul></section>'
+            if quiet
+            else ""
+        ),
         #: Ends at the shortened digest: a mark after a closed Details would start a line.
         f'<div data-section="rule-table">Rule table digest: {fingerprint_html(digest_text)}</div>{not_built}',
         f'<p class="limit" data-section="limit">{escape(_limit_sentence())}</p>',
@@ -545,6 +585,22 @@ def render_incidents(
     ]
     body = ['<div class="cp">', *body, "</div>"]  # the console's page skin (item 12)
     return _document("Incidents", "\n".join(body))
+
+
+#: The Incidents page's look: the intro in a card, each rule's heading in mono, its table's header a grey band.
+CSS = """
+.cp>section.intro-card{margin:12px 0 20px;padding:12px 16px;border:1px solid var(--line);border-radius:var(--r-card);
+  background:var(--surface);color:var(--ink)}
+.cp>section.intro-card>p{margin:0 0 6px}
+.cp section[data-group]>h2.rule-head{font-family:var(--font-mono);font-size:var(--fs-body)}
+.cp section[data-group] table[data-section=incident-rows] thead th{background:var(--surface-sunk);color:var(--ink-muted)}
+.cp a.open-link{font-weight:600;color:var(--accent)}
+.cp>section.quiet-rules{margin:12px 0 20px;padding:12px 16px;border:1px solid var(--line);border-radius:var(--r-card);
+  background:var(--surface);color:var(--ink)}
+.cp>section.quiet-rules>h2{margin:0 0 6px;font-size:var(--fs-body)}
+.cp>section.quiet-rules li{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line)}
+.cp>section.quiet-rules li .pill{margin-left:auto}
+"""
 
 
 def render_rule_list(

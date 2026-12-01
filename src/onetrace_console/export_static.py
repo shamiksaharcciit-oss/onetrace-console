@@ -172,8 +172,14 @@ _EXPECTATIONS_CONTROL = re.compile(r"<p><label hidden data-expectations-after-fi
 _TOKENIZER_PICK = re.compile(r"<div data-tokenizer-pick>.*?</div>", re.S)
 
 
-#: A local console's pipeline picker (console 0.6.1 item 4): it posts to the console, so a file has none.
-_LOCAL_PICKER = re.compile(r'<section id="local-compare" data-section="local-compare"[^>]*>.*?</section>\n?', re.S)
+#: A local console's pipeline picker (console 0.6.1 item 4): it posts to the console, so a file has none; with the fold
+#: that holds it under the pipeline's full record (`pipeline_pages.FOLDED`), so no empty fold is left.
+_LOCAL_PICKER = re.compile(
+    r'(?:<details class="record-part" data-part="local-compare"><summary>[^<]*</summary>'
+    r'<section id="local-compare" data-section="local-compare"[^>]*>.*?</section></details>'
+    r'|<section id="local-compare" data-section="local-compare"[^>]*>.*?</section>)\n?',
+    re.S,
+)
 #: Investigate's way to another pair: the Runs page's picker, which a file has none of.
 _ANOTHER_PAIR = re.compile(r'<p data-investigate="another">.*?</p>', re.S)
 #: A comparison page's requests: Swap's ask for the reverse comparison, the checks' "Run on this page", and the runs
@@ -197,6 +203,20 @@ _NEAR_RUNS = re.compile(r'<section class="near-runs" data-section="near-(?:runs|
 _NOISE_TAB = re.compile(r'<a href="[^"]*" data-pipeline-tab="Noise fields"(?: aria-current="page")?>Noise fields</a>')
 
 
+def _top_bar(page: str) -> str:
+    from onetrace_console.jump_to import SCRIPT, overlay
+
+    m = re.search(
+        r'<div class="top" data-frame="top">(?:<p class="record-pills" data-frame="pills">.*?</p>)?'
+        r'<div data-frame="keys">.*?</div>' + re.escape(SCRIPT) + "</div>",
+        page,
+        flags=re.S,
+    )
+    if m is None:
+        return page
+    return (page[: m.start()] + page[m.end() :]).replace(overlay(), "", 1)
+
+
 def without_run_tools(page: str) -> str:
     """A page less what only a console can answer: the index's search box, "Other runs with the
     same inputs" (which opens it), the benchmark mark's press -- a marked run keeps its mark,
@@ -206,6 +226,9 @@ def without_run_tools(page: str) -> str:
     from onetrace_console.benchmark_script import BENCHMARK_SCRIPT
 
     page = _ANOTHER_PAIR.sub("", _LOCAL_PICKER.sub("", _SAME_INPUTS.sub("", _RUN_SEARCH.sub("", page))))
+    #: A run's sealed page's top bar goes, pills, Copy link, the keys' button and sheet, and Jump to, as an export's
+    #: unsealed pages are drawn without it (`frame.fill`, keys=False): a file has no top bar.
+    page = _top_bar(page)
     page = _NOISE_LINKS.sub("", _NEAR_RUNS.sub("", _RUN_HERE.sub("", _SWAP_ASK.sub("", page))))
     page = _SAME_VALUE_FOLD.sub("", _FIELD_LINKS.sub(r"\1", page))
     #: A pipeline's Noise fields tab opens a page a console draws as asked (`pipeline_pages.tabs`).
@@ -262,14 +285,14 @@ def _page(served: bytes, rel: str) -> bytes:
 RUNS_FILE = "runs.html"
 
 
-def _runs_page(work: Path) -> bytes:
+def _runs_page(work: Path, store=None) -> bytes:
     """The Runs page drawn from the index the export's own render wrote, every run on one page, filled as a local
     console serves it, its sidebar's link to itself made the file's."""
     from onetrace_console import run_index, runs_page
     from onetrace_console.frame import fill
 
     html = runs_page.page(run_index.read(work), {}, public=False, exported=True)
-    served = fill(html.encode("utf-8"), "runs", onedoor=False, user=None)
+    served = fill(html.encode("utf-8"), "runs", onedoor=False, user=None, keys=False, store=store)
     return served.replace(b'href="/runs"', b'href="/runs.html"')
 
 
@@ -373,41 +396,49 @@ def export(source: Path, keys: list[str], out: Path) -> dict[str, str]:
 
         with no_presses():
             _render_startup_pages(store, work, _local_config(Config()))
-        files: dict[str, bytes] = {}
-        seals: list[str] = []
-        pages = work / PAGES_DIRNAME
-        for path in sorted(pages.rglob("*")):
-            if not path.is_file():
-                continue
-            rel = path.relative_to(pages).as_posix()
-            #: Local mode serves every rendered page (`do_GET`, with no role enforced), so each
-            #: is exported as served.
-            served = fill(path.read_bytes(), rel, onedoor=False, user=None)
-            if rel.startswith("bisect-") and rel.endswith(".html"):
-                #: The first-run-to-leave page's window form asks a console; an export has none.
-                from onetrace_console.bisect_page import exported
+        #: One reading for every page's fill: the sidebar's counts are derived once (`frame.counts`), not per page.
+        with store.reading():
+            files: dict[str, bytes] = {}
+            seals: list[str] = []
+            pages = work / PAGES_DIRNAME
+            for path in sorted(pages.rglob("*")):
+                if not path.is_file():
+                    continue
+                rel = path.relative_to(pages).as_posix()
+                #: Local mode serves every rendered page (`do_GET`, with no role enforced), so each
+                #: is exported as served.
+                #: With the export's own store, so the sidebar's counts are its runs' (`frame.counts`), as served.
+                served = fill(path.read_bytes(), rel, onedoor=False, user=None, keys=False, store=store)
+                if rel.startswith("bisect-") and rel.endswith(".html"):
+                    #: The first-run-to-leave page's window form asks a console; an export has none.
+                    from onetrace_console.bisect_page import exported
 
-                served = exported(served.decode("utf-8")).encode("utf-8")
-            #: The Runs page is drawn as asked by a console: the export writes it once, unfiltered, as runs.html.
-            served = served.replace(b'href="/runs"', b'href="/runs.html"')
-            #: Compare asks a console too: shown disabled, and no script that reads the session's token.
-            from onetrace_console.compare_script import exported as compare_exported
+                    served = exported(served.decode("utf-8")).encode("utf-8")
+                #: The Runs page is drawn as asked by a console: the export writes it once, unfiltered, as runs.html.
+                served = served.replace(b'href="/runs"', b'href="/runs.html"')
+                #: Compare asks a console too: shown disabled, and no script that reads the session's token.
+                from onetrace_console.compare_script import exported as compare_exported
 
-            served = compare_exported(served.decode("utf-8")).encode("utf-8")
-            files[rel] = _page(served, rel)
-            was = _FINGERPRINT.search(served.decode("utf-8"))
-            if was:
-                now = _FINGERPRINT.search(files[rel].decode("utf-8")).group(1)  # type: ignore[union-attr]  # the page keeps the fingerprint it was served with
-                seals.append(f"{rel}  {was.group(1)}  {now}\n")
-        files[RUNS_FILE] = _page(_runs_page(work), RUNS_FILE)
-        #: The menu's Settings item: an export is files, so its page says none is offered (`settings_page`).
-        from onetrace_console import settings_page
+                served = compare_exported(served.decode("utf-8")).encode("utf-8")
+                files[rel] = _page(served, rel)
+                was = _FINGERPRINT.search(served.decode("utf-8"))
+                if was:
+                    now = _FINGERPRINT.search(files[rel].decode("utf-8")).group(1)  # type: ignore[union-attr]  # the page keeps the fingerprint it was served with
+                    seals.append(f"{rel}  {was.group(1)}  {now}\n")
+            files[RUNS_FILE] = _page(_runs_page(work, store), RUNS_FILE)
+            #: The menu's Settings item: an export is files, so its page says none is offered (`settings_page`).
+            from onetrace_console import settings_page
 
-        settings_rel = settings_page.PATH.lstrip("/")
-        settings_served = fill(
-            settings_page.render(None, export=True).encode("utf-8"), settings_rel, onedoor=False, user=None
-        )
-        files[settings_rel] = _page(settings_served.replace(b'href="/runs"', b'href="/runs.html"'), settings_rel)
+            settings_rel = settings_page.PATH.lstrip("/")
+            settings_served = fill(
+                settings_page.render(None, export=True).encode("utf-8"),
+                settings_rel,
+                onedoor=False,
+                user=None,
+                keys=False,
+                store=store,
+            )
+            files[settings_rel] = _page(settings_served.replace(b'href="/runs"', b'href="/runs.html"'), settings_rel)
         if any(f"{ERRORS_FILE}#".encode() in data for data in files.values()):
             files[ERRORS_FILE] = _page(errors_page(), ERRORS_FILE)
         css = STYLESHEET.lstrip("/")

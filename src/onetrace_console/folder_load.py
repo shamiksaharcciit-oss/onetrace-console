@@ -367,6 +367,34 @@ def other_demos(cwd: Path) -> list[str]:
     return lines
 
 
+def mark_demo(store, loaded) -> None:
+    """The demo's own benchmarks and references, on its own store only, never a folder the user names: each compared
+    pipeline's baseline marked as its benchmark (`benchmarks.mark_build`, from the one list `demo_store.BENCHMARKS`),
+    then each pipeline's reference, its profile and every run's verdict kept (`verdicts.ensure_all`). The public
+    build does this as it builds; the local demo where its store has never held a mark (`prepare_demo`)."""
+    from datetime import datetime
+
+    from onetrace_console.benchmarks import mark_build
+    from onetrace_console.verdicts import ensure_all as ensure_verdicts
+
+    mark_build(store, [r.name for r in loaded.runs], datetime.now(UTC).isoformat(timespec="seconds"))
+    ensure_verdicts(store)
+
+
+def prepare_demo(folder: Path, store, config):
+    """The local demo's load: its runs delivered and compared (`demo_store.deliver`) and, where its store has never
+    held a benchmark mark, its benchmarks and references (`mark_demo`). A mark removed later leaves the folder, so a
+    later start keeps what the user changed."""
+    from onetrace_console import demo_store
+    from onetrace_console.benchmarks import FOLDER
+
+    never = not (store.root / FOLDER).exists()
+    loaded = demo_store.deliver(folder, store, config)
+    if never:
+        mark_demo(store, loaded)
+    return loaded
+
+
 def demo_folder(cwd: Path) -> Path:
     """Build the demo store into this version's own folder (`own_demo_folder`), or check that the one already there
     is the builder's, byte for byte (its build record). Returns that folder. Any other demo folder in `cwd` is left
@@ -463,17 +491,8 @@ def _build_public(
         from onetrace_console.drift import ensure_all
 
         ensure_all(store)
-        #: Each pipeline's baseline marked as its benchmark, read-only from now on (`benchmarks`).
-        from datetime import datetime
-
-        from onetrace_console.benchmarks import mark_build
-
-        mark_build(store, [r.name for r in loaded.runs], datetime.now(UTC).isoformat(timespec="seconds"))
-        #: Each pipeline's reference, its profile and every run's verdict, kept now: a public
-        #: console never runs the command (`verdicts`).
-        from onetrace_console.verdicts import ensure_all as ensure_verdicts
-
-        ensure_verdicts(store)
+        #: Each pipeline's benchmark and reference, kept now: a public console never runs the command.
+        mark_demo(store, loaded)
         said: list[tuple[str, str | None]] = []
         if explanations is not None:
             #: The explanations the builder names, kept before any page is drawn.
@@ -685,9 +704,7 @@ def _start(args, parser, demo: bool) -> int:
 
     def prepare(store: Store, config: Config):
         if demo:
-            from onetrace_console import demo_store
-
-            loaded = demo_store.deliver(runs.parent, store, config)
+            loaded = prepare_demo(runs.parent, store, config)
         else:
             loaded = load_folder(runs, store, config, compare=pair)
         return announce(runs, loaded, store)

@@ -17,7 +17,12 @@ import json
 import time
 from pathlib import Path
 
+from onetrace_console.bounded_json import load_json_bounded
+
 ISSUER = "https://payments-approver.example/issuer"
+#: The issuer of the decisions a later build records beside an earlier build's runs (`demo_store.build_from`): the
+#: earlier build's key was never written, and a reader trusts one key an issuer.
+ADDED_ISSUER = "https://payments-approver.example/issuer-added"
 
 
 def _b64url(b: bytes) -> str:
@@ -27,8 +32,10 @@ def _b64url(b: bytes) -> str:
 class Issuer:
     """One build's issuer: its key, minted here and never written, and the export's rows."""
 
-    def __init__(self):
+    def __init__(self, url: str = ISSUER):
         from cryptography.hazmat.primitives import serialization
+
+        self.url = url
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
         self._key = Ed25519PrivateKey.generate()
@@ -53,7 +60,7 @@ class Issuer:
             "request_id": request_id,
             "decision_digest": onedoor_ref.decision_digest(row),
             "verdict": verdict,
-            "issuer": ISSUER,
+            "issuer": self.url,
         }
 
     def permit(self, action: dict, seconds: int = 7 * 24 * 3600) -> str:
@@ -61,7 +68,11 @@ class Issuer:
         from onetrace import onedoor_ref
 
         header = {"alg": "EdDSA", "kid": "payments-key-1", "typ": "aadp-permit+jwt"}
-        claims = {"iss": ISSUER, "action_digest": onedoor_ref.action_digest(action), "exp": int(time.time()) + seconds}
+        claims = {
+            "iss": self.url,
+            "action_digest": onedoor_ref.action_digest(action),
+            "exp": int(time.time()) + seconds,
+        }
         signing_input = _b64url(json.dumps(header).encode()) + "." + _b64url(json.dumps(claims).encode())
         return signing_input + "." + _b64url(self._key.sign(signing_input.encode("ascii")))
 
@@ -79,10 +90,28 @@ class Issuer:
                 json.dumps(
                     {
                         "format": "onedoor-issuer-trust/1",
-                        "issuers": [{"issuer": ISSUER, "alg": "ed25519", "public_key": self.public}],
+                        "issuers": [{"issuer": self.url, "alg": "ed25519", "public_key": self.public}],
                     },
                     indent=1,
                 )
                 + "\n"
             ).encode("utf-8")
         )
+
+    def add_beside(self, runs: Path) -> None:
+        """This issuer's rows added to the export an earlier build wrote beside `runs`, its sidecar written anew over
+        the whole export, and this issuer's public key added to the issuers the reader trusts. The earlier rows and
+        issuers stay as written."""
+        before = (runs / "decisions.jsonl").read_bytes()
+        export = before + "".join(
+            json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n" for r in self.rows
+        ).encode("utf-8")
+        (runs / "decisions.jsonl").write_bytes(export)
+        (runs / "decisions.jsonl.sha256").write_bytes(
+            (hashlib.sha256(export).hexdigest() + "  decisions.jsonl\n").encode("utf-8")
+        )
+        trust = load_json_bounded((runs / "permit-issuers.json").read_text(encoding="utf-8"), "permit-issuers.json")
+        if any(e.get("issuer") == self.url for e in trust["issuers"]):
+            raise ValueError(f"{self.url} is already an issuer beside {runs}")
+        trust["issuers"].append({"issuer": self.url, "alg": "ed25519", "public_key": self.public})
+        (runs / "permit-issuers.json").write_bytes((json.dumps(trust, indent=1) + "\n").encode("utf-8"))

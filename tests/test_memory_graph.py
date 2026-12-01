@@ -110,4 +110,5 @@ def test_p12_s_good_run_reads_what_the_run_broken_on_purpose_wrote_and_it_is_fla
     up = _side(_view(_graph(page), 1), "upstream")
     examined(len(up), "upstream rows")
     bad = [row for k, row in up if k == runs["pzz-65-invoice-agent-permit-other-amount"].key]
-    assert bad and ml.WRITTEN_BY_UNHELD in _text(bad[0]), up
+    #: The flag a chip, its whole words its title (tests/test_memory_page_chips.py).
+    assert bad and f'title="{html.escape(ml.WRITTEN_BY_UNHELD, quote=True)}"' in bad[0], up

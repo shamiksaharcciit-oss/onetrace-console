@@ -42,6 +42,9 @@ RULES = {
 #: "What changed?"'s line opening the index on the runs whose first-step inputs are this run's.
 SAME_INPUTS = "Other runs with the same inputs: {n}"
 NO_EARLIER = "No earlier run of this pipeline, so there is nothing to compare it with."
+#: The same, naming the pipeline by its label (the run index's), in one short card under its tag.
+NO_EARLIER_IN = "No earlier run of {pipeline}, so there is nothing to compare this run with."
+NONE_TAG = "From the record · no comparison"
 NOT_COMPARED = "not compared"
 #: On a public console, which compares nothing: the rule walks its candidates in order and takes the
 #: first whose comparison is held, and says so.
@@ -179,20 +182,65 @@ def held(store, a_key: str, b_key: str):
     return next((c for c in store.comparisons() if (c.run_a, c.run_b) == (a_key, b_key)), None)
 
 
+#: Where the page draws a stored comparison the rules' pick isn't: the run it compares, named as that.
+NAMED = "Compared with {run}, the comparison this page's steps are marked from."
+#: Beneath it, the rules' own pick where it isn't held: offered as a comparison to make.
+RULES_PICK = "The rules take {run}, {rule}: not compared yet."
+
+
+def named(run, store, *, public: bool | None = None):
+    """The comparison a run's page names (one run on the whole page): the stored comparison the page is marked from,
+    where it draws one (`pages.latest_as_candidate`: the header's chip and the graph's line name its run); otherwise
+    the rules' pick, where its comparison is held. None where neither is."""
+    from onetrace_console.pages import latest_as_candidate
+
+    drawn = latest_as_candidate(run, store)
+    if drawn is not None:
+        return drawn
+    got = choose(run, store, public=public)
+    return held(store, got[0].key, run.key) if got else None
+
+
+#: A run whose record contradicts itself is offered no comparison: what it would be compared with is not what it
+#: recorded. Said, and the reader sent to the record's check, step 3 of the trail.
+CONTRADICTS = "No comparison is offered: this run's record contradicts itself."
+CONTRADICTS_GO = "Start with its check"
+CONTRADICTS_HTML = f'{escape(CONTRADICTS)} <a href="case.html#integrity">{escape(CONTRADICTS_GO)}</a>.'
+
+
 def section(run, store, *, public: bool, up: str = "../../") -> str:
     """The run page's "What changed?": the comparison the rule picks, opened at its top (its short
-    answer), the rule named, and the other comparisons of this run to pick instead."""
+    answer), the rule named, and the other comparisons of this run to pick instead. For a run whose
+    record contradicts itself, no comparison: why, and a link to its check."""
+    from onetrace_console import records
     from onetrace_console.words import run_named
 
-    got = choose(run, store, public=public)
     head = f'<section data-section="what-changed" class="what-changed"><h2>{escape(BUTTON)}</h2>'
-    if got is None:
+    if records.state(run, store) == records.NO:
+        #: The index's "same inputs" search stays: it opens the runs, and offers no comparison.
         return (
-            head + f'<p data-what-changed="none">{escape(NO_EARLIER)}</p>'
+            head + f'<p data-what-changed="contradicts">{CONTRADICTS_HTML}</p>'
+            f"{same_inputs_line(run, store, up=up)}</section>"
+        )
+    got = choose(run, store, public=public)
+    if got is None:
+        from onetrace_console.verdicts import pipeline_of
+
+        pipeline = pipeline_of(run, store)
+        said = NO_EARLIER_IN.format(pipeline=pipeline.label) if pipeline is not None else NO_EARLIER
+        return (
+            '<section data-section="what-changed" class="what-changed none">'
+            f'<h2>{escape(BUTTON)}</h2><p class="none-tag" data-what-changed="tag">{escape(NONE_TAG)}</p>'
+            f'<p data-what-changed="none">{escape(said)}</p>'
             f"{same_inputs_line(run, store, up=up)}</section>"
         )
     other, rule, held_only = got
     c = held(store, other.key, run.key)
+    from onetrace_console.pages import latest_as_candidate
+
+    drawn = latest_as_candidate(run, store)
+    if drawn is not None and drawn.run_a != other.key:
+        return _named_section(run, store, drawn, other, rule, held_only, c, public=public, up=up)
     words = (
         f"Compared with {other.run_id}, {rule_words(rule, held_only)}."
         if c is not None
@@ -244,6 +292,51 @@ def section(run, store, *, public: bool, up: str = "../../") -> str:
     )
 
 
+def _named_section(run, store, drawn, other, rule, held_only: bool, c, *, public: bool, up: str) -> str:
+    """ "What changed?" where the page is marked from a stored comparison that isn't the rules' pick: that comparison
+    named and opened, as the header and the graph name it; beneath, the rules' pick, offered to make where it isn't
+    held on a local console, and listed with the others where it is."""
+    from onetrace_console.benchmarks import badge
+    from onetrace_console.render import short_headline
+    from onetrace_console.views import INVESTIGATE
+    from onetrace_console.words import run_named
+
+    base = store.get_run(drawn.run_a)
+    words = NAMED.format(run=base.run_id if base is not None else drawn.run_a[:12])
+    said = short_headline(drawn, store)
+    act = (f'<span data-what-changed="answer">{escape(said)}</span> ' if said else "") + (
+        f'<a href="{up}diff/{escape(drawn.key)}.html" data-what-changed="open">{escape(INVESTIGATE)}</a>'
+    )
+    offer = ""
+    if c is None and not public:
+        from onetrace_console.compare_script import COMPARE_SCRIPT
+
+        offer = (
+            f'<p data-what-changed="rules-pick" data-rule="{rule}">'
+            f"{escape(RULES_PICK.format(run=other.run_id, rule=rule_words(rule, held_only)))} "
+            f'<button class="btn-secondary" data-busy="Comparing…" data-busy-wait="the comparison" type="button" hidden '
+            f'data-compare-post="/compare?a={escape(other.key)}&amp;b={escape(run.key)}">{escape(BUTTON)}</button>'
+            f"<span data-compare-said></span>{COMPARE_SCRIPT}</p>"
+        )
+    others = [x for x in store.comparisons() if x.run_b == run.key and x.run_a != drawn.run_a]
+    pick = "".join(
+        f'<li><a href="{up}diff/{escape(x.key)}.html">against {run_named(store, x.run_a)}</a>'
+        f"{badge(store, x.run_a)}</li>"
+        for x in others
+    )
+    listing = (
+        f'<details data-what-changed="others"><summary>Pick another comparison ({len(others)})</summary>'
+        f'<ul class="plain">{pick}</ul></details>'
+        if others
+        else ""
+    )
+    return (
+        f'<section data-section="what-changed" class="what-changed"><h2>{escape(BUTTON)}</h2>'
+        f'<p data-what-changed="named">{escape(words)}{badge(store, drawn.run_a)}</p>'
+        f"<p>{act}</p>{offer}{listing}{same_inputs_line(run, store, up=up)}</section>"
+    )
+
+
 def runs_line(run, store, *, public: bool | None = None) -> str:
     """The Runs page's one line: the short answer's headline against the run the rule chooses, where
     that comparison is held; "not compared" otherwise. Drawn once per run in a reading (`Store.reading`),
@@ -280,3 +373,13 @@ def chosen_line(comparison, store) -> str:
         f'<p data-section="chosen" data-rule="{got[1]}">{escape(BUTTON)} chose this comparison: '
         f"compared with <code>{escape(got[0].run_id)}</code>, {escape(rule_words(got[1], got[2]))}.</p>"
     )
+
+
+#: The no-comparison card: one short card, its tag small, its line in bold.
+CSS = """
+.shell .page>section.what-changed.none{padding:10px 16px}
+.shell .page>section.what-changed.none h2{font-size:var(--fs-small);color:var(--ink-muted);background:var(--surface)}
+.shell .page section.what-changed .none-tag{margin:0;font-size:var(--fs-small);letter-spacing:.06em;
+  text-transform:uppercase;color:var(--ink-muted);background:var(--surface)}
+.shell .page section.what-changed [data-what-changed=none]{margin:4px 0;font-weight:600}
+"""
