@@ -189,3 +189,55 @@ def test_sabotage_trusting_the_receipts_own_verdict_breaks_states_2_and_3(ingest
     examined(2, "stages whose real state the sabotaged join gets wrong")
     assert _by_stage(sabotaged, "apply_patch").state == STATE_MATCH  # really MISMATCH
     assert _by_stage(sabotaged, "rollback").state == STATE_MATCH  # really UNKNOWN
+
+
+# ------------------------------------------------------ a row holding non-ASCII text
+
+
+def test_known_issue_verify_0_11_digests_a_non_ascii_onedoor_row_otherwise_and_the_console_s_join_is_unaffected(
+    store, examined
+):
+    """A known issue of onetrace-verify 0.11, pinned here: onedoor's export writes each row ASCII-escaped, and a
+    decision reference's `decision_digest` is the sha256 of that delivered line; onetrace-verify 0.11's
+    `onedoor_ref.decision_digest` re-encodes the row unescaped, so for a row holding non-ASCII text it gives another
+    digest. The console's own joins never re-encode a row: the Decisions cited panel, the first-kind reading and the
+    policy version behind a decision each find the row by its delivered line, so they are not affected.
+
+    The last assertion (verify's digest differs for the non-ASCII row) flips when onetrace 0.12 is taken, whose
+    digest is the delivered line's: then that assertion is to be turned round, and the issue struck from the site.
+    """
+    import hashlib
+
+    from onetrace_verify import onedoor_ref
+
+    from onetrace_console import config_compare, first_kind
+    from onetrace_console.frame import rendering
+
+    euro = {
+        "request_id": "req-eur",
+        "kind": "decision",
+        "decision": "denied",
+        "policy_version": "policy-€",
+        "reason": "€/day cap",
+    }
+    plain = {"request_id": "req-usd", "kind": "decision", "decision": "executed", "reason": "USD/day cap"}
+    #: Written as onedoor's export writes rows: sorted keys, no spaces, ASCII-escaped, one line per row, LF.
+    lines = [json.dumps(r, sort_keys=True, separators=(",", ":")) for r in (euro, plain)]
+    assert "\\u20ac" in lines[0] and "€" not in lines[0]
+    jsonl = "".join(line + "\n" for line in lines).encode("utf-8")
+    sidecar = (hashlib.sha256(jsonl).hexdigest() + "  decisions.jsonl\n").encode("utf-8")
+    accept_export(_tar(_member("decisions.jsonl", jsonl), _member("decisions.jsonl.sha256", sidecar)), store)
+    #: The reference as onedoor makes it: the sha256 of the row's delivered line.
+    ref = {"request_id": "req-eur", "decision_digest": "sha256:" + hashlib.sha256(lines[0].encode()).hexdigest()}
+    examined(1, "a reference to a row holding non-ASCII text")
+
+    c = join_stage("pay", ref, True, store)
+    assert (c.state, c.verdict) == (STATE_MATCH, "denied"), c
+    row = first_kind._export_row(ref, store)
+    assert row is not None and row.fields["reason"] == "€/day cap" and row.decision == "denied"
+    with rendering(onedoor=True, sign_in=False):
+        assert config_compare.policy_version(ref, store) == "policy-€"
+
+    #: The issue itself: an ASCII row reads the same digest in onetrace-verify 0.11, the non-ASCII row another.
+    assert onedoor_ref.decision_digest(plain) == "sha256:" + hashlib.sha256(lines[1].encode()).hexdigest()
+    assert onedoor_ref.decision_digest(euro) != ref["decision_digest"]

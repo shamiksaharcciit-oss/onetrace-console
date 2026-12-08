@@ -235,7 +235,17 @@ def _titles(page: str) -> dict[str, str]:
 #: ("Not checked"). No word of the record moves.
 #: Moved by the version alone (1.0.1), from eb6f12000961579cdac120e2b41d0d87aac7d1aa86dcbd5032fd716a2a95b0bd: with only
 #: the version set back to 1.0.0 it is the old one.
-UNMARKED_R_CASE_SHA256 = "05ad40f4465e9d4a1c4926149a11c2e0b6a584e64217a597bdb8bd9decf9faa3"
+#: Moved by every chip drawn from the chip table (1.1), from 05ad40f4465e9d4a1c4926149a11c2e0b6a584e64217a597bdb8bd9decf9faa3.
+#: Measured by diffing the two renderings: each chip carries its table row's slug, colour and icon as attributes; the
+#: run's stop reads "Stopped by policy" with "at join" beside the chip; the title chip is marked `data-title-chip`; the
+#: graph's tag text gets its colour rule. No word of the record moves.
+#: Moved by each chip saying the record's word (1.1), from 9a806669ec9f55c46b72e8b34fc944c34dd16eba8c63d278b5d724243a770bc9.
+#: Measured by running the test: the run's stop at join is a step declining by its own reason, which cites no decision
+#: and is not the plan's, so it reads "Couldn't check" with "at join" and that reason beside the chip, where it read
+#: "Stopped by policy". No word of the record moves.
+#: Moved by the version, 1.0.1 to 1.1.0, from 6f165467daf23c67ebe2dab3d9a8c8961358776e22f567b4f597c438cf66a9d8.
+#: Measured by rendering it with the version alone set back to 1.0.1: the old digest.
+UNMARKED_R_CASE_SHA256 = "01df4d2ba38751253cc9812deb074a0ca846aa0de20db9516e9dfa1476fe6e86"
 _VERIFIER_PATH = re.compile(r"\S*onetrace_verify[/\\]verify\.py")
 _FINGERPRINT = re.compile(r"<!--fingerprint-->[0-9a-f]{64}<!--/fingerprint-->")
 _VERIFIER_BLOCK = re.compile(r'(<pre data-layer="3">)(\[[A-Z][A-Z-]* *\] .*?)(</pre>)', re.S)
@@ -364,7 +374,7 @@ def test_2_one_comparison_marks_every_first_difference_and_names_itself(runs):
     assert graph.count('data-mark="first"') == 2, "zeta and alpha"
     titles = _titles(page)
     assert "First difference" in titles["zeta"] and "First difference" in titles["alpha"]
-    assert "Changed after it" in titles["join"]
+    assert titles["join"].startswith("join · Differs"), titles["join"]
     line = re.search(r'<p data-section="graph-marked-from">(.*?)</p>', graph, re.S).group(1)
     assert found["P"].run_id in line and c.ran_at in line
     assert f'href="../../diff/{c.key}.html"' in line

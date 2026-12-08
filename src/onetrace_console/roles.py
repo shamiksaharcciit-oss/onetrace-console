@@ -88,6 +88,8 @@ _VIEWER_GET_PATTERNS = tuple(
         r"^comparisons\.html$",
         #: Settings, the page (`settings_page`).
         r"^settings\.html$",
+        #: The chip glossary (`glossary_page`): what each chip means, drawn ahead; it reads no record.
+        r"^glossary\.html$",
         #: The console's Authorization page: every run with a gated step (`authorization_list`), read as the Runs list.
         r"^authorization\.html$",
         #: A pipeline's page, and its two filters.
@@ -98,6 +100,10 @@ _VIEWER_GET_PATTERNS = tuple(
         r"^pipelines/p[0-9]+/fields$",
         #: A run's runs with the same value at one field (`field_pages`), drawn as asked.
         r"^runs/[0-9a-f]{64}/same-value$",
+        #: A run's Decide page (`decisions`): its choices on a local console, read-only on a public one.
+        r"^runs/[0-9a-f]{64}/decide$",
+        #: A run's Flag for follow-up page (`follow_up`): its flags, and on a local console the form.
+        r"^runs/[0-9a-f]{64}/follow-up$",
         #: A pipeline's drift page, against the first run or each run's previous.
         r"^drift-p[0-9]+(-previous)?\.html$",
         #: A pipeline's first run to leave the reference (`bisect_page`), and its window form, drawn as asked.
@@ -200,6 +206,12 @@ _POST_ROLES: dict[str, tuple[str, str]] = {
     #: A pipeline's noise fields marked or removed (`noise_pages`): a setting of a pipeline that changes what every
     #: comparison of its runs points to first, so an admin's. A local console's only.
     "/noise": (ADMIN, ADMIN),
+    #: A decision on a run (`decisions`): held by the role that marks noise fields, each an audit entry. A local
+    #: console's only.
+    "/decide": (ADMIN, ADMIN),
+    #: A run flagged for follow-up, or a flag closed (`follow_up`): the console's own note about a run, never its
+    #: record; who can compare runs can flag one. Scoped by the run's team.
+    "/follow-up": (VIEWER, INVESTIGATOR),
 }
 
 #: Each POST row's team rule. A run's delivery and a decision export are scoped by the delivering token's team; the
@@ -214,6 +226,7 @@ _POST_TEAM_RULES: dict[str, str] = {
     "/explain/setup": ADMIN_UNSCOPED,
     "/forwarding/setup": ADMIN_UNSCOPED,
     "/noise": ADMIN_UNSCOPED,
+    "/decide": ADMIN_UNSCOPED,
 }
 
 #: With Entra ID, the flow's own routes need no principal (`oidc_flow`), and local sign-in's POST is gone.
@@ -365,6 +378,19 @@ def role_includes(granted: str, required: str) -> bool:
     return False
 
 
+#: Jump to (`jump_to`): a read of the index, drawn as asked, scoped by run as Runs and Search are; and the keyboard
+#: shortcuts' page, which reads no run. Added here, at the file's end, and not in the table above: the intake note
+#: (docs/intake.md) names this file's lines, and none of them moves.
+_VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, re.compile(r"^jump$"), re.compile(r"^shortcuts$"))
+_GET_TEAM_RULES[r"^jump$"] = SCOPED_BY_RUN
+_GET_TEAM_RULES[r"^shortcuts$"] = DRAWS_NOTHING
+#: A run's receipt chain (`chain_page`), a page of the run's own: scoped by run, as its other pages are. At the file's
+#: end for the same reason as above.
+_VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, re.compile(r"^runs/[0-9a-f]{64}/chain\.html$"))
+_GET_TEAM_RULES[r"^runs/[0-9a-f]{64}/chain\.html$"] = SCOPED_BY_RUN
+#: A run's tracing and timing (`timing_page`), a page of the run's own: scoped by run. At the file's end, as above.
+_VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, re.compile(r"^runs/[0-9a-f]{64}/timing\.html$"))
+_GET_TEAM_RULES[r"^runs/[0-9a-f]{64}/timing\.html$"] = SCOPED_BY_RUN
 #: Pages the console draws that the table above never named, so a signed-in console answered each "no such route"
 #: (`tests/test_every_drawn_page_is_routed.py`): a run's Memory page and its model-call pages, an incident's own
 #: page, a pipeline's Memory tab, and a request's origin page. Each is drawn per team set, so scoped by run. At the
@@ -384,3 +410,8 @@ _GET_TEAM_RULES.update(dict.fromkeys(_DRAWN_LATER, SCOPED_BY_RUN))
 _VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, re.compile(r"^jump$"), re.compile(r"^shortcuts$"))
 _GET_TEAM_RULES[r"^jump$"] = SCOPED_BY_RUN
 _GET_TEAM_RULES[r"^shortcuts$"] = DRAWS_NOTHING
+#: Follow-ups (`followups_page`): the open flags on the runs a person may read, drawn as asked; scoped by run, as the
+#: Runs list is. Added at the file's end: the intake note (docs/intake.md) names this file's lines, and none of them
+#: moves.
+_VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, re.compile(r"^followups\.html$"))
+_GET_TEAM_RULES[r"^followups\.html$"] = SCOPED_BY_RUN

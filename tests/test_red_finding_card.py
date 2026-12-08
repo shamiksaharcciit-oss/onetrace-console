@@ -64,7 +64,9 @@ def test_the_red_card_quotes_the_failing_row(pages, examined):
     said = _text(card)
     #: The tag, the headline, then the integrity line that stood above the card as a banner, then the card's own words.
     assert said.startswith(f"{red_card.TAG} {red_card.HEADLINE} Contradicts its record:"), said[:200]
-    assert f"Proof says why {RUN_PLAIN['no']}" in said, said[:600]
+    #: One paragraph (screen 29, trimmed): the line and its link to Proof; the plain-words sentence that said the
+    #: same stays in the run's head, in its closed fold (`test_red_card_trim`).
+    assert "Proof says why" in said and RUN_PLAIN["no"] not in said, said[:600]
     quoted = re.findall(r'<div class="finding-quote" data-rule="([^"]+)">(.*?)</div>', card, re.S)
     assert quoted and quoted[0][0] == "I-CONTRADICTS"
     assert "[FAIL" in html.unescape(quoted[0][1]) and "decision.json" in html.unescape(quoted[0][1])

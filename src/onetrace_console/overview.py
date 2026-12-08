@@ -44,6 +44,9 @@ ATTENTION_RULE = (
     "verdict recorded, then a declared stage missing, then last attempt failed, then stopped at a step, then "
     "changed vs baseline; newest first within each."
 )
+#: The Need attention tile's parts count each run once, under the first reason in that order; the rungs count every
+#: run on each question, so the two can differ for the same words, and the tile says which it is.
+FIRST_REASON = "Each run once, by its first reason."
 ATTENTION_KINDS = (
     "contradicts",
     "couldnt-check",
@@ -178,8 +181,8 @@ def vs_baseline(run: StoredRun, store: Store) -> tuple[str, str]:
     """
     from onetrace_console.pages import latest_as_candidate
 
-    #: The comparison the run page's marks come from too: the Comparisons index's own order
-    #: So the Overview and the run page never name different ones.
+    #: The comparison the run page's marks come from too, chosen from the record (`pages.from_the_record`), so the
+    #: Overview and the run page never name different ones.
     latest = latest_as_candidate(run, store)
     if latest is None:
         return "not-compared", "Not compared"
@@ -281,6 +284,41 @@ def declined(run) -> dict | None:
         and all(isinstance(x, str) for x in kept["left"])
     )
     return kept if ok else None
+
+
+#: The words the SDK's plan check writes as a refused step's reason, where the step's inputs would take the run off its
+#: approved plan (`declared_edges`).
+PLAN_REFUSAL = "is not in the approved plan"
+
+
+def refused_by_policy(receipt: dict | None) -> bool:
+    """Whether a refused step's receipt records a policy's or the plan's refusal: the step cites a decision (its
+    `authorization` block names one), or its reason is the plan check's. Any other refusal is the step's own reason,
+    which says nothing of a policy."""
+    from onetrace_console.onedoor_panel import decisions
+
+    if not isinstance(receipt, dict):
+        return False
+    oc = receipt.get("outcome")
+    reason = oc.get("reason") if isinstance(oc, dict) else None
+    return bool(decisions(receipt)) or (isinstance(reason, str) and PLAN_REFUSAL in reason)
+
+
+def declined_by_policy(run, store: Store, stage: str) -> bool:
+    """Whether the refusal `run` stopped at, at `stage`, is a policy's or the plan's (`refused_by_policy`), read from
+    that step's last receipt; False where the record can't be read."""
+    from onetrace_console.stage_pages import _steps
+
+    try:
+        steps = _steps(run, store)
+    except Exception:  # noqa: BLE001 - a record that can't be read names no policy; its page says why
+        return False
+    for s in reversed(steps):
+        r = s.get("receipt")
+        named = r.get("stage") if isinstance(r, dict) else None
+        if isinstance(named, dict) and named.get("name") == stage:
+            return refused_by_policy(r)
+    return False
 
 
 def attention_kind(run: StoredRun, store: Store) -> str | None:

@@ -2824,6 +2824,33 @@ for _page, _kinds in _FORMAT_05_PAGES.items():
     for _kind, _texts in _kinds.items():
         EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(map(_as_06, _texts), _FORMAT_06))
 
+#: 0.11.0 since the pins moved to its release on PyPI (console 1.1), installed by tools/install_pinned.py. Measured,
+#: not typed.
+_SDK_0110 = "the comparison names the installed SDK, 0.11.0"
+EXPLAINED.setdefault("diff[held-a,held-b]", {}).setdefault("new", {}).update(
+    dict.fromkeys(["Compared with onetrace 0.11.0, build wheel:<hex>, at <time>."], _SDK_0110)
+)
+#: onetrace 0.11.0 records the runs made here in format 0.7, and onetrace-verify 0.11.0 checks them. Each text is its
+#: format 0.6 entry above with the format's minor 0.7: the runs made here record no member 0.7 adds. Measured: nothing
+#: else moves.
+_FORMAT_07 = "the runs made here are recorded in format 0.7 and checked by onetrace-verify 0.11.0 (console 1.1)"
+
+
+def _as_07(text: str) -> str:
+    for old, new in (
+        ("stage-receipt-chain/0.6", "stage-receipt-chain/0.7"),
+        ("stage-receipt/0.6", "stage-receipt/0.7"),
+    ):
+        text = text.replace(old, new)
+    return text
+
+
+for _page, _kinds in _FORMAT_05_PAGES.items():
+    for _kind, _texts in _kinds.items():
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(
+            dict.fromkeys((_as_07(_as_06(t)) for t in _texts), _FORMAT_07)
+        )
+
 #: Format 0.5's kinds and agents (console 0.9): the runs made here, in format 0.5, record no kind and no run agent,
 #: so each step's line reads "kind not recorded" and the run's head "The run's agent: not recorded". Measured, not
 #: typed.
@@ -3836,7 +3863,7 @@ EXPLAINED.setdefault("home.html + counts.html", {}).setdefault("new", {}).update
             "3 runs",
             "A pipeline here is a declared stage list: runs that declare the same stages, in the same "
             "order. No record names its pipeline.",
-            "Contradicts itself: 2 · Not checked: 1",
+            "Each run once, by its first reason. Contradicts itself: 2 · Not checked: 1",
             "Each a stage list its runs declare; one card each below.",
             'Each mark is one run\'s "Records agree", as its own page reads it:',
             "Each pipeline's runs",
@@ -4392,6 +4419,12 @@ for _page, _kinds in _SEALED_10_PAGES.items():
 #: The run's unsealed page, beside its sealed ones (`sealed.COMPARED`).
 for _run in ("forged", "held-a", "held-b", "r11"):
     NEW_PAGES[f"run[{_run}]/compared.html"] = "the run's unsealed page: what its sealed pages fixed at sealing, as now"
+    #: The run's receipt chain, receipt by receipt (`chain_page`), linked from its receipt page.
+    NEW_PAGES[f"run[{_run}]/chain.html"] = (
+        "the run's receipt chain: each receipt, its digest, the one before it, its rows"
+    )
+    #: The run's steps on a time line, with their spans (`timing_page`), linked from its receipt page.
+    NEW_PAGES[f"run[{_run}]/timing.html"] = "the run's tracing and timing: its steps on a time line, their spans"
 
 
 #: 1.0.1: a step a run stopped at by its own rule, in the outcome class its receipt records ("refused"), not
@@ -4610,9 +4643,24 @@ _TRAIL_10_PAGES: dict[str, dict[str, list[str]]] = {
         ]
     },
 }
+#: 1.1: under each step's name, its short line in the mockup's words (`trail.LINES`, map 03 #7, #8); the step's own
+#: status follows as before. The measured 1.0.1 blocks above, each with its step's short line put in after its name.
+_TRAIL_LINES = dict(zip(("1 Locate the change ", "2 Inspect the model ", "3 Check the record "), (
+    "Where runs first differ ", "What the call recorded ", "What it can prove ")))  # fmt: skip
+
+
+def _with_line(text: str) -> str:
+    for head, line in _TRAIL_LINES.items():
+        if text.startswith(head):
+            return head + line + text[len(head) :]
+    return text
+
+
 for _page, _kinds in _TRAIL_10_PAGES.items():
     for _kind, _texts in _kinds.items():
-        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _TRAIL_10))
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(
+            dict.fromkeys([_with_line(t) for t in _texts], _TRAIL_10)
+        )
 
 _SCROLL_LABEL_10 = "1.0's scroll boxes: each named above it, in the words its region is named by"
 _SCROLL_LABEL_10_PAGES: dict[str, list[str]] = {
@@ -4888,3 +4936,61 @@ _QUIET_CARD_101_PAGES: dict[str, dict[str, list[str]]] = {
 for _page, _kinds in _QUIET_CARD_101_PAGES.items():
     for _kind, _texts in _kinds.items():
         EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _QUIET_CARD_101))
+
+
+#: 1.1, screen 29 trimmed: on a record that does not hold up, the incident block is folded under the run's full
+#: record, its heading said again as its fold's summary. Measured, not typed.
+_RED_TRIM_11 = "1.1: screen 29 trimmed; the incident block folded, its heading its fold's summary"
+EXPLAINED.setdefault("run[forged]/case.html + run[forged]/proof.html", {}).setdefault("new", {})[
+    "2 of the 3 incidents raised from stored runs when this page was generated came from this page's reports"
+] = _RED_TRIM_11
+
+#: The chip glossary (`glossary_page`): a page of its own, drawn with the others, its sidebar item after Settings.
+NEW_PAGES.update({"glossary.html": "the chip glossary: what each chip means, with its colours"})
+
+#: A comparison's main page leads as the Compare runs screen does: a crumb, the eyebrow, the title and its sub line,
+#: and the two runs as boxes A and B (`compare_view.title_block`, `compare_view.head`); the pair line's words go.
+_COMPARE_HEAD = "a comparison's main page leads with Compare runs, its crumb, and the two runs as boxes A and B"
+EXPLAINED.setdefault("diff[held-a,held-b]", {}).setdefault("new", {}).update(
+    dict.fromkeys(
+        [
+            "A nb2-base · <hex>",
+            "B nb2-cand · <hex>",
+            "Compare runs",
+            "Comparisons",
+            "Comparisons / P2",
+            "Find the change. Then check whether the outcome changed.",
+        ],
+        _COMPARE_HEAD,
+    )
+)
+
+#: 1.1, every chip from the chip table, each chip saying the record's word: the run that stops at join does so on a
+#: step's own reason, which cites no decision and is not the plan's, so it reads "Couldn't check" with the step and
+#: that reason beside the chip, where it read "Refused at join". Measured, not typed.
+_CHIP_TABLE_11 = (
+    "1.1: every chip from the chip table; a run stopped by a step's own reason is Couldn't check, its step and its "
+    "reason beside the chip"
+)
+_JOIN_11 = "Couldn't check at join inputs never arrived: both roots refused"
+_CHIP_TABLE_11_PAGES: dict[str, list[str]] = {
+    "executions-all.html": [f"3 of 3 declared stages {_JOIN_11}"],
+    "executions-most-recent.html": [f"3 of 3 declared stages {_JOIN_11}"],
+    "executions-needs-attention.html": [f"3 of 3 declared stages {_JOIN_11}"],
+    "executions-not-checked.html": [f"3 of 3 declared stages {_JOIN_11}"],
+    "executions-nothing-missing.html": [f"3 of 3 declared stages {_JOIN_11}"],
+    "executions-pipeline-p1.html": [f"3 of 3 declared stages {_JOIN_11}"],
+    "run[r11]/answer.html": [_JOIN_11],
+    "run[r11]/authorization.html": [_JOIN_11],
+    "run[r11]/case.html + run[r11]/proof.html": [_JOIN_11],
+}
+for _page, _texts in _CHIP_TABLE_11_PAGES.items():
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(dict.fromkeys(_texts, _CHIP_TABLE_11))
+
+#: 1.1's fourth step, Decide (`trail`, `decisions`, `signed`): "A signed decision" (the mockup's line), then the way to
+#: the run's Decide page; these runs hold no decision record, so no decision in force is said before it. Measured.
+_DECIDE_STEP = "the trail's fourth step, Decide: the way to decide"
+for _page in _TRAIL_10_PAGES:
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {})["4 Decide A signed decision Decide what happens next"] = (
+        _DECIDE_STEP
+    )

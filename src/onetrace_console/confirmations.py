@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from pathlib import PurePosixPath
 
+from onetrace_console import chips
 from onetrace_console.step_kinds import _line, prose
 from onetrace_console.words import escape
 
@@ -95,8 +96,9 @@ def section(steps: list[dict], rows: list[dict]) -> str:
         body = ""
     items = "".join(
         f'<li data-confirmation-row="{escape(str(r.get("result", "")), quote=True)}">'
-        f'<span class="pill {_TONE.get(str(r.get("result", "")), "neu")}">{escape(str(r.get("result", "")))}</span> '
-        f'<span class="mono" data-words="check">{escape(_line(r))}</span></li>'
+        + chips.verifier(str(r.get("result", "")), tone=_TONE.get(str(r.get("result", "")), "neu"))
+        + " "
+        + f'<span class="mono" data-words="check">{escape(_line(r))}</span></li>'
         for r in own
     )
     if items:

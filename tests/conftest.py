@@ -602,3 +602,13 @@ def _shared_demo_unchanged(request):
             "(demo_copy).",
             pytrace=False,
         )
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A test on the Windows proof's list that passed but recorded nothing it examined fails (`examined.held_to_record`);
+    every other test is unchanged."""
+    from tests.examined import held_to_record
+
+    outcome = yield
+    held_to_record(item.nodeid, outcome.get_result())

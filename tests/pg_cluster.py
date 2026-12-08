@@ -66,6 +66,15 @@ def cluster():
         shutil.rmtree(where, ignore_errors=True)
 
 
+def dsn_of(conn) -> str:
+    """`conn`'s connection string with its password, to hand on to another connection, process or command:
+    psycopg's `conn.info.dsn` never holds the password, so it alone signs in only where the server asks for none."""
+    from psycopg.conninfo import make_conninfo
+
+    password = conn.info.password
+    return make_conninfo(conn.info.dsn, password=password) if password else conn.info.dsn
+
+
 @contextmanager
 def database(server: str):
     """A database of its own on `server`, dropped after: its connection string."""

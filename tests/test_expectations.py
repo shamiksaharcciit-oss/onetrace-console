@@ -77,8 +77,11 @@ def test_each_declared_expectation_has_its_row_in_the_verifier_s_words(name, hel
     section = _section(pages)
     assert section, "no expectations section"
     text = _text(section)
+    from onetrace_console.chips import VERIFIER_WORD
+
     for r in rows:
-        assert f"{r['result']} {r['name']} — {r['detail']}" in text, (r, text)
+        #: The verifier's word in sentence case, as the table writes it.
+        assert f"{VERIFIER_WORD[r['result']]} {r['name']} — {r['detail']}" in text, (r, text)
     for d in declared:
         assert f"expect {d['step']}.{d['name']}" in text, d
 
@@ -99,9 +102,9 @@ def test_a_fail_names_the_value_and_the_rule_and_a_not_run_its_reason(tmp_path, 
     run, pages, store = _drawn("calibrate-fails", tmp_path)
     text = _text(_section(pages))
     examined(3, "rows read")
-    assert "FAIL expect calibrate.under-400 — 430.5 is outside [, 400]" in text
-    assert "FAIL expect calibrate.serial — /serial is absent from return.json" in text
-    assert "NOT-RUN expect calibrate.note-is-a-number — 'steady' is not a decimal" in text
+    assert "Fail expect calibrate.under-400 — 430.5 is outside [, 400]" in text
+    assert "Fail expect calibrate.serial — /serial is absent from return.json" in text
+    assert "Not run expect calibrate.note-is-a-number — 'steady' is not a decimal" in text
 
 
 def test_a_run_with_no_expectations_has_no_section(tmp_path, examined):

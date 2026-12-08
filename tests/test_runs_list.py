@@ -55,7 +55,7 @@ def row_problems(list_page: str, store, pages) -> list[str]:
         case = case_path.read_text(encoding="utf-8") + (case_path.parent / "proof.html").read_text(encoding="utf-8")
         rungs = dict(re.findall(r'<tr data-rung="([^"]+)" data-state="([^"]+)">', case))
         for k in ANSWERS:
-            got = re.search(rf'<td[^>]*data-answer="{k}"[^>]*><span class="pill \w+" data-state="([^"]+)">', row)
+            got = re.search(rf'<td[^>]*data-answer="{k}"[^>]*><span class="pill \w+" data-state="([^"]+)"[^>]*>', row)
             if got is None or got.group(1) != AS_LISTED.get(rungs.get(k), rungs.get(k)):
                 out.append(f"{run.run_id}: {k} {got.group(1) if got else None} on the list, {rungs.get(k)} on its page")
         cells = [_text(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
@@ -100,7 +100,7 @@ def test_sabotage_a_row_that_strays_from_its_run_is_named(demo, examined):
         "a chip its page doesn't say": every.replace(
             row,
             row.replace('data-answer="signed"><span class="pill', 'data-answer="signed"><span class="pill', 1).replace(
-                f'data-state="{state}">', f'data-state="{other}">', 1
+                f'data-state="{state}" ', f'data-state="{other}" ', 1
             ),
             1,
         ),

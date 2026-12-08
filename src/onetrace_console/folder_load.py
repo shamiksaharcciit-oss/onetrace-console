@@ -912,7 +912,11 @@ def _public_demo(args) -> int:
             file=sys.stderr,
         )
         return 1
-    with tempfile.TemporaryDirectory(prefix="onetrace-console-public-demo-") as tmp:
+    from onetrace_console.serve import _sigterm_as_interrupt
+
+    #: SIGTERM ends the demo as Ctrl+C does from before its temporary folder exists: a terminate while it builds, or
+    #: between its ready lines and serving, unwinds the `with` and removes the folder (serving arms it again, inside).
+    with _sigterm_as_interrupt(), tempfile.TemporaryDirectory(prefix="onetrace-console-public-demo-") as tmp:
         folder = Path(tmp) / "demo"
         ready = build_public(folder, builder=_builder(args))
         overrides = {"public": True, "store_root": str(folder / "store"), "trust_file": str(folder / "trust.json")}

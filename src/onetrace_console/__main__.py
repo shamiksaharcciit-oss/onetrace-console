@@ -52,6 +52,11 @@ onetrace-console {version}
   onetrace-console serve       with ONETRACE_CONSOLE_CONFIG naming a configuration file:
                                listen and serve as that file says. With none named: local
                                mode -- 127.0.0.1:8080 only, no sign-in, store in ./store
+  onetrace-console init-store <store>
+                               write the store's device key, once, before the console
+                               first starts (a one-off job, the same image); a store that
+                               already holds a key is refused, so a key in use is never
+                               replaced. The console refuses a store with no key.
   onetrace-console admin create <username>
                                create a local account. The password is read from
                                stdin -- never a command-line argument (visible in
@@ -119,7 +124,7 @@ onetrace-console {version}
   onetrace-console export-static --runs <key> [<key> ...] --out <new folder>
                                [--fence-terms <file>]
                                the pages the local console serves for those stored runs,
-                               as static files: links relative, a demo banner on every
+                               as static files: links relative, a banner on every
                                page, nothing that writes, signs in or ingests. Prints
                                each file's sha256, then the scans' counts.
 """
@@ -150,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
         from onetrace_console.serve import main as serve_main
 
         return serve_main(argv[1:])
+    if argv and argv[:1] == ["init-store"]:
+        return _init_store(argv[1:])
     if argv and argv[:1] == ["admin"]:
         return _admin(argv[1:])
     if argv and argv[:1] == ["token"]:
@@ -559,6 +566,31 @@ def _admin_device_key(argv: list[str]) -> int:
         return 1
     rotate_key(Path(config.store_root).resolve() / ACCOUNTS_DIRNAME)
     print("rotated the device key: every device cookie has ended, and each browser signs in as a new one")
+    return 0
+
+
+def _init_store(argv: list[str]) -> int:
+    """`onetrace-console init-store <store>`: the store's device key, written once, before the first console starts.
+    Run once per store, before any replica: two consoles starting together no longer race to make it. A store
+    that already holds a key is refused and its key kept. The key is never shown."""
+    from pathlib import Path
+
+    from onetrace_console.device_cookie import KEY_NAME, create_key, read_key
+    from onetrace_console.serve import ACCOUNTS_DIRNAME
+
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print("usage: onetrace-console init-store <store>", file=sys.stderr)
+        return 2
+    store = Path(argv[0])
+    if not store.is_dir():
+        print(f"refusing: {store} is not a folder; init-store writes into an existing store folder", file=sys.stderr)
+        return 1
+    accounts = store / ACCOUNTS_DIRNAME
+    if not create_key(accounts):
+        held = "" if read_key(accounts) is not None else f" ({accounts / KEY_NAME} can't be read as a key)"
+        print(f"refusing: {store} already holds a device key{held}; it is kept as it is", file=sys.stderr)
+        return 1
+    print(f"wrote the device key into {store}; start the console now")
     return 0
 
 

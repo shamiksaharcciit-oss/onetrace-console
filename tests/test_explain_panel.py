@@ -184,7 +184,7 @@ def explained_problems(page: str) -> list[str]:
         out.append(f"claims {kinds}")
     if re.search(r"<(s|del|strike)\b|line-through", a):
         out.append("something is struck through")
-    cite = re.search(r'<a class="chip" data-cite="node/score#1/instrument" title="[^"]*" href="([^"]*)">', a)
+    cite = re.search(r'<a class="cite" data-cite="node/score#1/instrument" title="[^"]*" href="([^"]*)">', a)
     if cite is None or cite.group(1) != "#step-2":
         out.append("a cite does not link to its node's row, as the graph links it")
     checks = re.findall(r'<li data-check="(\d+)"(?: data-held)?><code>([^<]*)</code>', a)
@@ -863,7 +863,7 @@ def test_a_static_export_carries_the_place_only(pair, tmp_path, examined):
 
 
 def test_the_command_the_tests_run_is_the_published_wheel(explain_command, examined):
-    """The panel's tests run onetrace-explain 0.3.3 as released: installed from the wheel cache by its pinned
+    """The panel's tests run onetrace-explain 0.3.4 as released: installed from the wheel cache by its pinned
     hash, with what it asks for, apart from this environment, which does not hold it."""
     import importlib.util
 
@@ -872,8 +872,8 @@ def test_the_command_the_tests_run_is_the_published_wheel(explain_command, exami
     found, lib = explain_command
     ((requirement, (name, sha)),) = w.TEST_COMMANDS.items()
     examined(1, "installed command")
-    assert requirement == "onetrace-explain==0.3.3" and name == "onetrace_explain-0.3.3-py3-none-any.whl"
-    assert (lib / "onetrace_explain-0.3.3.dist-info").is_dir()
+    assert requirement == "onetrace-explain==0.3.4" and name == "onetrace_explain-0.3.4-py3-none-any.whl"
+    assert (lib / "onetrace_explain-0.3.4.dist-info").is_dir()
     assert importlib.util.find_spec("onetrace_explain") is None or not str(
         importlib.util.find_spec("onetrace_explain").origin
     ).startswith(str(lib))

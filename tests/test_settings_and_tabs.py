@@ -22,11 +22,14 @@ def demo(shared_demo):
     return shared_demo["folder"] / "store" / "pages"
 
 
-def test_the_menu_ends_with_settings(examined):
+def test_the_menu_ends_with_settings_then_the_chip_glossary(examined):
     from onetrace_console import frame
 
     examined(1, "menu")
-    assert frame.ITEMS[-1] == ("Settings", "/settings.html", "settings.html")
+    assert frame.ITEMS[-2:] == (
+        ("Settings", "/settings.html", "settings.html"),
+        ("Chip glossary", "/glossary.html", "glossary.html"),
+    )
     page = frame.nav("settings.html", onedoor=False, foot="")
     assert '<a href="/settings.html" aria-current="page">Settings</a>' in page
 

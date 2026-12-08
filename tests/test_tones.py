@@ -132,11 +132,14 @@ def test_the_overviews_pills_carry_their_states_tone(pages, examined):
     from onetrace_console.overview import ATTENTION_WORDS
 
     home = pages["home.html"]
-    items = re.findall(r'<li data-attention="([^"]+)"><span><span class="pill (\w+)">([^<]*)</span>', home)
+    from onetrace_console import chips
+
+    items = re.findall(r'<li data-attention="([^"]+)"><span>(<span class="pill (\w+)"[^>]*>.*?)</li>', home)
     examined(len(items), "needs-attention pills")
     assert items
-    for kind, tone, words in items:
-        assert (tone, words) == (tones.tone(tones.ATTENTION, kind), ATTENTION_WORDS[kind]), kind
+    for kind, drawn, tone in items:
+        assert tone == tones.tone(tones.ATTENTION, kind), kind
+        assert drawn.startswith(chips.said(ATTENTION_WORDS[kind], tone=tone)), (kind, drawn)
 
 
 def test_sabotage_not_anchored_drawn_red_is_named(examined):

@@ -30,22 +30,22 @@ def test_the_version_is_0_2_0_everywhere(examined):
     import onetrace_console
 
     examined(3, "places the version is stated")
-    assert META["version"] == "1.0.1"
-    assert onetrace_console.__version__ == "1.0.1"
+    assert META["version"] == "1.1.0"
+    assert onetrace_console.__version__ == "1.1.0"
     out = subprocess.run(
         [sys.executable, "-m", "onetrace_console", "--version"],
         capture_output=True,
         text=True,
         env={**os.environ, "PYTHONPATH": str(REPO / "src")},
     )
-    assert out.stdout.strip() == "1.0.1", out
+    assert out.stdout.strip() == "1.1.0", out
 
 
 def test_the_metadata_names_the_sdk_it_was_tested_with(examined):
     deps = META["dependencies"]
     examined(len(deps), "declared dependencies")
-    assert "onetrace==0.10.0" in deps
-    assert "onetrace-verify[crypto]==0.10.0" in deps
+    assert "onetrace>=0.11,<0.12" in deps
+    assert "onetrace-verify[crypto]>=0.11,<0.12" in deps
     assert META["requires-python"] == ">=3.12"
     assert len(META["authors"]) == 1 and META["authors"][0].get("name", "").strip(), META["authors"]
 
@@ -79,14 +79,14 @@ def test_the_pins_command_reads_the_lock_shipped_in_the_package(examined):
 
 def test_the_shipped_lock_pins_the_0_9_0_wheels(examined):
     """The lock the installed package carries pins the SDK's two wheels, the release files PyPI receives."""
-    from tests.test_pin_012 import RELEASE_0_10_0
+    from tests.test_pin_012 import RELEASE_0_11_0
     from tests.test_pins import _REQ
 
     text = (REPO / "src" / "onetrace_console" / "requirements.lock").read_text(encoding="utf-8")
     entries = {m.group("req"): m.group("sha") for m in _REQ.finditer(text)}
     examined(2, "SDK pins in the shipped lock")
-    assert entries["onetrace==0.10.0"] == RELEASE_0_10_0["onetrace-0.10.0-py3-none-any.whl"]
-    assert entries["onetrace-verify==0.10.0"] == RELEASE_0_10_0["onetrace_verify-0.10.0-py3-none-any.whl"]
+    assert entries["onetrace==0.11.0"] == RELEASE_0_11_0["onetrace-0.11.0-py3-none-any.whl"]
+    assert entries["onetrace-verify==0.11.0"] == RELEASE_0_11_0["onetrace_verify-0.11.0-py3-none-any.whl"]
 
 
 #: onetrace-explain is never a dependency: the console runs it as a command where it is installed.
@@ -485,8 +485,8 @@ def test_a_plain_pip_install_compares_with_the_same_report_as_the_pinned_install
             capture_output=True,
             env=clean,
         )
-    console_whl = only(dist.glob("onetrace_console-1.0.1-*.whl"))
-    _check_the_viewer_ships_without_its_tests(console_whl, only(dist.glob("onetrace_console-1.0.1.tar.gz")))
+    console_whl = only(dist.glob("onetrace_console-1.1.0-*.whl"))
+    _check_the_viewer_ships_without_its_tests(console_whl, only(dist.glob("onetrace_console-1.1.0.tar.gz")))
     #: The wheel carries the demo store's builder and trust file, so `onetrace-console demo` works
     #: installed: it builds the demo's runs where it is started (0.1.1).
     import zipfile

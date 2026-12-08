@@ -24,16 +24,16 @@ def test_a_local_console_draws_a_card_a_setting(tmp_path, examined):
     rows = settings_menu.rows(store)
     cards = re.findall(
         r'<li class="setting-card" data-setting="([a-z]+)" data-state="([a-z]+)"><div class="card-top"><h2>([^<]*)</h2>'
-        r'<span class="pill ([a-z]+)" data-setting-state>([^<]*)</span></div><p>([^<]*)</p><p class="action">'
+        r'<span class="plain-label" data-setting-state>([^<]*)</span></div><p>([^<]*)</p><p class="action">'
         r'<a class="(btn-primary|btn-secondary)" href="([^"]*)">([^<]*)</a></p></li>',
         page,
     )
     examined(len(cards), "cards")
     assert [c[0] for c in cards] == [r.feature for r in rows] == ["explain", "neighbours", "tokenizers", "forwarding"]
-    for (feature, state, title, tone, chip, line, kind, href, _words), r in zip(cards, rows):
+    #: A setting's state is not a verdict: a plain label, in ink.
+    for (feature, state, title, chip, line, kind, href, _words), r in zip(cards, rows):
         want_title, want_line, buttons = settings_page.CARDS[feature]
         assert (state, html.unescape(title), html.unescape(line)) == (r.state, want_title, want_line)
-        assert tone == settings_page.STATE_TONE[r.state]
         assert html.unescape(chip).lower() == r.words.split(": ", 1)[1].lower()
         assert html.unescape(href) == r.href
         assert kind == ("btn-secondary" if buttons is None else "btn-primary")

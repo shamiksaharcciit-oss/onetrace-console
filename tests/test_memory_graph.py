@@ -65,6 +65,7 @@ def test_four_views_the_default_shown_by_css_and_the_choice_kept_in_the_browser(
 
 
 def test_the_memory_run_s_upstream_is_the_good_run_s_write_and_nothing_downstream(demo, examined):
+    from onetrace_console import chips
     from onetrace_console import memory_lineage as ml
 
     pages, runs = demo
@@ -73,7 +74,9 @@ def test_the_memory_run_s_upstream_is_the_good_run_s_write_and_nothing_downstrea
     up = _side(one, "upstream")
     examined(len(up), "upstream rows")
     assert [k for k, _ in up] == [runs[A].key], up
-    assert "an equal digest" in _text(up[0][1]) and ml.AFTER_UNKNOWN in _text(up[0][1])
+    flag = chips.BY_SLUG[ml.AFTER_UNKNOWN.replace(" ", "-")]  # the flag is drawn as the table's chip, in its word
+    assert "an equal digest" in _text(up[0][1]) and flag.word in _text(up[0][1])
+    assert f'data-chip="{flag.slug}"' in up[0][1]
     assert re.search(rf'href="\.\./{runs[A].key}/stage-\d+\.html"', up[0][1])
     assert "No recorded run, as far as this reaches." in _text(
         re.search(r'<div data-graph="downstream">.*?</div>', one, re.S).group(0)

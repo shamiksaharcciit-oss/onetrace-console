@@ -62,9 +62,24 @@ def _pages(index, store) -> dict[str, str]:
     }
 
 
+def _raised_for(broken: str, *, windows: bool = sys.platform == "win32") -> str:
+    """The class a closed local port's read raises: refused at once on Linux (OperationalError); on Windows tried
+    until connect_timeout, then psycopg's ConnectionTimeout, a kind of OperationalError; a timeout, ConnectionTimeout."""
+    return "OperationalError" if broken == "refused" and not windows else "ConnectionTimeout"
+
+
+def test_a_closed_port_is_expected_as_each_host_says_it(examined):
+    """Refused on Linux, a closed port is an OperationalError; on Windows it is tried until connect_timeout and is a
+    ConnectionTimeout; a connection that times out is a ConnectionTimeout on both. The expectation follows the host."""
+    examined(4, "the class expected, by host and by what is broken")
+    assert _raised_for("refused", windows=False) == "OperationalError"
+    assert _raised_for("refused", windows=True) == "ConnectionTimeout"
+    assert _raised_for("timed out", windows=False) == _raised_for("timed out", windows=True) == "ConnectionTimeout"
+
+
 @pytest.mark.parametrize("broken", ["refused", "timed out"])
 def test_where_the_pages_fell_back_from_the_index_a_line_above_the_list_says_so(
-    tmp_path, delivery, monkeypatch, broken
+    tmp_path, delivery, monkeypatch, broken, examined
 ):
     """A closed local port: refused at once on Linux (OperationalError); on Windows, tried until connect_timeout, then
     psycopg's ConnectionTimeout, a kind of OperationalError. The line names the class raised."""
@@ -79,11 +94,13 @@ def test_where_the_pages_fell_back_from_the_index_a_line_above_the_list_says_so(
             psycopg, "connect", lambda *a, **k: (_ for _ in ()).throw(psycopg.errors.ConnectionTimeout("timed out"))
         )
     s, run = _written(tmp_path, delivery)
-    for name, page in _pages(index_source.read(tmp_path, store=s), s).items():
+    pages = _pages(index_source.read(tmp_path, store=s), s)
+    examined(len(pages), f"pages drawn with the index {broken}")
+    for name, page in pages.items():
         said = re.search(FELL_BACK.replace("(OperationalError)", r"\((\w+)\)").replace(".", r"\."), unescape(page))
         assert said, name
         assert issubclass(getattr(psycopg.errors, said.group(1), psycopg.OperationalError), psycopg.OperationalError)
-        assert said.group(1) in (("OperationalError",) if broken == "refused" else ("ConnectionTimeout",)), name
+        assert said.group(1) == _raised_for(broken), name
         assert page.index('data-section="index-fallback"') < page.index("</h1>") + 200, name
         assert "Listed from the index" not in page, name
 
@@ -242,6 +259,11 @@ def test_a_started_console_s_readiness_probe_gives_up_on_the_index_within_its_se
         json.dumps({"store_root": str(tmp_path / "root"), "port": port, "index_connect_timeout_seconds": 2}),
         encoding="utf-8",
     )
+    #: Sign-in is on by default: the store takes its device key first, as every store does before its first start.
+    from onetrace_console.__main__ import main as cli
+
+    (tmp_path / "root").mkdir()
+    assert cli(["init-store", str(tmp_path / "root")]) == 0
     c = _Console(tmp_path, "serve", env={"ONETRACE_CONSOLE_CONFIG": str(config), index_cli.DSN_VARIABLE: dsn})
     try:
         c.until("onetrace-console serving on", timeout=120)

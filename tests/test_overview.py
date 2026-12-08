@@ -283,7 +283,7 @@ def test_a_store_where_nothing_needs_attention_says_so(store):
 
 
 def test_recent_runs_show_what_each_run_records_and_how_it_compares(ten_runs):
-    from onetrace_console import records
+    from onetrace_console import chips, records
     from onetrace_console.home import MOST_RECENT
     from onetrace_console.overview import pipelines, ran_at, vs_baseline
 
@@ -302,8 +302,9 @@ def test_recent_runs_show_what_each_run_records_and_how_it_compares(ten_runs):
             label[key],
             f"{run.delivered_stages} of {run.stage_count} declared stages"
             + (f"; {run.retries} retr{'y' if run.retries == 1 else 'ies'} recorded" if run.retries else ""),
-            vs_baseline(run, store)[1],
-            records.said(run, store),
+            #: Each reading as its chip draws it: the table's word, what qualifies it beside.
+            _text(chips.said(vs_baseline(run, store)[1])),
+            _text(chips.said(records.said(run, store))),
             short_time(ran_at(run)) if ran_at(run) else "not recorded",
             short_time(run.received_at),
         ], tds
@@ -578,7 +579,9 @@ def test_the_overview_carries_the_evidence_ladder_across_runs(ten_runs, examined
     assert f"{t['missing-not-established'].count} not established" in by["nothing-missing"]
     stopped = t["stopped-at-a-step"].count
     if stopped:
-        assert f"{stopped} stopped at a step" in by["nothing-missing"]
+        from onetrace_console.render import RUNG3_STOPPED
+
+        assert f"{stopped} {RUNG3_STOPPED}" in by["nothing-missing"]
     assert t["nothing-missing"].count + missing + stopped + t["missing-not-established"].count == total
     assert "not checked" in by["reproduced"]
     from onetrace_console.words import AUTHORIZED_OVERVIEW

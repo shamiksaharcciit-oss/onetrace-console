@@ -30,6 +30,29 @@ from tests.test_pages import GENERATED_AT, checked  # noqa: F401  (fixture)
 from tests.test_unreadable import RUN_ID, _renamed, _resummed, _stored, _text
 
 
+def _with_device_key(body: dict) -> None:
+    """The upgrade step every store now takes before a console with sign-in first starts, by the command's own code:
+    `onetrace-console init-store <store_root>`, on the store root as its volume would give it (a folder). Not taken
+    where the store root can't be a folder (a file, under a file, a name holding a control character or a lone surrogate): there the
+    console's refusal of the root is what the test reads, and it comes before the key's."""
+    from pathlib import Path
+
+    from onetrace_console.__main__ import main as cli
+    from onetrace_console.device_cookie import read_key
+    from onetrace_console.serve import ACCOUNTS_DIRNAME
+
+    root = body.get("store_root")
+    if not root or any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in root):
+        return  #: a control character or a lone surrogate: the root's own refusal is the test
+    path = Path(root)
+    if any(p.exists() and not p.is_dir() for p in (path, *path.parents)):
+        return
+    if read_key(path / ACCOUNTS_DIRNAME) is not None:
+        return  #: taken already: init-store runs once per store, and refuses a second time
+    path.mkdir(parents=True, exist_ok=True)
+    assert cli(["init-store", str(path)]) == 0, f"init-store {path}"
+
+
 def _planted(files, raw_value: str) -> dict[str, bytes]:
     """The clean fixture, renamed, with `assertions.constants` of one receipt replaced by raw
     JSON text -- `json.dumps` cannot write either input the probe used."""
@@ -256,6 +279,7 @@ def _serve_with(tmp_path, monkeypatch, body: dict):
     from onetrace_console import serve
     from onetrace_console.config import ENV_VAR
 
+    _with_device_key(body)
     path = tmp_path / "config.json"
     path.write_text(json.dumps(body), encoding="utf-8")
     monkeypatch.setenv(ENV_VAR, str(path))

@@ -26,6 +26,7 @@ from __future__ import annotations
 import math
 import re
 
+from onetrace_console import chips
 from onetrace_console import model_call as mc
 from onetrace_console.words import escape, scroll_region
 
@@ -198,13 +199,19 @@ class Pair:
 
 
 def pairs(run, store, stage: str, name: str, mine: tuple) -> list[Pair]:
-    """Every held comparison naming this run whose other run holds a record of the same name at the same step, read."""
+    """Every held comparison naming this run whose other run holds a record of the same name at the same step, read;
+    the one the run's pages name first (`what_changed.named`), then the rest as the record orders them
+    (`pages.from_the_record`), never by when each was made."""
+    from onetrace_console import what_changed
     from onetrace_console.model_call_compare import _steps_by_name
+    from onetrace_console.pages import from_the_record
     from onetrace_console.render import _held
     from onetrace_console.token_levels import _read
 
+    named = what_changed.named(run, store)
+    place = from_the_record(run, store)
     out = []
-    for c in sorted(store.comparisons(), key=lambda c: c.ran_at, reverse=True):
+    for c in sorted(store.comparisons(), key=lambda c: (named is None or c.key != named.key, place(c))):
         if run.key not in (c.run_a, c.run_b) or c.run_a == c.run_b:
             continue
         other = _held(store, c.run_b if run.key == c.run_a else c.run_a)
@@ -227,7 +234,22 @@ def pairs(run, store, stage: str, name: str, mine: tuple) -> list[Pair]:
 
 
 def _chip(word: str, kind: str) -> str:
-    return f'<span class="chip call-chip" data-chip="{kind}">{escape(word)}</span>'
+    """A level's chip: its word from the glossary's table, what qualifies it beside; a step number is a label."""
+    if kind == "step":
+        return chips.label(word, attrs=' data-call="step"')
+    return chips.said(word, base="chip", tone="call-chip")
+
+
+def _state(state: str) -> str:
+    """A field's state on the identity table: "not recorded" is the table's Not recorded; declared, observed and not
+    observed say where a value came from, not a verdict, so they are labels."""
+    from onetrace_console.model_call import DECLARED, NOT_RECORDED_STATE
+
+    if state == NOT_RECORDED_STATE:
+        return chips.pill("Not recorded", base="chip", attrs=' data-state-of="field"')
+    return chips.label(
+        state, attrs=f' data-state-of="{"declared" if state == DECLARED else escape(state.replace(" ", "-"))}"'
+    )
 
 
 #: Same, said over how many of the fields both records hold, where that is fewer than all.
@@ -485,7 +507,7 @@ def identity_card(record: dict) -> str:
     """The call's identity, as the record states it: each row's value and its state (observed, declared, not observed,
     not applicable, not recorded), read as the step page's folded line reads them (`model_call.state_of`), so a record
     of declarations alone is never a page of empty tiles."""
-    from onetrace_console.model_call import DECLARED, NOT_RECORDED_STATE, _stated, named_model, state_of
+    from onetrace_console.model_call import _stated, named_model, state_of
 
     rows = []
     for key, label, fields in IDENTITY:
@@ -501,8 +523,7 @@ def identity_card(record: dict) -> str:
         rows.append(
             f'<tr data-identity="{key}" data-state="{escape(state)}"><th scope="row">{escape(label)}</th>'
             f"<td>{_shown(shown) if shown is not None else ''}</td><td>{_field(field)}</td>"
-            f'<td><span class="chip" data-chip="{"declared" if state == DECLARED else escape(state.replace(" ", "-"))}">'
-            f"{escape(state if state != NOT_RECORDED_STATE else NOT_RECORDED_STATE)}</span></td></tr>"
+            f"<td>{_state(state)}</td></tr>"
         )
     table = (
         '<table class="board"><thead><tr><th>Field</th><th>Value</th><th>Record field</th><th>State</th></tr></thead>'

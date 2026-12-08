@@ -23,6 +23,8 @@ import re
 
 import pytest
 
+from onetrace_console.chips import COLOURS as CHIP_COLOURS
+
 #: Text that sits on a coloured block, not on a neutral ground: (selector, the backgrounds).
 ON = {
     ".strip.ok .lead": ("ok-bg",),
@@ -70,11 +72,13 @@ def _declared(body: str, prop: str) -> str | None:
 
 def _tokens(theme: str = "light") -> dict[str, str]:
     """{role: #rrggbb} in a theme: the skin's own block for light, the dark theme's mix for dark."""
+    from onetrace_console.chips import palette as chip_palette
     from onetrace_console.viewer.tokens import dark_palette, root_css
 
+    #: The chip glossary's six colours are tokens of their own (`chips.css`), light and dark.
     if theme == "dark":
-        return dict(dark_palette())
-    return dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", root_css()))
+        return {**dark_palette(), **chip_palette("dark")}
+    return {**dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", root_css())), **chip_palette("light")}
 
 
 def _luminance(hex_colour: str) -> float:
@@ -167,8 +171,10 @@ CHIPS = (
     ".cp>p[data-state=no-records]",
 )
 
-#: The four tones, as the skin's (ink, fill) pairs.
-TONES = {("ok-ink", "ok-bg"), ("cc-ink", "cc-bg"), ("bad-ink", "bad-bg"), ("neu-ink", "neu-bg")}
+#: The four tones, as the skin's (ink, fill) pairs, and the chip table's colours (`chips.COLOURS`), each its own pair.
+TONES = {("ok-ink", "ok-bg"), ("cc-ink", "cc-bg"), ("bad-ink", "bad-bg"), ("neu-ink", "neu-bg")} | {
+    (f"chip-{c}-ink", f"chip-{c}-bg") for c in CHIP_COLOURS
+}
 
 
 def chip_problems(css: str) -> list[str]:
@@ -280,7 +286,7 @@ def demo_pages(shared_demo) -> dict[str, str]:
 
 #: A chip as each page draws it: a pill, a rung's or a badge's state word, the "No records" chip.
 _CHIP_MARKUP = (
-    re.compile(r'<span class="pill[^"]*">(.*?)</span>', re.S),
+    re.compile(r'<span class="pill[^"]*"[^>]*>(.*?)</span>', re.S),
     re.compile(r'<tr data-(?:rung|badge)="[^"]*" data-state="[^"]*"><td>.*?</td><td><span>(.*?)</span>', re.S),
     re.compile(r'<p data-state="no-records">(.*?)</p>', re.S),
 )

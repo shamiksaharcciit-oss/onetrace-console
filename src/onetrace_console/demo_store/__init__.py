@@ -65,6 +65,7 @@ import hashlib
 import json
 import os
 import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -559,7 +560,8 @@ NOT_PLANTED = {
         "check can't confirm the policy the agent read or the decision it wrote back.",
     ),
     "pzz-76-hermes-claim": "A declared stage missing, and real, not planted: Hermes Agent 0.19.0 called one of the "
-    "five stages onetrace's Hermes plugin declares.",
+    "five stages onetrace's Hermes plugin declares. Recorded on Hermes Agent 0.19.0; onetrace 0.11 needs 0.22.5 or "
+    "later to record.",
 }
 
 
@@ -623,6 +625,20 @@ def write_traces(runs: Path, folders) -> None:
         )
 
 
+#: The pipelines whose runs read a memory an earlier run of theirs wrote, recorded at the build.
+SHARED_MEMORY = ("p12",)
+
+
+def _let_the_clock_move_on() -> None:
+    """Wait until the clock reads a later millisecond, as a record keeps its times: at most a tick, about 16 ms on
+    Windows and 1 ms elsewhere, and never over a second."""
+    before = int(time.time() * 1000)
+    for _ in range(1000):
+        if int(time.time() * 1000) != before:
+            return
+        time.sleep(0.001)
+
+
 def _record_specs(folder: Path, specs: list, issuer, label: str = "recording the demo's runs") -> None:
     """Record, sign and act on each of `specs` into `folder`/runs, each inside a span of its own."""
     from onetrace_console import startup_progress
@@ -644,6 +660,10 @@ def _record_specs(folder: Path, specs: list, issuer, label: str = "recording the
                 if spec.sign:
                     keys.sign(run_dir, keys.TRUSTED_SEED if spec.sign == "trusted" else keys.UNTRUSTED_SEED)
                 _after(spec, run_dir)
+                #: Runs recorded in one tick of the clock can't be put in order from their times, and Windows' clock ticks
+                #: about every 16 ms: the next run's times come after this one's. The wait changes no recorded time.
+                if spec.pipeline in SHARED_MEMORY:
+                    _let_the_clock_move_on()
                 step()
     finally:
         if before is None:

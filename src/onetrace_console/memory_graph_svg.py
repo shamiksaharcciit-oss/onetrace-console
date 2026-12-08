@@ -8,8 +8,8 @@ nearest earlier write of an equal value, by equal digest: equality, not a cause,
 column, what its run did with the value: the first to write it, or that it read it.
 
 Given the run index, the figure carries a view for each run picked and each hop setting (`memory_lineage.HOPS`): the
-runs within that many hops of the picked run, upstream or downstream (`memory_lineage.upstream`, `downstream`, from
-this store and key's entries alone), drawn full and the rest faded, with the run chips and the hop setting as links to
+runs within that many hops of the picked run along the lineage's edges, either way (`memory_lineage.reach`, from this
+store and key's entries alone), drawn full and the rest faded, with the run chips and the hop setting as links to
 the other views. By CSS alone: the default view (the picked run the page leads with, `DEFAULT_HOPS`) shows, and a
 link to another view's anchor shows that one instead. Up to `VIEWS_CAP` runs, each run can be picked; past it, only
 the default run.
@@ -32,6 +32,7 @@ LEGEND = {
     "read": "Read",
     "write": "Write",
     "unheld": "Run didn't hold up",
+    "inherited": "Inherited flag",
     "untrusted": "After untrusted input",
 }
 EQUAL_NOTE = "An equal digest means the same bytes: equality, not a cause."
@@ -46,8 +47,10 @@ ALL_IN_REACH = "Every run is within reach."
 EARLIER_HEAD = "Wrote an equal value earlier"
 THIS_HEAD = "This run"
 LATER_HEAD = "Read an equal value later"
-NONE_WITHIN = "None within {hops}."
+#: Neither panel is cut by hops, so an empty one says only that there is none.
+NONE_LISTED = "None."
 READ_UNHELD = "Equal to a write by a run that didn't hold up"
+READ_INHERITED = "Equal to a write with an inherited flag"
 READ_EQUAL = "Read a value equal to an earlier write"
 READ_OTHER = "Read a value no earlier write here equals"
 READ_NOTHING = "Read nothing"
@@ -111,9 +114,11 @@ def figure(
     #: The default view first, so that a page read without its stylesheet opens on it too.
     first = (default, ml.DEFAULT_HOPS)
     for k, h in [first] + [(o, g) for o in picks for g in ml.HOPS if (o, g) != first]:
-        up, down = _listed(ml.upstream(sub, k, h)), _listed(ml.downstream(sub, k, h))
-        near = {k} | {r["key"] for r in up} | {r["key"] for r in down}
+        #: The graph fades by hops along the lineage's edges (`memory_lineage.reach`); the panels list every run that
+        #: wrote an equal value earlier or read one later, at every setting (the mockup's hop control screen).
+        near = {k} | set(ml.reach(sub, k, h))
         far = {o for o in order if o not in near}
+        up, down = _listed(ml.upstream(sub, k, 1)), ml.later_readers(sub, k)
         is_default = k == default and h == ml.DEFAULT_HOPS
         views.append(
             f'<div class="lineage-view" id="{ids[(k, h)]}" data-pick="{escape(k, quote=True)}" data-hops="{h}"'
@@ -176,6 +181,8 @@ def _svg(store_name, order, runs, reads, writes, found, far, sel, x, width) -> s
             read_flags |= found.get((k, _step_of(run, r), "read", f"{r.get('store')} {ml._key(r)}"), set())
         if ml.READ_FROM_UNHELD in read_flags:
             read_cls += " unheld"
+        elif ml.READ_FROM_INHERITED in read_flags:
+            read_cls += " inherited"
         parts.append(
             f'<circle class="{read_cls}" cx="{cx}" cy="{Y_READ}" r="14" data-node="read" '
             f'data-run="{escape(k, quote=True)}"/>'
@@ -186,9 +193,7 @@ def _svg(store_name, order, runs, reads, writes, found, far, sel, x, width) -> s
             flags: set[str] = set()
             for step, w in my_writes:
                 flags |= found.get((k, str(step.get("index", "")), "write", f"{w.get('store')} {ml._key(w)}"), set())
-            cls = "write" + (
-                " unheld" if ml.WRITTEN_BY_UNHELD in flags else " untrusted" if ml.AFTER_UNTRUSTED in flags else ""
-            )
+            cls = "write" + (" " + _look(flags) if _look(flags) else "")
             parts.append(
                 f'<rect class="{cls}" x="{cx - 14}" y="{Y_WRITE - 14}" width="28" height="28" rx="4" '
                 f'data-node="write" data-run="{escape(k, quote=True)}"/>'
@@ -262,7 +267,8 @@ def _listed(levels) -> list[dict]:
 
 def _neighbours(run: dict, up: list, down: list, my_reads: list, my_writes: list, found: dict, unheld, store, h) -> str:
     """The picked run's three panels: the runs that wrote an equal value earlier, this run, and the runs that read an
-    equal value later, each within the view's hops; a run that didn't hold up says so."""
+    equal value later, every such run at every hop setting (only the graph fades by hops); a run that didn't hold up
+    says so."""
     from onetrace_console.words import named
 
     def name(r: dict) -> str:
@@ -270,7 +276,7 @@ def _neighbours(run: dict, up: list, down: list, my_reads: list, my_writes: list
 
     def listing(rs: list) -> str:
         if not rs:
-            return f'<p class="note">{escape(NONE_WITHIN.format(hops=_hops(h)))}</p>'
+            return f'<p class="note">{escape(NONE_LISTED)}</p>'
         return (
             '<ul class="plain">'
             + "".join(
@@ -288,6 +294,8 @@ def _neighbours(run: dict, up: list, down: list, my_reads: list, my_writes: list
     read = (
         READ_UNHELD
         if ml.READ_FROM_UNHELD in flags
+        else READ_INHERITED
+        if ml.READ_FROM_INHERITED in flags
         else READ_EQUAL
         if valued and up
         else READ_OTHER
@@ -305,12 +313,22 @@ def _neighbours(run: dict, up: list, down: list, my_reads: list, my_writes: list
     )
 
 
+def _look(flags: set[str]) -> str:
+    """A write's look from its flags: "unheld" (its run didn't hold up), "inherited" (written after reading a flagged
+    value, its own record judged on its own pages), "untrusted" or ""."""
+    if ml.WRITTEN_BY_UNHELD in flags:
+        return "unheld"
+    if ml.INHERITED in flags:
+        return "inherited"
+    return "untrusted" if ml.AFTER_UNTRUSTED in flags else ""
+
+
 def _tone(k: str, writes: dict, found: dict) -> str:
-    """The look of `k`'s write in the graph: "unheld", "untrusted" or ""."""
+    """The look of `k`'s write in the graph (`_look`)."""
     flags: set[str] = set()
     for step, w in writes.get(k, []):
         flags |= found.get((k, str(step.get("index", "")), "write", f"{w.get('store')} {ml._key(w)}"), set())
-    return "unheld" if ml.WRITTEN_BY_UNHELD in flags else "untrusted" if ml.AFTER_UNTRUSTED in flags else ""
+    return _look(flags)
 
 
 def _control(order, runs, writes, reads, found, ids, sel: str, h: int) -> str:
@@ -382,6 +400,8 @@ CSS = """
 .cp svg.lineage circle.read.nothing{stroke-dasharray:3 3}
 .cp svg.lineage rect.write{fill:var(--surface);stroke:var(--ink-muted);stroke-width:2}
 .cp svg.lineage rect.write.unheld{fill:var(--bad-bg);stroke:var(--bad-ink)}
+.cp svg.lineage rect.write.inherited{fill:var(--surface);stroke:var(--bad-ink);stroke-dasharray:3 3}
+.cp svg.lineage circle.read.inherited{stroke:var(--bad-ink);stroke-dasharray:3 3}
 .cp svg.lineage rect.write.untrusted{fill:var(--cc-bg);stroke:var(--cc-ink)}
 .cp svg.lineage rect.write.none{stroke-dasharray:3 3}
 .cp svg.lineage text{fill:var(--ink)}
@@ -393,6 +413,8 @@ CSS = """
 .cp ul.lineage-legend>[data-legend=read]::before{border-radius:50%}
 .cp ul.lineage-legend>[data-legend=write]::before{border-radius:2px}
 .cp ul.lineage-legend>[data-legend=unheld]::before{border-color:var(--bad-ink);background:var(--bad-bg)}
+.cp ul.lineage-legend>[data-legend=inherited]::before{border-color:var(--bad-ink);border-style:dashed;
+  background:var(--surface)}
 .cp ul.lineage-legend>[data-legend=untrusted]::before{border-color:var(--cc-ink);background:var(--cc-bg)}
 .cp figure.lineage figcaption{font-size:var(--fs-small);color:var(--ink-muted);background:var(--surface)}
 .cp .lineage-views>div.lineage-view:not([data-default]):not(:target){display:none}
@@ -411,6 +433,7 @@ CSS = """
 .cp ul.lineage-runs>li>a[aria-current]{color:var(--surface);background:var(--ink)}
 .cp ul.lineage-runs .dot{width:8px;height:8px;border-radius:50%;background:var(--ink-muted)}
 .cp ul.lineage-runs .dot.unheld{background:var(--bad-ink)}
+.cp ul.lineage-runs .dot.inherited{background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--bad-ink)}
 .cp ul.lineage-runs .dot.untrusted{background:var(--cc-ink)}
 .cp svg.lineage g.col.far,.cp svg.lineage .link.far{opacity:.35}
 .cp svg.lineage .link.hop{stroke:var(--line-strong);stroke-dasharray:none}

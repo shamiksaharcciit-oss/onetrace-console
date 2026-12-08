@@ -50,6 +50,12 @@ FLAGS_KEY = (
         "Contradicts its record, failed a check, was refused or is an incident. Later readers inherit the flag.",
     ),
     (
+        "inherited",
+        "Written after reading a flagged value",
+        "The run read a value with a flag, then wrote. Only its writes after that read carry it; its own record is "
+        "judged on its own pages.",
+    ),
+    (
         "untrusted",
         "Written after untrusted input",
         "A step of the same run read input recorded as externally sourced. Not proof the text was copied.",
@@ -111,7 +117,7 @@ def _finding(rows: list, found: dict, unheld, store_name: str, key: str) -> str:
         ):
             readers[run["key"]] = run
             fl = found.get((run["key"], str(step.get("index", "")), "read", f"{store_name} {key}"), set())
-            if ml.READ_FROM_UNHELD in fl or ml.WRITTEN_BY_UNHELD in fl:
+            if fl & {ml.READ_FROM_UNHELD, ml.WRITTEN_BY_UNHELD, ml.READ_FROM_INHERITED, ml.INHERITED}:
                 flagged.add(run["key"])
     n, r = len(digests), len(readers)
     what = "the same value" if n == 1 else "an equal value"
@@ -168,7 +174,12 @@ def _flags_key(found: dict) -> str:
     from onetrace_console import memory_lineage as ml
 
     seen = set().union(*found.values()) if found else set()
-    flag_of = {"unheld": ml.WRITTEN_BY_UNHELD, "untrusted": ml.AFTER_UNTRUSTED, "unknown": ml.AFTER_UNKNOWN}
+    flag_of = {
+        "unheld": ml.WRITTEN_BY_UNHELD,
+        "inherited": ml.INHERITED,
+        "untrusted": ml.AFTER_UNTRUSTED,
+        "unknown": ml.AFTER_UNKNOWN,
+    }
     items = "".join(
         f'<li data-flag-key="{k}"><b>{escape(t)}</b> {escape(w)}'
         + ("" if flag_of[k] in seen else f' <span class="note">{escape(FLAG_NONE)}</span>')

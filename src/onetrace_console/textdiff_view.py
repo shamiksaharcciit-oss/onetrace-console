@@ -26,6 +26,7 @@ from __future__ import annotations
 import re
 from html import escape as _html
 
+from onetrace_console import chips
 from onetrace_console.bounded_json import load_json_bounded
 
 FORMAT = "onetrace-textdiff/0.3"
@@ -336,11 +337,13 @@ def _render_output(out: dict, members: list | None = None) -> str:
             f"<p data-not-shown>{_html(out.get('reason', ''))}</p></div>"
         )
     #: Shown only when both sides' bytes match their receipts, so each side is said verified.
-    chips = " ".join(
-        f'<span class="pill ok" data-badge="verified" data-side="{side}">{side.capitalize()}: {VERIFIED}</span>'
+    marks = " ".join(
+        chips.label(side.capitalize() + ":")
+        + " "
+        + chips.pill("Verified", tone="ok", attrs=f' data-badge="verified" data-side="{side}"')
         for side in ("baseline", "candidate")
     )
-    parts = [f'<div data-output data-verified="true">{head} {chips}</p>', _counts(out)]
+    parts = [f'<div data-output data-verified="true">{head} {marks}</p>', _counts(out)]
     if out["notes"]:
         parts.append("<pre data-notes>" + "\n".join(_html(n) for n in out["notes"]) + "</pre>")
     for hunk in out["hunks"]:

@@ -327,8 +327,8 @@ def _check_fields(d: dict) -> None:
 
 
 def _outside(path: str) -> str:
-    """Why a stored path would lead out of the folder a run is laid out in, or "": as ingest
-    refuses a member's name (`ingest._unsafe_path`), since this record was written from one."""
+    """Why a stored path would lead out of the folder a run is laid out in, or "", alike on every host (a name Windows
+    can't hold is refused where it is written as a file, `checks.unholdable_here`), as `ingest._unsafe_path` asks."""
     if not path or "\\" in path:
         return "is empty or holds a backslash"
     if re.match(r"^[A-Za-z]:", path) or path.startswith("/"):
@@ -407,7 +407,19 @@ class Store:
         return [n for n in storage.names(self._b, f"{folder}/") if n.endswith(".json") and n.count("/") == 1]
 
     def _read_bytes(self, name: str) -> bytes | None:
-        got = self._b.read(name)
+        """A name's bytes, or None where it is not held. In a reading (`reading`), a name another process held past
+        the bound (`storage.Busy`) is Busy again at once for the rest of the reading: on Windows a record held for
+        good costs the bound once per request or build, not once per page that reads it. A write forgets it."""
+        read = self._read()
+        busy = read.get("busy", {}) if read is not None else {}
+        if name in busy:
+            raise busy[name]
+        try:
+            got = self._b.read(name)
+        except storage.Busy as e:
+            if read is not None:
+                read.setdefault("busy", {})[name] = e
+            raise
         return None if got is None else got[0]
 
     # ------------------------------------------------------------------ reading
@@ -706,9 +718,16 @@ class Store:
 
     #: The folders beside the store that hold one file or folder per run or per comparison, by its key, and whose:
     #: a benchmark's mark (`benchmarks`), what was kept beside a run (`beside`), expectations declared after a run
-    #: (`expectations-after`), and a comparison's explanation (`x`). A module reaches them only through
-    #: `kept_path` and `kept_owners`, which a team's view (`team_view.TeamView`) answers for its own keys alone.
-    OWNED_FOLDERS = {"benchmarks": "run", "beside": "run", "expectations-after": "run", "x": "comparison"}
+    #: (`expectations-after`), a run's decision records (`decisions`), one folder per run, and a comparison's
+    #: explanation (`x`). A module reaches them only through `kept_path` and `kept_owners`, which a team's view
+    #: (`team_view.TeamView`) answers for its own keys alone.
+    OWNED_FOLDERS = {
+        "benchmarks": "run",
+        "beside": "run",
+        "expectations-after": "run",
+        "decisions": "run",
+        "x": "comparison",
+    }
 
     def kept_path(self, folder: str, owner: str, name: str | None = None, *, kind: str | None = None) -> Path | None:
         """Where `owner`'s (a run's or a comparison's key) record is kept under `folder`: at `name`, or at the
@@ -912,7 +931,7 @@ def _atomic_write(path: Path, data: bytes) -> None:
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-        storage._held_back(str(path), lambda: os.replace(tmp, path), write=True)
+        storage._held_back(str(path), lambda: os.replace(tmp, path))
     except BaseException:
         try:
             os.unlink(tmp)

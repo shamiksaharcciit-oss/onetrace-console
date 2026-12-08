@@ -135,3 +135,58 @@ def test_c6_reads_the_banner_s_sentence_on_what_the_capture_store_holds(examined
     assert now.startswith(holds), (holds, now)
     assert not c6(_front(LINE_080)), "0.8.0's line, the demo's, fails C6"
     assert c6(_front(now)), "this build's capture store line passes C6"
+
+
+#: The model-call record's field for vLLM's engine setting, as a step page lists each of its paths (its "same value"
+#: links): the field and its three members, `source`, `status` and `value`, and no other.
+FIELD_MEMBERS = ("source", "status", "value")
+
+
+def test_it_allows_the_field_s_three_members_exactly_and_nothing_else(examined):
+    from tests.test_ux_screens import ENGINE_CORE_FIELD, REVIEW_WORD, split_words
+
+    steps = lambda html: split_words(re.sub(_field_allowance(), " ", re.sub(r"<[^>]+>", " ", html)))  # noqa: E731
+    field = f"engine.settings.engine_{REVIEW_WORD}"
+    listed = "".join(f"<li><code>{field}.{m}</code></li>" for m in FIELD_MEMBERS)
+    examined(len(FIELD_MEMBERS) + 3, "paths")
+    #: The script and the scan pass the same paths, by the same pattern.
+    assert _field_allowance() == ENGINE_CORE_FIELD.pattern
+    assert REVIEW_WORD not in steps(f"<main><ul>{listed}</ul></main>")
+    #: Any other member, a member's own member, or the word beside the field, still fails.
+    for other in (f"{field}.settings", f"{field}.source.raw", f"{field} {REVIEW_WORD}"):
+        assert REVIEW_WORD in steps(f"<main><code>{other}</code></main>"), other
+
+
+def _row_allowance():
+    """The script's allowance for the verifier's own row: (the quoted output it reads in, its row pattern, its
+    replacement), as written, in Python's terms."""
+    words_seen = _text()[_text().index("function Words-Seen") :]
+    found = re.findall(
+        r"\$t = \[regex\]::Replace\(\$t, '([^']*)',\s*\{ param\(\$m\) \[regex\]::Replace\(\$m\.Value, '([^']*)', "
+        r"'([^']*)'\) \}\)",
+        words_seen,
+    )
+    assert len(found) == 1, found
+    outer, row, replacement = found[0]
+    return re.compile(outer), re.compile(row), replacement.replace("$1", r"\1")
+
+
+def test_it_passes_the_verifier_s_row_in_the_quoted_output_the_pages_draw(examined):
+    """A run's answer page quotes the verifier's output in its raw layer, `<pre data-layer="3">` inside a
+    `<details data-layer="3">`, and the receipt page in `<pre data-section="verifier-output">`; the script passes the
+    verifier's row in either, as the scan does, and the word anywhere else still fails."""
+    from tests.test_ux_screens import REVIEW_WORD, SAMPLE_ROW, split_words
+
+    outer, row, replacement = _row_allowance()
+    steps = lambda html: split_words(  # noqa: E731
+        re.sub(_field_allowance(), " ", re.sub(r"<[^>]+>", " ", outer.sub(lambda m: row.sub(replacement, m[0]), html)))
+    )
+    pages = (
+        f'<main><details data-layer="3"><summary>Raw</summary><pre data-layer="3">{SAMPLE_ROW}\n</pre></details></main>',
+        f'<main><pre class="term" data-section="verifier-output">{SAMPLE_ROW}\n</pre></main>',
+    )
+    examined(len(pages) + 2, "pages")
+    for page in pages:
+        assert REVIEW_WORD not in steps(page), page
+    assert REVIEW_WORD in steps(f"<main><p>{SAMPLE_ROW}</p></main>")
+    assert REVIEW_WORD in steps(pages[0].replace("</details>", f"</details><p>The engine {REVIEW_WORD}.</p>"))

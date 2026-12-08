@@ -17,7 +17,7 @@ follows the one rule (`tones.RUNG`); the words are always beside or behind it.
 
 from __future__ import annotations
 
-from onetrace_console import records, tones
+from onetrace_console import chips, records, tones
 from onetrace_console.render import _document, _tag
 from onetrace_console.store import Store
 from onetrace_console.words import escape, generated_footer, record_href, rest, scroll_region, shown_name, time_html
@@ -126,18 +126,37 @@ CARDS_HEADING = "Each pipeline's runs"
 LATEST_RECEIVED = "Latest received by this console:"
 
 
+#: The line under a pipeline's card that opens its Memory tab, on each card whose pipeline has one. The Overview
+#: mockup (screen 01) has no place for it, so it is one line on the card (map row 01).
+MEMORY_LINK = "Memory across runs"
+
+
+def memory_line(pipeline) -> str:
+    """The card's line to its pipeline's Memory tab, where the console draws one (`memory_tab.holds_state`, the test
+    the pages drawn use, so the Overview links every memory page drawn and no other); "" where it draws none."""
+    from onetrace_console import memory_tab, run_index
+
+    if not memory_tab.holds_state(pipeline, run_index.drawn_with()):
+        return ""
+    return f'<p data-line="memory"><a href="{_tag(memory_tab.page_href(pipeline.label))}">{escape(MEMORY_LINK)}</a></p>'
+
+
 def card(pipeline, store: Store) -> str:
-    """One pipeline on the Overview, the whole card one link to its page: its label (and its
+    """One pipeline on the Overview, the card one link to its page: its label (and its
     builder's name on a public demo), its declared stages, its run count, one mark per run in the
-    order the console received them, and its states in one line."""
+    order the console received them, and its states in one line. Under it, on a pipeline with a Memory tab, a line
+    to that tab (`memory_line`), outside the card's own link."""
     n = len(pipeline.runs)
+    mem = memory_line(pipeline)
     return (
+        f'<div class="pcell{" mem" if mem else ""}">'
         f'<a class="pcard" data-pipeline-card="{_tag(pipeline.label)}" '
         f'href="{_tag(page_href(pipeline.label))}">'
         f"<h3>{named(pipeline)}</h3>{chain(pipeline)}"
         f'<p data-line="runs">{n} run{"" if n == 1 else "s"}</p>{marks(pipeline.runs, store)}'
         f'<p data-line="count">{escape(count_line(pipeline.runs, store))}</p>'
         f'<p data-line="latest">{escape(LATEST_RECEIVED)} {time_html(max(r.received_at for r in pipeline.runs))}</p></a>'
+        f"{mem}</div>"
     )
 
 
@@ -189,7 +208,45 @@ def run_line(run, store: Store) -> str:
     state, words = vs_baseline(run, store)
     if state == "not-compared" and any(c.run_a == run.key for c in store.comparisons()):
         return BASELINE_ONLY
+    if state == "changed":
+        from onetrace_console import noise
+        from onetrace_console.pages import latest_as_candidate
+
+        latest = latest_as_candidate(run, store)
+        got = noise.moved(latest, store) if latest is not None else None
+        if got is not None:
+            _raw, paths, aside = got
+            words += " " + NOISE_RUN.format(on=_on(paths), aside=aside or NOISE_RUN_NONE)
     return words
+
+
+#: Where the pipeline's noise marks move a comparison's first difference, the card's last line (the
+#: mockup's, screen 22) and each run's line in the runs table, from the stored comparisons and the pipeline's marks.
+NOISE_CARD = "{who} first differ at {raw} on {on}. Noise aside, see each comparison."
+NOISE_RUN = "· on {on} · noise aside: {aside}"
+NOISE_RUN_NONE = "no difference"
+
+
+def _on(paths: list[str]) -> str:
+    if not paths:
+        return "fields marked as noise"
+    return ", ".join(paths) + (", a field marked as noise" if len(paths) == 1 else ", fields marked as noise")
+
+
+def noise_card_line(pipeline, store: Store) -> str:
+    """The first-differences card's line where noise moves its comparisons' first differences: "Both first differ at
+    read_invoice on read_at, a field marked as noise. …"; "" where it moves none."""
+    from onetrace_console import noise
+
+    held_ = held(pipeline, store)
+    moved = [m for m in (noise.moved(c, store) for c in held_) if m is not None]
+    if not moved:
+        return ""
+    raws = sorted({m[0] for m in moved})
+    paths = sorted({p for m in moved for p in m[1]})
+    n, total = len(moved), len(held_)
+    who = ("Both" if n == 2 else f"All {n}") if n == total and n > 1 else ("It" if total == 1 else f"{n} of {total}")
+    return NOISE_CARD.format(who=who, raw=", ".join(raws), on=_on(paths))
 
 
 def runs_of(pipeline, store: Store, which: str) -> list:
@@ -223,7 +280,9 @@ def verdict_chip(run, store: Store) -> str:
     stop = declined(run)
     if stop is not None:
         words += " · " + STOPPED_AT.format(stage=stop["stage"])
-    return f'<span class="pill {tones.tone(tones.RUNG, state)}" data-verdict="{_tag(state)}">{escape(words)}</span>'
+    head = records.CHIP_WORD[state]
+    rest = words[len(records.LABEL[state]) :]
+    return chips.said(head + rest, tone=tones.tone(tones.RUNG, state), attrs=f' data-verdict="{_tag(state)}"')
 
 
 def _row(i: int, run, store: Store) -> str:
@@ -445,7 +504,13 @@ def render_pipeline(pipeline, store: Store, *, generated_at: str, which: str = "
         + _memory_link(pipeline)
         + "</p>",
         f'<section class="first-differ" data-section="first-differ"><h2>{escape(FIRST_HEAD)}</h2>'
-        f'<p class="sub" data-section="first-differences">{escape(said)}</p>{chain(pipeline, counts)}</section>',
+        f'<p class="sub" data-section="first-differences">{escape(said)}</p>{chain(pipeline, counts)}'
+        + (
+            f'<p class="note" data-section="first-differ-noise">{escape(line)}</p>'
+            if (line := noise_card_line(pipeline, store))
+            else ""
+        )
+        + "</section>",
         #: Where the model identity its runs' model-call records state changed, run to run (`fingerprint_change`).
         fingerprint_change.section(pipeline.runs, store, lambda r: f"runs/{_tag(r.key)}/case.html"),
         _picker(pipeline),
@@ -588,8 +653,8 @@ def _not_planted(run, line: str) -> str:
 
 
 def way_in(store: Store) -> str:
-    """The public demo's Overview, after its four count cards: the pipeline whose every run's records agree, then
-    every run the demo builder broke on purpose, then a link to all pipelines. Nothing on a local
+    """The public demo's Overview, after every section any console draws: the pipeline whose every run's records agree,
+    then every run the demo builder broke on purpose, then a link to all pipelines. Nothing on a local
     console, nor on a public one whose runs are not the builder's."""
     from onetrace_console.frame import rendering_public
 

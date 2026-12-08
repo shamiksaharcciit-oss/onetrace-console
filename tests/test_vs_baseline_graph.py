@@ -6,8 +6,8 @@ not, in the changed-vs-baseline count, the needs-attention panel and the recent 
 - a graph report is read only through the viewer's strict reader, as the run page's marks are;
 - diverged with a frontier is "changed", naming every frontier node; identical is "same";
   a report that does not pass the reader decides nothing;
-- the comparison is the one the run page's marks come from: the Comparisons index's own order
-  Not a string sort with ties to the higher key.
+- the comparison is the one the run page's marks come from, chosen from the record: the baseline that started
+  nearest before the run, by the runs' own recorded starts, ties to run id; never by when it was compared.
 On real SDK comparisons of the exam's dag-r37 runs.
 """
 
@@ -55,14 +55,28 @@ def test_a_graph_report_that_fails_the_strict_reader_decides_nothing(runs):
 
 
 def test_the_comparison_is_the_one_the_run_page_s_marks_come_from(runs):
-    """Two comparisons stored at one moment: the index's order takes the lower key."""
+    """Two comparisons stored at one moment: the record decides -- the baseline that started nearest before the run,
+    ties to run id -- and the Overview names the comparison the run page's marks come from."""
+    from onetrace_console.overview import ran_at
+    from onetrace_console.pages import latest_as_candidate
+    from onetrace_console.words import _instant
+
     found, store = runs
-    one = compare(found["P"], found["R"], store, ran_at=FIXED_RAN_AT)
-    two = compare(found["Q"], found["R"], store, ran_at=FIXED_RAN_AT)
-    lower, higher = sorted((one, two), key=lambda c: c.key)
-    words = {c.key: _words(_strict_diff_report(c, store)) for c in (one, two)}
-    assert words[lower.key] != words[higher.key], "the two must differ, or this proves nothing"
-    assert vs_baseline(found["R"], store) == ("changed", words[lower.key])
+    made = {"P": compare(found["P"], found["R"], store, ran_at=FIXED_RAN_AT)}
+    made["Q"] = compare(found["Q"], found["R"], store, ran_at=FIXED_RAN_AT)
+    words = {n: _words(_strict_diff_report(c, store)) for n, c in made.items()}
+    assert words["P"] != words["Q"], "the two must differ, or this proves nothing"
+    start = {n: _instant(ran_at(found[n])) for n in "PQR"}
+
+    def nearest_before(n: str) -> tuple:
+        if start[n] is None or start["R"] is None:
+            return (2, 0.0, found[n].run_id)
+        gap = (start["R"] - start[n]).total_seconds()
+        return (0, gap, found[n].run_id) if gap >= 0 else (1, -gap, found[n].run_id)
+
+    named = min("PQ", key=nearest_before)
+    assert latest_as_candidate(found["R"], store).key == made[named].key
+    assert vs_baseline(found["R"], store) == ("changed", words[named])
 
 
 def test_a_run_only_ever_the_baseline_is_not_compared(runs):

@@ -599,6 +599,7 @@ def compare(
     force: bool = False,
     work_root: Path | None = None,
     text_diff: bool = True,
+    keep: bool = True,
 ) -> StoredComparison:
     """Compare two stored runs with the SDK's verbs, or return the stored comparison.
 
@@ -610,6 +611,10 @@ def compare(
     only a meaningful claim over the same two folders -- and a test cannot arrange that
     unless it can name them. Default: a temporary
     directory, removed afterwards.
+
+    `keep=False` makes the comparison without adding it to the store's comparisons: its reports are
+    stored as objects, which no page lists, and the comparison is returned for its caller to read
+    (Drift reads each pair's diff this way to set the pipeline's noise aside, and lists no new pair).
     """
     sha_a = digest(bundle(run_a, store))
     sha_b = digest(bundle(run_b, store))
@@ -693,7 +698,8 @@ def compare(
         ran_at=ran_at or datetime.now(UTC).isoformat(timespec="seconds"),
         verbs=tuple(runs),
     )
-    store.put_comparison(comparison)
+    if keep:
+        store.put_comparison(comparison)
     return comparison
 
 

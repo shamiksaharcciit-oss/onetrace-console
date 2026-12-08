@@ -94,8 +94,9 @@ def _only(rows: index_rows.Rows, run_key: str) -> index_rows.Rows:
 
 
 def _index_runs(cur, schema: str, store, run_keys: list[str]) -> int:
-    """Index each of `run_keys` the schema does not hold yet. Their rows are read with the whole store's, by the one
-    derivation (`index_rows.derive`), so a run's row is the one a rebuild gives it."""
+    """Index each of `run_keys` the schema does not hold yet, and write again each run it holds whose rows the store
+    now gives otherwise: a run joining a pipeline changes the drift of the runs already in it. Every row is read with
+    the whole store's, by the one derivation (`index_rows.derive`), so a run's rows are the ones a rebuild gives it."""
     s = _ident(schema)
     cur.execute(f"SELECT run_key FROM {s}.runs")
     held = {r[0] for r in cur.fetchall()}
@@ -103,7 +104,13 @@ def _index_runs(cur, schema: str, store, run_keys: list[str]) -> int:
     if not wanted:
         return 0
     rows = index_rows.derive(store)
-    for key in wanted:
+    had = _rows_of(cur, schema)
+    moved = [k for (k,) in rows.tables["runs"] if k in held and _only(rows, k).tables != _only(had, k).tables]
+    for key in moved:
+        for table, (keys, _) in index_rows.TABLES.items():
+            if "run_key" in keys:
+                cur.execute(f"DELETE FROM {s}.{table} WHERE run_key = %s", (key,))
+    for key in [*wanted, *moved]:
         _insert(cur, schema, _only(rows, key))
     return len(wanted)
 
@@ -253,7 +260,6 @@ def read_rows(conn) -> index_rows.Rows:
     if now is None:
         raise IndexNotReadable("no index is built: run onetrace-console index rebuild")
     s = _ident(now[0])
-    out = index_rows.Rows()
     with conn.cursor() as cur:
         cur.execute(f"SELECT schema_version FROM {s}.index_meta")
         version = cur.fetchone()
@@ -262,11 +268,18 @@ def read_rows(conn) -> index_rows.Rows:
                 f"the index is at schema version {version[0] if version else 'none'}, which this console does not "
                 f"read ({index_rows.SCHEMA_VERSION}): run onetrace-console index rebuild"
             )
-        for table, (keys, cols) in index_rows.TABLES.items():
-            cur.execute(f"SELECT {', '.join([*keys, *cols])} FROM {s}.{table}")
-            for got in cur.fetchall():
-                row = dict(zip([*keys, *cols], got))
-                out.add(table, {k: _as_derived(v) for k, v in row.items()})
+        return _rows_of(cur, now[0])
+
+
+def _rows_of(cur, schema: str) -> index_rows.Rows:
+    """Every row `schema` holds, as `index_rows` gives them."""
+    s = _ident(schema)
+    out = index_rows.Rows()
+    for table, (keys, cols) in index_rows.TABLES.items():
+        cur.execute(f"SELECT {', '.join([*keys, *cols])} FROM {s}.{table}")
+        for got in cur.fetchall():
+            row = dict(zip([*keys, *cols], got))
+            out.add(table, {k: _as_derived(v) for k, v in row.items()})
     return out
 
 

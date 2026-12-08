@@ -26,7 +26,9 @@ def _title_chip(page: str) -> tuple[str, str]:
     head = re.search(r'<section data-section="run-head">.*?</section>', page, re.S)
     assert head, "no run head"
     m = re.search(
-        r'<div class="title">.*?<span class="pill ([a-z-]+)" data-chip="record">(.*?)</span>', head.group(0), re.S
+        r'<div class="title">.*?<span class="pill ([a-z-]+)" data-title-chip="record"[^>]*>(.*?)</span>',
+        head.group(0),
+        re.S,
     )
     assert m, "no record chip beside the title"
     return m.group(1), _words(m.group(2))
@@ -39,14 +41,16 @@ def test_the_chip_beside_the_title_says_what_the_top_bar_s_pill_says(shared_demo
 
     store = Store(shared_demo["folder"] / "store" / "store")
     run = next(r for r in store.runs() if r.run_id == run_id)
-    pill = re.search(r'<span class="pill ([a-z-]+)" data-pill="record">(.*?)</span>', record_pills.html(run, store))
+    pill = re.search(
+        r'<span class="pill ([a-z-]+)" data-pill="record"[^>]*>(.*?)</span>', record_pills.html(run, store)
+    )
     want = (pill.group(1), _words(pill.group(2)))
-    assert want[1] == records.LABEL[records.state(run, store)]
+    assert want[1] == records.CHIP_WORD[records.state(run, store)]
     pages = shared_demo["folder"] / "store" / "pages" / "runs" / run.key
     drawn = {rel: _title_chip((pages / rel).read_text(encoding="utf-8")) for rel in ("case.html", "proof.html")}
     examined(len(drawn), "run pages")
     assert drawn == {rel: want for rel in drawn}, (want, drawn)
     if run_id == RUNS[1]:
-        assert want[1] == records.LABEL[records.NO]
+        assert want[1] == records.CHIP_WORD[records.NO]
     else:
         assert want[1] == records.LABEL[records.YES]

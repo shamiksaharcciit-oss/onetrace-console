@@ -9,7 +9,10 @@ and that 0.7 copy with a synthetic decision entry carrying a member this console
    byte as it was delivered.
 2. Its case page draws, and it compares with the 0.6 run.
 3. A member the console doesn't know is kept as stored and drawn as nothing on any page: it appears only inside the
-   receipt printed whole as recorded (the pages' raw layer, `<pre data-layer="3">`), which is the record itself.
+   receipt printed whole as recorded (the pages' raw layer, `<pre data-layer="3">`), which is the record itself, and
+   in onetrace-verify's own reason on it, where the verifier checks it (`decisions: approval presented`, from
+   onetrace-verify 0.11): that reason is the verifier's words, read from the run's check report and drawn on its case
+   page exactly as it gives them, not the console's reading.
 4. A later major (1.x), or another family, is still refused, naming every format this console stores; a minor below
    0.6 reads as before.
 """
@@ -19,6 +22,7 @@ from __future__ import annotations
 import io
 import re
 import tarfile
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -102,6 +106,16 @@ def test_each_0_7_run_draws_its_case_page_and_compares_with_the_0_6_run(stored, 
         assert comparison is not None and comparison.run_b == run.key, name
 
 
+def _verifier_reasons(run, store, words) -> list[str]:
+    """onetrace-verify's own reasons, from the run's stored check report, that quote one of `words`: where the verifier
+    checks the member (onetrace-verify 0.11 on, row `decisions: approval presented`), its reason names what it read."""
+    from onetrace_console.bounded_json import load_json_bounded
+    from onetrace_console.viewer.report import parse
+
+    report = parse(load_json_bounded(store.get(run.check_report).decode("utf-8"), "the check report"))
+    return [f.detail for f in report.findings if any(w in f.detail for w in words)]
+
+
 def test_a_member_the_console_does_not_know_is_kept_and_drawn_nowhere(stored, examined):
     from onetrace_console.ingest import bundle
     from onetrace_console.pages import render_execution
@@ -113,9 +127,15 @@ def test_a_member_the_console_does_not_know_is_kept_and_drawn_nowhere(stored, ex
     pages = dict(render_execution(run, store, generated_at=RAN_AT).pages)
     examined(len(pages), "pages of the run")
     raw = re.compile(r'<pre data-layer="3">.*?</pre>', re.S)
+    words = ("approval_presented", "placeholder-packet-format", "stated_by_caller")
+    reasons = [escape(r, quote=True) for r in _verifier_reasons(run, store, words)]
+    for reason in reasons:
+        assert reason in raw.sub("", pages["case.html"]), ("the verifier's reason is not drawn as it gave it", reason)
     for page_name, page in pages.items():
         drawn = raw.sub("", page)
-        for word in ("approval_presented", "placeholder-packet-format", "stated_by_caller"):
+        for reason in reasons:
+            drawn = drawn.replace(reason, "")
+        for word in words:
             assert word not in drawn, (page_name, word)
 
 

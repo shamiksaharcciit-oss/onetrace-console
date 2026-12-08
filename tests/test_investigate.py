@@ -1,4 +1,5 @@
-"""Investigate: a comparison's pages, at their same addresses, titled "Investigate · A → B", with one row of tabs.
+"""Investigate: a comparison's pages, at their same addresses, titled "Investigate · A → B", with one row of tabs. The
+main tab's heading is "Compare runs"; the others keep the pair.
 
 - The tabs: What changed (`<key>.html`), Proof (`<key>-proof.html`), Text diff (`<key>-text.html`, only where the
   comparison has one shown) and Authorization (`<key>-authorization.html`, new). Each is a page of its own, linked with
@@ -59,7 +60,11 @@ def test_every_comparison_page_is_titled_investigate_a_to_b(demo, examined):
             html = (pages / "diff" / href).read_text(encoding="utf-8")
             seen += 1
             assert f"<title>{escape(want, quote=False)}</title>" in html, href
-        for href in (f"{c.key}.html", f"{c.key}-proof.html", f"{c.key}-authorization.html"):
+        #: The main tab leads as the Compare runs screen does (`tests/test_compare_head.py`); the other tabs keep the
+        #: pair as their heading.
+        main = (pages / "diff" / f"{c.key}.html").read_text(encoding="utf-8")
+        assert "<h1>Compare runs</h1>" in main and "<h1>Diff</h1>" not in main, c.key
+        for href in (f"{c.key}-proof.html", f"{c.key}-authorization.html"):
             html = (pages / "diff" / href).read_text(encoding="utf-8")
             assert f"<h1>{escape(want, quote=False)}</h1>" in html, href
             assert "<h1>Diff</h1>" not in html, href

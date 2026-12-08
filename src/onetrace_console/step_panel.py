@@ -18,6 +18,7 @@ Where the page holds no pick, or no difference matters, there is no panel.
 
 from __future__ import annotations
 
+from onetrace_console import chips
 from onetrace_console.words import escape, hidden_header, named, scroll_region
 
 EYEBROW = "Step {n} · {step}"
@@ -55,7 +56,7 @@ def _row(kind: str, label: str, a: str, b: str, state: str, columns: tuple[str, 
     la, lb = (escape(c, quote=True) for c in columns)
     return (
         f'<tr data-row="{kind}"><td>{label}</td><td data-label="{la}">{a}</td><td data-label="{lb}">{b}</td>'
-        f'<td><span class="pill {tone}">{escape(state)}</span></td></tr>'
+        f"<td>{chips.said_or_label(state, tone=tone)}</td></tr>"
     )
 
 
@@ -153,11 +154,14 @@ CAME_FROM_NOTE = "A flag is a reason to look, not proof the value is wrong."
 CAME_FROM_GRAPH = "The run's memory across runs"
 #: Each memory flag as a short chip; its whole words are the chip's title (`memory_lineage`).
 FLAG_CHIPS = {
-    "written by a run that didn't hold up": "Run didn't hold up",
+    "written by a run that didn't hold up": "Didn't hold up",
     "read a value written by a run that didn't hold up": "Read from a run that didn't hold up",
-    "memory written after untrusted input (not proof the text was copied)": "Written after untrusted input",
+    #: An inherited flag, its own chip: the run's own record is judged on its own pages.
+    "written after reading a flagged value": "Inherited flag",
+    "read a value written after a flagged read": "Read a value with an inherited flag",
+    "memory written after untrusted input (not proof the text was copied)": "After untrusted input",
 }
-_FLAG_TONES = {"Run didn't hold up": "bad", "Read from a run that didn't hold up": "bad"}
+_FLAG_TONES = {"Didn't hold up": "bad", "Read from a run that didn't hold up": "bad"}
 
 
 def _reads(step) -> list[tuple[dict, dict | None]]:
@@ -177,11 +181,17 @@ def _writer_step(wrun: dict, w: dict) -> dict:
 
 
 def _chips(flags: set[str]) -> str:
-    return "".join(
-        f' <span class="pill {_FLAG_TONES.get(FLAG_CHIPS.get(f, f), "cc")}" data-flag="flag" title="{escape(f, quote=True)}">'
-        f"{escape(FLAG_CHIPS.get(f, f))}</span>"
-        for f in sorted(flags)
-    )
+    """Each flag as its chip, in the glossary's words for it (`FLAG_CHIPS`); a flag it doesn't word is said as the
+    record has it, a label."""
+    out = []
+    for f in sorted(flags):
+        word = FLAG_CHIPS.get(f) or ("After input of unknown trust" if "unknown trust" in f else f)
+        attrs = f' data-flag="flag" title="{escape(f, quote=True)}"'
+        tone = _FLAG_TONES.get(word, "cc")
+        out.append(
+            " " + (chips.pill(word, tone=tone, attrs=attrs) if word in chips.TABLE else chips.label(f, attrs=attrs))
+        )
+    return "".join(out)
 
 
 def _came_from(run, store, step, index_str: str) -> str:
@@ -203,7 +213,7 @@ def _came_from(run, store, step, index_str: str) -> str:
     rows = [
         f'<li data-hop="0"><span class="mono" data-words="record">{named(run.run_id)} · {named(step.stage)}</span> '
         f"{escape(READ)} {fingerprint_html(str(first.get('digest', '')), words='record')}"
-        f' <span class="pill neu" data-flag="this">{escape(THIS_STEP)}</span></li>'
+        " " + chips.label(THIS_STEP, attrs=' data-flag="this"') + "</li>"
     ]
     for hop, found in enumerate(levels, start=1):
         for _reader, _read, wrun, w, _how in found:

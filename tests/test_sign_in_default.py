@@ -31,6 +31,11 @@ def test_an_empty_config_file_serves_with_sign_in(local_main, capsys, tmp_path, 
     serve_module, _ = local_main
     monkeypatch.chdir(tmp_path)
     _file(tmp_path, monkeypatch, {})
+    #: Sign-in is on by default: the default store root (./store) takes its device key first, as every store does.
+    from onetrace_console.__main__ import main as cli
+
+    (tmp_path / "store").mkdir(exist_ok=True)
+    assert cli(["init-store", str(tmp_path / "store")]) == 0
     with pytest.raises(_Stop):
         serve_module.main([])
     assert _FakeServer.address == ("127.0.0.1", 8080)

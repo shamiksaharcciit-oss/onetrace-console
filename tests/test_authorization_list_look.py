@@ -57,10 +57,19 @@ def test_a_card_its_header_its_runs_unlinked_and_an_open_button_each(page, exami
 def test_the_decision_rows_word_is_a_chip_in_its_tone(page, examined):
     from onetrace_console import authorization_list as al
 
-    chips = re.findall(r'<td [^>]*data-result="[^"]*"><span class="pill ([a-z]+)">([^<]*)</span></td>', page)
+    chips = re.findall(
+        r'<td [^>]*data-result="[^"]*"><span class="pill ([a-z]+)" data-chip="[^"]+" data-colour="([a-z]+)"[^>]*>'
+        r"([^<]*)</span></td>",
+        page,
+    )
     examined(len(chips), "chips")
-    tones = {html.unescape(w): t for t, w in chips}
-    assert tones == {al.PASS: "ok", al.FAIL: "bad", al.COULDNT: "cc"}, tones
+    tones = {html.unescape(w): (t, c) for t, c, w in chips}
+    #: The verifier's words in sentence case, each in its colour.
+    from onetrace_console.chips import VERIFIER_WORD
+
+    said = {VERIFIER_WORD[al.PASS]: ("ok", "held"), VERIFIER_WORD[al.FAIL]: ("bad", "bad")}
+    assert tones == {**said, VERIFIER_WORD[al.COULDNT]: ("cc", "none")}, tones
+    assert set(said) == {"Pass", "Fail"} and VERIFIER_WORD[al.COULDNT] == "Couldn't check"
 
 
 def test_under_the_table_the_footnote_and_the_truth_line(page, examined):

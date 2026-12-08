@@ -115,7 +115,7 @@ def test_the_verifier_s_five_rows_are_below_in_its_words(gated, examined):
         rows = re.findall(r'<li data-onedoor-row="([^"]+)">', page)
         assert len(rows) == 5, name
     ran = _text(gated["auth-denied-ran"])
-    assert "FAIL decisions: a step that acted cites a permitting decision" in ran
+    assert "Fail decisions: a step that acted cites a permitting decision" in ran
 
 
 def test_the_page_says_what_it_does_not_claim(gated, examined):

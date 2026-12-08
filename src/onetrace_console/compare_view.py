@@ -38,6 +38,14 @@ from onetrace_console.words import escape
 COMPARING = "Comparing"
 AGAINST = "against"
 SWAP = "Swap runs"
+#: The main tab's lead, as the Compare runs screen draws it: the Comparisons eyebrow, the title and its sub line, and
+#: a crumb back to Comparisons and, where both runs are of one pipeline, to that pipeline. The tab title and the other
+#: tabs keep the pair ("Investigate · A → B", `views.investigate_title`).
+COMPARE_TITLE = "Compare runs"
+COMPARE_LEAD = "Find the change. Then check whether the outcome changed."
+CRUMB_ROOT = "Comparisons"
+#: The two runs' boxes, A and B, with Swap between them.
+SIDE_A, SIDE_B = "A", "B"
 BOTH_VERIFY = "Both records verify"
 #: A run's record, by its state (`records.state`), where the two do not both verify.
 RECORD_STATE = {
@@ -107,8 +115,8 @@ STEPS_NOTE = "one verdict per step, against run A"
 MARKS = {
     "same": "Same",
     "FIRST DIFFERENCE": "First difference",
-    "downstream": "Downstream",
-    "reconverged": "Same again",
+    "downstream": "Differs",
+    "reconverged": "Same",
     "COULD NOT CHECK": "Couldn't check",
 }
 #: A step whose outputs differ only in fields marked noise, where every difference in the pair is in such a field.
@@ -484,17 +492,19 @@ def swap(comparison, store, *, public: bool, export: bool) -> str:
 
 
 def head(comparison, store, *, public: bool, export: bool, names: bool = True, settings: dict | None = None) -> str:
-    """The header line: the pair, what their records establish, their configuration, Swap. It is the page's pair
-    line (`data-section="pair"`); a graph-shaped pair names its runs in its own A/B line, so its header names
-    them not again (`names=False`)."""
+    """The header (`data-section="pair"`): the pair as two boxes, A and B, with Swap between them, then what their
+    records establish and their configuration. A graph-shaped pair names its runs in its own A/B line, so its header
+    names them not again (`names=False`) and keeps Swap beside the badges."""
     from onetrace_console.words import run_named
 
     said, tone = records_badge(comparison, store)
+    swap_html = swap(comparison, store, public=public, export=export)
     pair = (
-        f'<p class="pair-line"><span class="eyebrow">{escape(COMPARING)}</span> '
-        f'<span class="run-chip">{run_named(store, comparison.run_a)}</span> '
-        f'<span class="against">{escape(AGAINST)}</span> '
-        f'<span class="run-chip">{run_named(store, comparison.run_b)}</span></p>'
+        f'<div class="run-pair" data-section="run-pair">'
+        f'<p class="run-box" data-side="a"><span class="side">{SIDE_A}</span> {run_named(store, comparison.run_a)}</p>'
+        f"{swap_html}"
+        f'<p class="run-box" data-side="b"><span class="side">{SIDE_B}</span> {run_named(store, comparison.run_b)}</p>'
+        f"</div>"
         if names
         else ""
     )
@@ -502,8 +512,28 @@ def head(comparison, store, *, public: bool, export: bool, names: bool = True, s
         f'<div class="compare-head" data-section="{"pair" if names else "compare-head"}">'
         + pair
         + f'<p class="badges"><span class="badge" data-badge="records" data-tone="{tone}">{escape(said)}</span> '
-        f'<span class="badge" data-badge="config">{escape(config_badge(comparison, store, settings))}</span> '
-        f"{swap(comparison, store, public=public, export=export)}</p></div>"
+        f'<span class="badge" data-badge="config">{escape(config_badge(comparison, store, settings))}</span>'
+        + ("" if names else f" {swap_html}")
+        + "</p></div>"
+    )
+
+
+def title_block(comparison, store) -> str:
+    """The main tab's crumb, then its eyebrow, title and sub line (`COMPARE_TITLE`)."""
+    from onetrace_console.page_head import eyebrow
+    from onetrace_console.pipeline_pages import named
+    from onetrace_console.verdicts import pipeline_of
+
+    crumb = f'<a href="../comparisons.html">{escape(CRUMB_ROOT)}</a>'
+    runs = [store.get_run(k) for k in (comparison.run_a, comparison.run_b)]
+    if all(r is not None for r in runs):
+        pa, pb = (pipeline_of(r, store) for r in runs)
+        if pa is not None and pb is not None and pa.label == pb.label:
+            crumb += f' / <a href="../pipeline-{escape(pa.label.lower(), quote=True)}.html">{named(pa)}</a>'
+    return (
+        f'<p class="crumbs" data-section="crumbs">{crumb}</p>\n'
+        f'<div class="compare-title" data-section="compare-title">{eyebrow(CRUMB_ROOT, "Comparisons")}'
+        f'<h1>{escape(COMPARE_TITLE)}</h1><p class="sub" data-section="compare-lead">{escape(COMPARE_LEAD)}</p></div>'
     )
 
 
@@ -720,27 +750,78 @@ def step_reason(step: Step, f: Facts, comparison, store) -> str:
     return step.reason or REASON_COULDNT
 
 
-def step_cards(f: Facts, comparison, store) -> str:
-    """One card per step, each its verdict in words and a short reason, each opening that step's row."""
-    marks = {
-        "same": "same",
-        "FIRST DIFFERENCE": "first",
-        "downstream": "downstream",
-        "reconverged": "again",
-        "COULD NOT CHECK": "couldnt",
-    }
+#: Each verdict's mark, as a step card and the minimap draw it.
+MARK_OF = {
+    "same": "same",
+    "FIRST DIFFERENCE": "first",
+    "downstream": "downstream",
+    "reconverged": "again",
+    "COULD NOT CHECK": "couldnt",
+}
+
+
+def all_noise(f: Facts, comparison, store) -> bool:
+    """Every difference in the pair is in a field marked noise."""
+    got = _noise_first(f, comparison, store)
+    return got is not None and got[2] is None
+
+
+def marks_of(f: Facts, *, all_noise: bool) -> list[tuple[str, str]]:
+    """Each step's mark and its word, in the pair's order: as its step card says it."""
     from onetrace_console import noise
 
-    got = _noise_first(f, comparison, store)
-    all_noise = got is not None and got[2] is None
+    return [
+        ("noise", NOISE_ONLY_MARK)
+        if all_noise and s.verdict in noise.DIFFERS
+        else (MARK_OF.get(s.verdict, "couldnt"), MARKS.get(s.verdict, s.verdict))
+        for s in f.steps
+    ]
 
-    def card(s: Step) -> str:
+
+#: A pair of more steps than this has a minimap above its step cards (`minimap`).
+LONG_RUN = 20
+MINIMAP_HEADING = "The whole run"
+MINIMAP_LEAD = "{n} steps, more than {long}: each mark is one step against run A, and opens its row."
+
+
+def minimap(f: Facts, marks: list[tuple[str, str]]) -> str:
+    """A long pair's map: one mark per step, in order, each a link to its row, marked and said as its card is; the
+    first and last steps named under it, and a legend of the marks it draws. "" for a pair of LONG_RUN steps or
+    fewer."""
+    n = len(f.steps)
+    if n <= LONG_RUN:
+        return ""
+    cells = "".join(
+        f'<li><a href="#step-{escape(s.index)}" class="cell" data-mark="{mark}" '
+        f'aria-label="{escape(f"Step {s.index}, {s.stage}: {word}", quote=True)}" '
+        f'title="{escape(f"Step {s.index}, {s.stage}: {word}", quote=True)}"></a></li>'
+        for s, (mark, word) in zip(f.steps, marks)
+    )
+    seen: dict[str, str] = {}
+    for mark, word in marks:
+        seen.setdefault(mark, word)
+    legend = "".join(f'<li data-mark="{mark}"><i></i>{escape(word)}</li>' for mark, word in seen.items())
+    return (
+        '<section class="minimap" data-section="minimap" aria-labelledby="minimap-h">'
+        f'<h2 id="minimap-h">{escape(MINIMAP_HEADING)} '
+        f'<span class="note">{escape(MINIMAP_LEAD.format(n=n, long=LONG_RUN))}</span></h2>'
+        f'<ol class="cells">{cells}</ol>'
+        f'<p class="axis"><span>Step {escape(f.steps[0].index)}</span><span>Step {escape(f.steps[-1].index)}</span></p>'
+        f'<ul class="legend">{legend}</ul></section>'
+    )
+
+
+def step_cards(f: Facts, comparison, store) -> str:
+    """One card per step, each its verdict in words and a short reason, each opening that step's row."""
+    noisy = all_noise(f, comparison, store)
+    said = marks_of(f, all_noise=noisy)
+
+    def card(s: Step, mark: str, word: str) -> str:
         kept = ""
-        if all_noise and s.verdict in noise.DIFFERS:
-            mark, word, kept = "noise", NOISE_ONLY_MARK, f' data-verdict="{escape(s.verdict)}"'
+        if mark == "noise":
+            kept = f' data-verdict="{escape(s.verdict)}"'
             reason = REASON_NOISE_ONLY.format(verdict=MARKS.get(s.verdict, s.verdict))
         else:
-            mark, word = marks.get(s.verdict, "couldnt"), MARKS.get(s.verdict, s.verdict)
             reason = step_reason(s, f, comparison, store)
         return (
             f'<li data-mark="{mark}"{kept}><a href="#step-{escape(s.index)}">'
@@ -749,7 +830,7 @@ def step_cards(f: Facts, comparison, store) -> str:
             f'<span class="reason">{escape(reason)}</span></a></li>'
         )
 
-    cards = "".join(card(s) for s in f.steps)
+    cards = "".join(card(s, mark, word) for s, (mark, word) in zip(f.steps, said))
     return (
         '<section class="step-cards" data-section="step-cards" aria-labelledby="step-cards-h">'
         f'<h2 id="step-cards-h">{escape(STEPS_HEADING)} <span class="note">{escape(STEPS_NOTE)}</span></h2>'
@@ -840,9 +921,13 @@ TABS_SCRIPT = (
     "function show(n){bs.forEach(function(b){var on=b.getAttribute('data-view')===n;"
     "b.setAttribute('aria-pressed',on?'true':'false');"
     "var p=document.querySelector('[data-diff-view=\"'+b.getAttribute('data-view')+'\"]');if(p)p.hidden=!on})}"
-    "bs.forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-view'))})});"
-    #: Below 1024 px the text diff opens in its Inline view; the reader can still switch.
-    "show(window.matchMedia&&window.matchMedia('(max-width:1023px)').matches?'inline':'side')})()</script>"
+    "var chosen=false;bs.forEach(function(b){b.addEventListener('click',function(){chosen=true;"
+    "show(b.getAttribute('data-view'))})});"
+    #: Below 1024 px the text diff shows its Inline view, and Side by side at 1024 px and above, as the window changes,
+    #: until the reader presses a view: then it is theirs.
+    "var m=window.matchMedia&&window.matchMedia('(max-width:1023px)');"
+    "function fit(){if(!chosen)show(m&&m.matches?'inline':'side')}fit();"
+    "if(m&&m.addEventListener)m.addEventListener('change',fit)})()</script>"
 )
 
 
@@ -1442,11 +1527,12 @@ COMPARE_PAGE_CSS = """
 .cp .compare-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;
   margin:4px 0 12px}
 .cp .compare-head p{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
-.cp .compare-head .eyebrow{font-size:var(--fs-small);font-weight:600;letter-spacing:.04em;text-transform:uppercase;
-  color:var(--ink-muted)}
-.cp .compare-head .run-chip{padding:2px 8px;border:1px solid var(--line);border-radius:var(--r-ctl);
-  background:var(--surface);font-family:var(--font-mono)}
-.cp .compare-head .against{color:var(--ink-muted)}
+.cp .compare-head .run-pair{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;flex:1 1 100%}
+.cp .compare-head .run-box{flex:1 1 240px;min-width:0;padding:8px 12px;border:1px solid var(--line);
+  border-radius:var(--r-ctl);background:var(--surface);font-family:var(--font-mono);overflow-wrap:anywhere}
+.cp .compare-head .run-box .side{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:6px;
+  border-radius:var(--r-ctl);background:var(--neu-bg);color:var(--ink);font-family:var(--font-sans);font-weight:600}
+.cp .compare-title .sub{margin:0 0 12px;color:var(--ink-muted)}
 .cp .badge{display:inline-block;padding:3px 10px;border-radius:var(--r-pill);border:1px solid var(--line);
   background:var(--surface);color:var(--ink);font-size:var(--fs-small)}
 .cp .badge[data-tone=ok]{background:var(--ok-bg);color:var(--ok-ink);border-color:transparent}
@@ -1480,6 +1566,30 @@ COMPARE_PAGE_CSS = """
   height:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-ctl);
   color:var(--ink);text-decoration:none;background:var(--surface)}
 .cp .step-cards li[data-mark=first] a{border:2px solid var(--cc-ink);background:var(--cc-bg)}
+.cp .minimap{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:14px 16px;
+  margin:0 0 12px}
+.cp .minimap h2{font-size:var(--fs-body);margin:0 0 10px}
+.cp .minimap h2 .note{font-weight:400;color:var(--ink-muted);font-size:var(--fs-small)}
+.cp .minimap .cells{list-style:none;margin:0;padding:0;display:grid;gap:3px;
+  grid-template-columns:repeat(auto-fill,minmax(16px,1fr))}
+.cp .minimap .cell{display:block;height:28px;border-radius:4px;background:var(--ok-bg);border:1px solid var(--line)}
+.cp .minimap .cell[data-mark=first]{background:var(--cc-ink);border-color:var(--cc-ink);outline:2px solid var(--cc-ink);
+  outline-offset:1px}
+.cp .minimap .cell[data-mark=downstream]{background:var(--cc-bg);border-color:var(--cc-ink)}
+.cp .minimap .cell[data-mark=couldnt]{background:var(--bad-bg);border-color:var(--bad-ink)}
+.cp .minimap .cell[data-mark=noise]{background:var(--surface-sunk)}
+.cp .minimap .cell:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.cp .minimap .axis{display:flex;justify-content:space-between;margin:6px 0 0;font-size:var(--fs-small);
+  color:var(--ink-muted)}
+.cp .minimap .legend{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;
+  font-size:var(--fs-small)}
+.cp .minimap .legend li{display:inline-flex;align-items:center;gap:6px}
+.cp .minimap .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--ok-bg);
+  border:1px solid var(--line)}
+.cp .minimap .legend [data-mark=first] i{background:var(--cc-ink)}
+.cp .minimap .legend [data-mark=downstream] i{background:var(--cc-bg);border-color:var(--cc-ink)}
+.cp .minimap .legend [data-mark=couldnt] i{background:var(--bad-bg)}
+.cp .minimap .legend [data-mark=noise] i{background:var(--surface-sunk)}
 .cp .step-cards li a:hover .step-name{text-decoration:underline}
 .cp .step-cards .reason{flex-basis:100%;font-size:var(--fs-small);color:var(--ink-muted)}
 .cp .compare-tabs nav.tablist{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0 0 14px;border-bottom:1px solid var(--line)}
@@ -1494,7 +1604,7 @@ COMPARE_PAGE_CSS = """
 .cp .view-switch{display:inline-flex;gap:4px}
 .cp .view-switch button[aria-pressed=true]{background:var(--surface-alt);font-weight:600}
 .cp .side-by-side{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0 0 12px}
-@media (min-width:768px){.cp .side-by-side{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media (min-width:1024px){.cp .side-by-side{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .cp .side-by-side>.note{grid-column:1/-1}}
 .cp .side-by-side>.note{margin:0}
 .cp .diff-col{border:1px solid var(--line);border-radius:var(--r-ctl);min-width:0}

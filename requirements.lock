@@ -6,19 +6,19 @@
 # console name the exact SDK build a comparison ran with (`onetrace_console.compare.sdk_build_digest()`).
 # A plain `pip install` works as well: the console then names the build from the installed files.
 #
-# onetrace 0.10.0 and onetrace-verify 0.10.0, each pinned by the sha256 of both its release files, its
-# wheel's then its sdist's, as PyPI serves them. onetrace 0.10.0 asks for onetrace-verify >=0.10.0,<0.11.
+# onetrace 0.11.0 and onetrace-verify 0.11.0, each pinned by the sha256 of both its release files, its
+# wheel's then its sdist's, as PyPI serves them. onetrace 0.11.0 asks for onetrace-verify >=0.11.0,<0.12.
 # No credentials are needed to install them.
-onetrace==0.10.0 \
-    --hash=sha256:3ebdd212fcff54ca22881c06f1122fba064ef0580366115871e9842e11646c84 \
-    --hash=sha256:c6eb7402a4982809b8d24608ee245857f5911a240127340cacc12e26e4301785
-onetrace-verify==0.10.0 \
-    --hash=sha256:cd857e1dda9b0f4c03572382fd36d9f1a2f4601cdbf96119ccfe31af2f9dd981 \
-    --hash=sha256:523f03b99a8dd91bcf3d04dfb20aceacabfa2517dcf4fcc0cfe1e343e67115f0
+onetrace==0.11.0 \
+    --hash=sha256:601492fddacd68eb97fdc32b5e5ed8999c600e11ef94e376455a27d3092ee85d \
+    --hash=sha256:600ff192c51314fe9c94d099e5a552f0227956598721491e7d1ee3b480abc00c
+onetrace-verify==0.11.0 \
+    --hash=sha256:dae5114e0f81489eec0138fcf4271b94b9d52396a6e68925d9ab40f50fb5581b \
+    --hash=sha256:a0d1985ca86b4d16c21bcd51f929d2a66aa123908430dcac509d15fb613b881b
 
-# onetrace-verify's crypto extra, which checks signatures: exactly the versions 0.10.0 pins in its
+# onetrace-verify's crypto extra, which checks signatures: exactly the versions 0.11.0 pins in its
 # own metadata (Provides-Extra: crypto), each with the hash of every wheel of that version a CPython
-# 3.12 or 3.13 install on Linux x86_64 or Windows x64 can select, from PyPI's JSON. pip installs its
+# 3.12, 3.13 or 3.14 install on Linux x86_64 or Windows x64 can select, from PyPI's JSON. pip installs its
 # platform's file and refuses any other. typing-extensions is needed below Python 3.11 only.
 asn1crypto==1.5.1 \
     --hash=sha256:db4e40728b728508912cbb3d44f19ce188f218e9eba635821bb4b68564f8fd67
@@ -26,7 +26,9 @@ cffi==2.1.1 \
     --hash=sha256:c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf \
     --hash=sha256:f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a \
     --hash=sha256:a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2 \
-    --hash=sha256:1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d
+    --hash=sha256:1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d \
+    --hash=sha256:b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96 \
+    --hash=sha256:3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48
 cryptography==50.0.1 \
     --hash=sha256:ff838d62ec1bfce4f9ba7fa16f4a7b554cd8d0c299e6be37502161a660c84eef \
     --hash=sha256:51593d180cf6d179bde5c5d065bed81386b1f381656ae7d042b7ffc87a9895ad \

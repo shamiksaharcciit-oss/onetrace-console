@@ -30,6 +30,9 @@ LABEL = {
     NOT_CHECKED: "Not checked",
     NO_VERDICT: "No verdict recorded",
 }
+#: Each state as its chip says it, a word of the glossary's table: a run the check has not reached is "Not recorded",
+#: as the record holds no verdict, which says nothing of whether a check ran.
+CHIP_WORD = {**LABEL, NO_VERDICT: "Not recorded"}
 #: Each state as a count says it in a sentence: "28 of 31 records agree".
 COUNTED = {
     YES: "records agree",

@@ -3,8 +3,8 @@
 1. A setting neither record states is "not recorded in either run", never "not recorded in neither run".
 2. "Action authorized, effect confirmed" quotes each of onetrace-verify's decision rows whole, its result and its name
    in one quotation: never the result alone, then the name.
-3. A step a run stopped at by its own rule is "Refused", the outcome class its receipt records: "Refused at <step>"
-   and "refused — <reason>", never "Declined".
+3. A step a run stopped at by a decision it cites is "Stopped by policy", with "at <step>" beside the chip, and its
+   reason "refused — <reason>", the outcome class its receipt records, never "Declined".
 4. The Authorization page's result cell says "Couldn't check", capitalised as the console's other states are.
 """
 
@@ -57,7 +57,7 @@ def test_a_step_a_run_stopped_at_is_refused_as_its_receipt_says(demo, examined):
     said = {rel: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page))) for rel, page in every.items()}
     assert not [rel for rel, text in said.items() if "Declined at " in text or "declined — " in text]
     case = said[f"runs/{runs[MISREAD].key}/case.html"]
-    assert "Refused at pay" in case
+    assert "Stopped by policy at pay" in case
     assert "refused — a payment of 4,000.00 EUR is over the approver's limit of 1,000.00 EUR" in case
 
 
@@ -67,7 +67,7 @@ def test_the_authorization_page_says_couldn_t_check_capitalised(demo, examined):
     pages, _store, runs = demo
     page = (pages / "authorization.html").read_text(encoding="utf-8")
     cells = re.findall(
-        r"<td [^>]*data-result=\"([^\"]*)\">(?:<span class=\"pill [a-z]+\">)?([^<]*)(?:</span>)?</td>", page
+        r"<td [^>]*data-result=\"([^\"]*)\">(?:<span class=\"pill [a-z]+\"[^>]*>)?([^<]*)(?:</span>)?</td>", page
     )
     examined(len(cells), "result cells")
     assert authorization_list.COULDNT == "Couldn't check"

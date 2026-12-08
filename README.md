@@ -12,7 +12,7 @@ The console never computes a verdict of its own. It keeps each run's files exact
 pip install onetrace-console
 ```
 
-It needs Python 3.12 or later. It installs from PyPI alone: `onetrace` 0.10.0 and `onetrace-verify` 0.10.0, with the `[crypto]` extra so signatures and anchors are checked. Console 1.0's first builds pinned `onetrace` 0.9.1 and `onetrace-verify` 0.9.1, consoles 0.9.0 and 0.9.1 `onetrace` 0.9.0 and `onetrace-verify` 0.9.0, console 0.8.0 `onetrace` 0.8.0 and `onetrace-verify` 0.8.0, console 0.7.0 `onetrace` 0.7.1 and `onetrace-verify` 0.7.1, and console 0.5.1 to 0.6.1 `onetrace` 0.6.1 and `onetrace-verify` 0.6.1. The pages' viewer ships inside the package.
+It needs Python 3.12 or later. It installs from PyPI alone: `onetrace` 0.11.0 and `onetrace-verify` 0.11.0, with the `[crypto]` extra so signatures and anchors are checked; it takes any 0.11 release of each, and its lock holds 0.11.0. Consoles 1.0 and 1.0.1 pinned `onetrace` 0.10.0 and `onetrace-verify` 0.10.0, console 1.0's first builds `onetrace` 0.9.1 and `onetrace-verify` 0.9.1, consoles 0.9.0 and 0.9.1 `onetrace` 0.9.0 and `onetrace-verify` 0.9.0, console 0.8.0 `onetrace` 0.8.0 and `onetrace-verify` 0.8.0, console 0.7.0 `onetrace` 0.7.1 and `onetrace-verify` 0.7.1, and console 0.5.1 to 0.6.1 `onetrace` 0.6.1 and `onetrace-verify` 0.6.1. The pages' viewer ships inside the package.
 
 `pip install "onetrace-explain[keyring]>=0.3.2"`, beside the console, makes the Explain button on the local console's comparison page work, its `keyring` extra keeping the key in your keychain: the console runs that command, which sends a packet of the comparison to the model you name, and its format is set out at [explain-format.md](https://oneproof.dev/onetrace/explain-format.md).
 
@@ -122,10 +122,26 @@ While the console runs, it reads the runs folder again every 2 seconds and takes
 - **A step's effect:** where a step's receipt records its effect label (read, write or unknown) and its basis, the step's page shows both in the record's words; a step with no label gets none.
 - **What a stored check came back with:** the head of a run a stored `onetrace check` names says "confirmed by a check", "not supported by its check" or "the check did not run", with its reason, and links the check's own run.
 
+## What 1.1 adds
+
+- **Decide, the trail's fourth step:** a run's Decide page offers to flag it for follow-up, close it out or mark it as benchmark. Closing out and marking as benchmark each make onetrace's own signed decision record (`onetrace-decision/0.1`), kept in the store's folder beside the run, never in the record it was received with. The key that signs is one you place in the store's folder as `decision-key.pem` (an unencrypted Ed25519 key, PEM), or on the demo's own build the public demo key; with neither, the console makes no decision and says so. With sign-in on, deciding is an admin's, a role that comes only with sign-in through Microsoft Entra ID, so a local account can't decide. A public console takes no press.
+- **The Signed panel:** a decided run's unsealed page shows, under the trail, its last decision record: the verdict, who decided, the key, when and the reason, as onetrace-verify's own reader checks it. A decision by a key not trusted here says so, and is not in force.
+- **Flag for follow-up:** a run's own page takes a title, the finding and a priority, and keeps them in the store's folder as an entry signed with that same key; with no key, no flag is made. A flag is the console's note, not a decision: it never enters the run's record, and onetrace-verify does not read it. Closing one adds an entry; nothing is edited.
+- **Follow-ups:** a page of the open flags, newest first, linked from the sidebar with their count beside it (a sealed page's sidebar has no count).
+- **The chip glossary:** a page with what each chip means, from the one table every chip is drawn from.
+- **A run's receipt chain:** each receipt in the record's order, with its digest, the receipt it names as the one before it, and the verifier's rows for it as written.
+- **Tracing and timing:** a run's steps on one time line, from the times in their receipts, with the app's spans under each where its export is given.
+- **A request's call tree:** a request's page draws its first run at the root and, under each step that called another service, the run it called; what the record shows as missing is drawn as a gap.
+- **A long comparison's map:** a comparison of more than 20 steps has one mark per step above its step cards, each opening its row.
+- **The text diff, side by side:** in two columns where the window is at least 1024 px wide and inline below that, until you pick a view.
+- **The baseline chooser:** a run's unsealed page offers runs to compare it with, in a fixed order that is not a ranking, each with the reason it is offered. A run whose records don't agree is never offered.
+- **The AI reading on a run's page:** where the comparison the page names has an explanation this console shows, the page shows it too, in a card of its own marked as not part of the record. A static export shows no reading.
+- **The device key, written once:** `onetrace-console init-store <store>` writes a store's device key before the console first starts. With sign-in on, the console no longer makes one at start, and refuses a store without one. A store that already holds a key starts as before.
+
 ## What 1.0 adds
 
 - **Sealed pages, written once:** a run's What changed, Proof and answer trail are sealed when first drawn and never written again; runs lists are not sealed, and say so.
-- **The trail on every page of a run:** three steps under the run's head, locate the change, inspect the model, check the record, the page's own marked current.
+- **The trail on every page of a run:** steps under the run's head, locate the change, inspect the model, check the record and, since 1.1, decide, the page's own marked current.
 - **The finding card:** each comparison page gains a card that restates the page and links to what says each line, tagged "From the record · no AI summary".
 - **A withheld comparison's state lines:** where a comparison's verdicts are withheld, its Proof page says so in one sentence and shows the `state:` lines onetrace's diff printed, verbatim.
 - **Every field that differs:** a comparison's Fields tab lists, for each step, each place the two runs' JSON outputs differ, with both values.
@@ -133,7 +149,7 @@ While the console runs, it reads the runs folder again every 2 seconds and takes
 - **Runs with the same value here:** from a path on a comparison or a step page, the runs of the same pipeline by their value there, each counted.
 - **Memory across runs:** a run's memory page and each step that reads or writes a store show the earlier runs that wrote what it read and the later runs that read what it wrote, hop by hop; an incident lists the later runs that may be affected; a pipeline's Memory tab lists every read and write of each store and key; Explain's packet carries the runs' memory as `memory.json`.
 - **A request drawn across services:** every run from one request is drawn on one page, a lane a service, with each link from a caller's step to the run it called.
-- **The service mode:** run as a service, the console keeps its store through one storage interface (`storage`): a folder, an S3 bucket with the `[s3]` extra, or an Azure Blob container with the `[azure]` extra; the `[azure]` extra is supported on Linux only in 1.0.
+- **The service mode:** run as a service, the console keeps its store through one storage interface (`storage`): a folder, an S3 bucket with the `[s3]` extra, or an Azure Blob container with the `[azure]` extra; the `[azure]` extra is supported on Linux only in 1.1.
 - **A PostgreSQL index:** with the `[postgres]` extra, `onetrace-console index rebuild` builds an index of the store (`index`), checked by `index check`; a page waits a bounded time to reach it (`index_connect_timeout_seconds`).
 - **Several consoles serving one store, as replicas:** `replicas` names a PostgreSQL database where they share sign-in, ingest and forwarding, and keep no evidence.
 - **Signing in to PostgreSQL with an Entra ID token:** `index.auth` and `replicas.auth`, `"password"` by default or `"entra"`, a token from the platform's managed identity.
@@ -239,7 +255,7 @@ python tools/fetch_sdk_fixtures.py
 python tools/fetch_sdk_fixtures.py --check
 python tools/fetch_wheel_cache.py
 python tools/fetch_wheel_cache.py --check
-python -B -m pytest -p no:cacheprovider -p no:randomly --basetemp="$RUNNER_TEMP/test-bt" tests -rsxX
+python -B -m pytest -p no:cacheprovider -p no:randomly -n auto --basetemp="$RUNNER_TEMP/test-bt" tests -rsxX
 ```
 
 The browser tests, which drive Playwright's Chromium, run alone in the workflow's browser job, on Linux. After the steps above, in the same shell:

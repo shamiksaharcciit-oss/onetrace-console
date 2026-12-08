@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 from datetime import UTC, datetime
 
+from onetrace_console import chips
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.words import escape
 
@@ -177,8 +178,9 @@ def rows_block(rows: list[dict]) -> str:
     if not rows:
         return f'<p data-onedoor="rows-none">{escape(ROWS_NONE)}</p>'
     items = "".join(
-        f'<li data-onedoor-row="{escape(str(r.get("result", "")))}"><span class="pill {_TONE.get(r.get("result"), "neu")}">'  # type: ignore[arg-type]  # a key that is None reads as the default
-        f"{escape(str(r.get('result', '')))}</span> {escape(str(r.get('name', '')))}"
+        f'<li data-onedoor-row="{escape(str(r.get("result", "")))}">'
+        + chips.verifier(str(r.get("result", "")), tone=_TONE.get(str(r.get("result", "")), "neu"))
+        + f" {escape(str(r.get('name', '')))}"
         f' <span class="reason">— {escape(str(r.get("detail", "")))}</span></li>'
         for r in rows
     )

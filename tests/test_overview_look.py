@@ -115,9 +115,14 @@ def test_each_pill_s_colour_comes_from_the_state_it_stands_for(ten_runs, examine
     assert ATTENTION_TONE["not-checked"] == "cc"
     items = re.findall(r'<li data-attention="([^"]+)">(.*?)</li>', _section(home, "needs-attention"), re.S)
     assert items, "the fixture needs a run needing attention"
+    from onetrace_console import chips
+
     for kind, html in items:
-        pill = re.search(r'<span class="pill (\w+)">([^<]*)</span>', html)
-        assert (pill.group(1), unescape(pill.group(2))) == (ATTENTION_TONE[kind], ATTENTION_WORDS[kind]), (kind, html)
+        #: The kind's words as the table's chip, in the kind's tone, what qualifies it beside the chip.
+        assert html.startswith("<span>" + chips.said(ATTENTION_WORDS[kind], tone=ATTENTION_TONE[kind]) + " · "), (
+            kind,
+            html,
+        )
     rows = dict(re.findall(r'<tr data-recent="([^"]+)">(.*?)</tr>', home, re.S))
     from onetrace_console import tones
 
@@ -125,17 +130,13 @@ def test_each_pill_s_colour_comes_from_the_state_it_stands_for(ten_runs, examine
     for run in store.runs():
         if run.key not in rows:
             continue
-        pills = [
-            (tone, unescape(words))
-            for tone, words in re.findall(r'<span class="pill (\w+)">([^<]*)</span>', rows[run.key])
-        ]
+        row = rows[run.key]
         state, words = vs_baseline(run, store)
         states.add(state)
-        assert pills[0] == (BASELINE_TONE[state], words), (run.run_id, pills)
-        assert pills[1] == (tones.tone(tones.RUNG, records.state(run, store)), records.said(run, store)), (
-            run.run_id,
-            pills,
-        )
+        compared = chips.said(words, tone=BASELINE_TONE[state])
+        assert re.search(r"<td[^>]*>" + re.escape(compared) + "</td>", row), (run.run_id, row)
+        said = chips.said(records.said(run, store), tone=tones.tone(tones.RUNG, records.state(run, store)))
+        assert re.search(r"<td[^>]*>" + re.escape(said) + "</td>", row), (run.run_id, row)
     examined(len(items) + len(rows), "pills read")
     assert len(rows) == len(store.runs())
     assert len(states) >= 2, f"the fixture holds one comparison state only: {states}"
@@ -218,8 +219,10 @@ def test_every_page_the_console_draws_carries_the_skin_and_no_viewer_page_does(t
     }
     #: Each stage page is the console's own too.
     #: And the run receipt.
+    from onetrace_console.chain_page import PAGE as CHAIN
     from onetrace_console.receipt_page import RECEIPT
     from onetrace_console.sealed import COMPARED
+    from onetrace_console.timing_page import PAGE as TIMING
 
     stages = sorted(n for n in run_pages if n.startswith("stage-")) + [RECEIPT, COMPARED]
     assert len(stages) > 1, "the run has no stage page, so none is read"
@@ -232,7 +235,7 @@ def test_every_page_the_console_draws_carries_the_skin_and_no_viewer_page_does(t
     viewer += [
         html
         for name, html in run_pages.items()
-        if name not in (AUTHORIZATION, RECEIPT, COMPARED) and not name.startswith("stage-")
+        if name not in (AUTHORIZATION, RECEIPT, COMPARED, CHAIN, TIMING) and not name.startswith("stage-")
     ]
     assert run_pages[CASE] in viewer
     for page in viewer:

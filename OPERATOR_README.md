@@ -241,7 +241,7 @@ means:
 | `scim` | off by default: SCIM 2.0 provisioning from Microsoft Entra ID, served under `/scim/v2` to the token `onetrace-console scim token create [--days <n>]` makes (printed once, kept as its sha256, 90 days by default). It needs `sign_in.enabled` true and `sign_in.method` `oidc`, and refuses to start in local or public mode. `tenant_id`, `sign_in.oidc.tenant_id`'s where empty; `token_max_days`, 180 by default and at most 365; `allowed_sources`, address ranges that may reach `/scim/v2`, any where empty; `max_body_bytes`, 1048576; `max_results`, a list's largest page, 200. 0.9 is building this. |
 | `tracing` | empty by default: a local console's link to your own tracing tool, `{"link": "<http(s) address with {trace_id} and, optionally, {span_id}>"}`. Each recorded trace id becomes "Open in your tracing tool"; the console builds the link and never calls it. A public console shows none. |
 | `tls_proxy` | `{"trusted": []}` by default: none. `trusted` is the CIDR ranges of a TLS-terminating load balancer in front of this console (`["10.0.0.0/16"]`). Set, the console may listen on plain HTTP beyond loopback with sign-in on; it serves only requests from those ranges that say `X-Forwarded-Proto: https` and refuses any other with 403 before reading its body; its client address is the rightmost `X-Forwarded-For` entry that is not trusted; HSTS is sent; and redirects go to `sign_in.public_url`, which must then be https. A range holding every address is refused. |
-| `index` | `{"auth": "password"}` by default. How the console signs in to the Postgres index named by `ONETRACE_CONSOLE_INDEX__DSN`: `"password"`, the connection string's own, or `"entra"`, a Microsoft Entra ID token from the platform's managed identity (`AZURE_CLIENT_ID` names it), given as the password of each new connection and fetched again five minutes before it expires. With `"entra"` the connection string holds no password, the `[azure]` extra must be installed (Linux only in 1.0), and any other Azure credential in the environment is refused at start. |
+| `index` | `{"auth": "password"}` by default. How the console signs in to the Postgres index named by `ONETRACE_CONSOLE_INDEX__DSN`: `"password"`, the connection string's own, or `"entra"`, a Microsoft Entra ID token from the platform's managed identity (`AZURE_CLIENT_ID` names it), given as the password of each new connection and fetched again five minutes before it expires. With `"entra"` the connection string holds no password, the `[azure]` extra must be installed (Linux only in 1.1), and any other Azure credential in the environment is refused at start. |
 | `replicas` | `{"auth": "password"}` by default. The same, for the replicas' coordination database named by `ONETRACE_CONSOLE_REPLICAS__DSN`. |
 | `forwarding` | `{"console_url": ""}` by default: no link. `console_url` is this console's address as people open it, such as `https://onetrace.example.org` (`https://`, or `http://` only for an address on this machine, as a destination's endpoint; a path is allowed). Set, each forwarded trace's root span carries `onetrace.console_url`, the run's page under that address (`<console_url>/runs/<run key>/case.html`), so a tracing tool links back to the console. It is a pointer, never a claim: the record is checked by onetrace-verify, not by the tool that shows the link. |
 | `expectations_folder` | `""` by default: none is read. The one folder an expectations file declared after a run may be read from, on a local console's run page ("Check against an expectations file"). A file named outside it, or a link inside it that leads outside, is refused, and the refusal names this setting. A relative path is read from this file's folder. |
@@ -309,7 +309,8 @@ docker run -d \
 
 `store_root` in your file should still be `/data` (or wherever you mount the data volume) —
 this file configures behaviour, not where the volume goes; the volume mount itself is still a
-`docker run -v`, not a config key.
+`docker run -v`, not a config key. On a fresh volume, write its device key once before this first
+start, with `init-store` as "Running it," below, shows: a console refuses a store with no key.
 
 ## Running it
 
@@ -317,7 +318,17 @@ this file configures behaviour, not where the volume goes; the volume mount itse
 Its configuration listens on every interface *inside* the container, with sign-in on, and
 names a certificate and key it does not ship: `/etc/onetrace-console/tls/cert.pem` and
 `/etc/onetrace-console/tls/key.pem`. Mount a folder holding your PEM certificate and its
-private key there:
+private key there.
+
+Once, before its first start, write the store's device key into the volume: a console refuses a
+store with no key, and `init-store` refuses one that holds a key already, keeping it.
+
+```
+docker run --rm --network none --read-only -v onetrace-console-data:/data onetrace-console \
+  python -m onetrace_console init-store /data
+```
+
+Then start it:
 
 ```
 docker run -d \
@@ -411,6 +422,8 @@ grants `ingester`. **The routes that need no principal:** `GET /health`, `GET /s
 These are the roles with the console's own accounts (`sign_in.method` `local`). With sign-in through
 Microsoft Entra ID, the role comes from Entra's app roles: see "Sign-in through Microsoft Entra ID" below.
 
+**Who can decide.** Local accounts, the default way to sign in, are viewers and can't decide: the Decide page shows them its choices but refuses the press. To decide in 1.1, use a local console without sign-in, or sign-in through Microsoft Entra ID with the admin role. Flagging a run for follow-up works with local accounts.
+
 **TLS.** With sign-in on, the console either serves HTTPS itself (set both
 `sign_in.tls_cert_path` and `sign_in.tls_key_path` to a PEM certificate and key
 mounted into the container) or must be bound to loopback behind your own
@@ -440,7 +453,8 @@ docker exec <container> onetrace-console admin unlock <account>
 
 The windows are kept in memory, so a restart clears them.
 
-**The device key** is `accounts/.device_key` in the store, made at first start (mode 0600); back it up
+**The device key** is `accounts/.device_key` in the store, written once by `onetrace-console init-store`
+before the first start (mode 0600; see "Running it"); back it up
 with the accounts. Rotate it when a backup holding it is lost or it may have leaked:
 
 ```
@@ -907,7 +921,8 @@ folder (`mkdir store && tar -xzf store-backup.tgz -C store`). Then start the con
 
 Stop the console and delete the store root -- in local mode the `store` folder; for the container,
 remove the container, then `docker volume rm onetrace-console-data`. The next start makes a new,
-empty store, and Home reads 0 runs stored. This also deletes accounts, tokens and the access log.
+empty store, and Home reads 0 runs stored; for the container, run `init-store` on the new volume
+first, as in "Running it," above, since a console refuses a store with no device key. This also deletes accounts, tokens and the access log.
 
 ### What re-rendering costs
 

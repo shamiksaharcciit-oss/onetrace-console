@@ -55,6 +55,44 @@ def test_anything_not_understood_still_goes_to_standard_error_with_2(args, exami
     os.name == "nt",
     reason="Windows stops a process with TerminateProcess, which no program can catch; there is no SIGTERM to test",
 )
+def test_a_public_demo_stopped_while_it_builds_leaves_no_temporary_folder(tmp_path, examined):
+    """SIGTERM ends the demo as Ctrl+C does from the moment its temporary folder exists, not only once it serves: a
+    terminate sent while it builds, or between its ready lines and serving, removes the folder too. Sent here as
+    soon as the folder appears, the window a loaded machine opened at random."""
+    import time
+
+    from tests.test_checks import _require_installed
+    from tests.test_folder_load import _Console, _free_port
+
+    _require_installed()
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    c = _Console(
+        tmp_path,
+        "demo",
+        "--public",
+        "--port",
+        str(_free_port()),
+        env={"TMPDIR": str(temp), "TEMP": str(temp), "TMP": str(temp)},
+    )
+    try:
+        deadline = time.monotonic() + 120
+        while not [p for p in temp.iterdir() if p.name.startswith("onetrace-console-public-demo-")]:
+            assert c.proc.poll() is None and time.monotonic() < deadline, "the demo made no temporary folder"
+            time.sleep(0.01)
+        c.proc.terminate()
+        c.proc.wait(timeout=60)
+    finally:
+        c.stop()
+    examined(1, "demo stopped while building")
+    left = [p.name for p in temp.iterdir() if p.name.startswith("onetrace-console-public-demo-")]
+    assert left == [], left
+
+
+@pytest.mark.skipif(
+    os.name == "nt",
+    reason="Windows stops a process with TerminateProcess, which no program can catch; there is no SIGTERM to test",
+)
 def test_a_public_demo_stopped_with_sigterm_leaves_no_temporary_folder(tmp_path, examined):
     from tests.test_checks import _require_installed
     from tests.test_folder_load import _Console, _free_port

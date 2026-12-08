@@ -1,2 +1,15 @@
 # The build backend pyproject.toml names, so a wheel builds from the sdist by it.
 include tools/build_backend/reproducible_sdist.py
+# The modules the sdist's test files import (setuptools takes tests/test*.py alone): tests/test_sdist_tests_import.py
+# holds that each one is here.
+include tests/azure_blob_fake.py
+include tests/conftest.py
+include tests/export_tree.py
+include tests/fake_entra.py
+include tests/http_limits.py
+include tests/keychain.py
+include tests/otlp_receiver.py
+include tests/path_rules.py
+include tests/pg_cluster.py
+include tests/storage_conformance.py
+include tests/token_level_runs.py

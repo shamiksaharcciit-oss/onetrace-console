@@ -29,7 +29,7 @@ def test_each_flag_is_a_chip_with_its_whole_words_as_its_title(page, examined):
 
     section = re.search(r'<section data-section="memory-graph".*?</section>', page, re.S).group(0)
     assert "<span data-flag>" not in section
-    chips = re.findall(r'<span class="pill ([a-z]+)" data-flag="flag" title="([^"]*)">([^<]*)</span>', section)
+    chips = re.findall(r'<span class="pill ([a-z]+)" data-flag="flag" title="([^"]*)"[^>]*>([^<]*)</span>', section)
     examined(len(chips), "flag chips")
     by = {html.unescape(t): (tone, html.unescape(w)) for tone, t, w in chips}
     assert by[ml.WRITTEN_BY_UNHELD] == ("bad", sp.FLAG_CHIPS[ml.WRITTEN_BY_UNHELD])

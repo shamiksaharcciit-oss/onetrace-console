@@ -96,11 +96,17 @@ STATE_ICONS = {
     "Same again": "tick",
     "First difference": "bolt",
     "Changed after it": "bolt",
+    "Differs": "bolt",
     "Couldn't check": "question",
     "Noise only": "page",
     "Refused": "no-entry",
+    "Stopped by policy": "no-entry",
     "Did not run": "empty",
 }
+
+
+#: A box's line that counts what the record holds ("1 output file", "2 attempts", "3 steps inside"): no state.
+COUNT_LINE = re.compile(r"\d+ (?:output files?|attempts|steps? inside)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -396,7 +402,12 @@ def svg(layout: Layout, esc=escape) -> str:
         top = b.y + 14 + LABEL_LINE_H - 4
         chip = icon = ""
         below = top + (layout.label_lines - 1) * LABEL_LINE_H + 6
-        if b.tags:
+        if b.tags and COUNT_LINE.fullmatch(b.tags[0]):
+            #: A first line that is a count from the record (output files, attempts, steps inside), no state, is
+            #: plain text in its place, never a chip: a chip says a state.
+            chip = (f'<text class="tag" x="{b.x + 10}" y="{below + CHIP_H - 6}">'
+                    f'{esc(_short(b.tags[0], STATE_MAX))}</text>')
+        elif b.tags:
             words = b.tags[0]
             w = min(BOX_W - 20, round(CHIP_PAD * 2 + CHIP_CHAR * len(words)))
             chip = (f'<rect class="chip" x="{b.x + 10}" y="{below}" width="{w}" height="{CHIP_H}" '

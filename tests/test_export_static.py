@@ -33,10 +33,14 @@ from pathlib import Path
 import pytest
 
 from tests.test_checks import FIXED_RAN_AT, _require_installed
+from tests.test_follow_up import GOOD, MISREAD, p12  # noqa: F401 - P12's runs, recorded closed, as Decide asks
 from tests.test_stage_pages import DEMO, _stored
 
 NOW = "2026-10-04T12:00:00+00:00"
-BANNER = "Demo: two runs of a sample pipeline, signed and anchored with test keys. Install onetrace to record your own."
+BANNER = (
+    "A static copy of pages from onetrace-console. You can browse it, but nothing on it changes any run or record. "
+    "Install onetrace to record your own runs."
+)
 STRAY = Path(__file__).resolve().parent.parent / ".sdk-fixtures" / "exam" / "fixtures" / "dag-r37" / "run_P"
 _SLOT = re.compile(r"<!--fingerprint-->[0-9a-f]{64}<!--/fingerprint-->")
 _ATTR = re.compile(r'\b(href|src)="([^"]*)"')
@@ -148,8 +152,9 @@ def test_every_exported_page_is_the_served_page_less_the_rewrite_and_the_banner(
     out, files, source = exported
     served = _served(source, tmp_path)
     #: The Runs page is drawn as asked by a console, never ahead: the export writes it once, as runs.html. Settings is
-    #: drawn as asked too: the export writes its own, saying an export offers none (`settings_page`).
-    assert {p for p in served if p.endswith(".html")} | {"runs.html", "settings.html"} == {
+    #: drawn as asked too: the export writes its own, saying an export offers none (`settings_page`). Follow-ups is drawn
+    #: as asked as well: the export writes it once, from its own store (`followups_page`).
+    assert {p for p in served if p.endswith(".html")} | {"runs.html", "settings.html", "followups.html"} == {
         p for p in files if p.endswith(".html")
     }, "a page served and not exported, or the reverse"
     examined(len(served), "served files compared with their exported copies")
@@ -285,6 +290,11 @@ def test_every_page_carries_the_banner_once_in_the_work_order_s_words(exported, 
 
 def test_no_link_is_absolute_and_every_relative_link_resolves_in_the_export(exported, examined):
     out, files, _ = exported
+    examined(_every_link_resolves(out, files), "links read")
+
+
+def _every_link_resolves(out, files) -> int:
+    """No link in the export is absolute and every relative one resolves in it; how many links were read."""
     count = 0
     known = set(files)
     for rel in (p for p in files if p.endswith(".html")):
@@ -307,7 +317,7 @@ def test_no_link_is_absolute_and_every_relative_link_resolves_in_the_export(expo
     for value in re.findall(r"url\(([^)]*)\)", css):
         count += 1
         assert posixpath.normpath(posixpath.join("static", value)) in known, value
-    examined(count, "links read")
+    return count
 
 
 def test_the_file_list_names_every_file_with_its_hash(exported):
@@ -480,3 +490,197 @@ def test_the_runs_page_is_exported_once_every_run_on_it_its_filters_named_with_n
     assert 'href="runs.html" aria-current="page"' in page or 'aria-current="page" href="runs.html"' in page
     home = (out / "home.html").read_text(encoding="utf-8")
     assert 'href="runs.html"' in home and 'href="/runs' not in home
+
+
+# ------------------------------------------------------------------ 5. what Decide and Flag keep in the store
+
+
+STRAY_P12 = "pzz-68-invoice-agent-fingerprint-changed"
+
+
+@pytest.fixture
+def decided(p12, tmp_path):  # noqa: F811 - the fixture imported above
+    """A console's data folder holding P12's runs with what Decide and Flag keep beside them: the store's own signing
+    key, a decision on a listed run and on the stray, Decide's scratch folder, and a flag on a listed run and on the
+    stray. Listed: the good run and the misread one, compared; the stray is compared with the good run."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from onetrace_console import decisions, follow_up
+    from onetrace_console.compare import compare
+    from onetrace_console.store import Store
+
+    held_store, held = p12
+    root = tmp_path / "source"
+    shutil.copytree(held_store.root, root / "store")
+    store = Store(root / "store")
+    a, b, stray = (store.get_run(held[name].key) for name in (GOOD, MISREAD, STRAY_P12))
+    stray_cmp = compare(a, stray, store, ran_at=FIXED_RAN_AT)
+    pem = Ed25519PrivateKey.generate().private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    (store.root / decisions.KEY_FILE).write_bytes(pem)
+    made = {run.key: decisions.decide(store, run, decisions.CLOSE_OUT, decided_by="ana") for run in (b, stray)}
+    (store.root / f".{decisions.FOLDER}-making" / "left-over").mkdir(parents=True, exist_ok=True)
+    titles = {run.key: f"Flagged {name} for a look" for run, name in ((b, "listed"), (stray, "stray"))}
+    for run in (b, stray):
+        follow_up.add(store, run, {"title": titles[run.key], "priority": "high", "note": "a finding"}, by="ana")
+    return (root, store, (a, b), stray, stray_cmp), made, titles, pem
+
+
+def test_a_store_with_decisions_and_flags_exports_the_listed_runs_decisions_only(decided, tmp_path, examined):
+    """Decide keeps decision records per run (`decisions/<key>/<n>.json`) and its scratch folder in the store; Flag
+    keeps follow-ups (`follow-ups/<key>.json`) apart from the run. The export is made, the listed run's decision goes
+    with it in its record, the stray's decision and flag nowhere, no flag at all, and every link still resolves."""
+    from onetrace_console import decisions, signed
+    from onetrace_console.export_static import export
+
+    (root, store, (a, b), stray, stray_cmp), made, titles, pem = decided
+    out = tmp_path / "out"
+    files = export(root, [a.key, b.key], out)
+    with tarfile.open(fileobj=io.BytesIO((out / "runs" / b.key / "record.tar").read_bytes())) as tar:
+        carried = {m.name: tar.extractfile(m).read() for m in tar.getmembers() if m.name.startswith("decisions/")}
+    assert carried == {f"{decisions.FOLDER}/{made[b.key].n}.json": made[b.key].raw}, "the listed run's decision"
+    with tarfile.open(fileobj=io.BytesIO((out / "runs" / a.key / "record.tar").read_bytes())) as tar:
+        assert not [m.name for m in tar.getmembers() if m.name.startswith("decisions/")]
+    #: Read on the run's page as the console reads it: in force, signed with the key the console trusts.
+    page = (out / "runs" / b.key / signed.PAGE).read_text(encoding="utf-8")
+    assert f'data-section="{signed.SECTION}" data-state="{signed.IN_FORCE_STATE}"' in page
+    examined(len(files), "exported files read for the stray's decision and every flag")
+    for rel in files:
+        for part in (decisions.FOLDER, "follow-ups", decisions.KEY_FILE):
+            assert part not in rel, rel
+        data = (out / rel).read_bytes()
+        for needle in (stray.key, stray.key[:12], stray_cmp.key, stray.chain_head, *titles.values()):
+            assert needle.encode() not in data, (rel, needle)
+        assert made[stray.key].raw not in data and b"PRIVATE KEY" not in data and pem not in data, rel
+    followups = (out / "followups.html").read_text(encoding="utf-8")
+    assert 'data-section="flags-none"' in followups and 'data-section="flags"' not in followups
+    examined(_every_link_resolves(out, files), "links read")
+
+
+# ------------------------------------------------------------------ 6. the banner holds for any runs
+
+
+#: The banner an export carried through 1.0.1, whatever runs it held.
+OLD_BANNER = (
+    "Demo: two runs of a sample pipeline, signed and anchored with test keys. Install onetrace to record your own."
+)
+#: What a fixed text can't say of any runs a reader may export: how many, whose, or how they are signed or anchored.
+_COUNT = re.compile(
+    r"\d+|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen"
+    r"|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million"
+    r"|dozen)s?\b",
+    re.I,
+)
+_CLAIMS = ("demo", "sample", "pipeline", "pipelines", "signed", "unsigned", "signature", "signatures")
+_CLAIMS += ("anchored", "unanchored", "key", "keys")
+_CLAIM = re.compile(rf"\b(?:{'|'.join(_CLAIMS)})\b", re.I)
+#: Two runs of one pipeline, the second unsigned, and one of another.
+THREE = ("p1-01-baseline-set1", "p1-17-baseline-set2-unsigned", "p4-29-reply-30-days")
+
+
+def _claims(banner: str) -> list[str]:
+    """Each count and each claim on the runs in a banner's words, in lower case."""
+    return [m.group(0).lower() for rule in (_COUNT, _CLAIM) for m in rule.finditer(banner)]
+
+
+def _banners(out: Path) -> dict[str, list[str]]:
+    """Every HTML page under `out`, with the words of each banner on it."""
+    return {
+        p.relative_to(out).as_posix(): re.findall(
+            r'<p data-export="banner"[^>]*>(.*?)</p>', p.read_text(encoding="utf-8"), re.S
+        )
+        for p in sorted(out.rglob("*.html"))
+    }
+
+
+@pytest.fixture(scope="module")
+def three_runs(tmp_path_factory):
+    """A console's data folder holding the runs `THREE` names, none anchored, and their keys."""
+    from onetrace_console import demo_store
+    from onetrace_console.config import Config
+    from onetrace_console.folder_load import deliver_one
+    from onetrace_console.store import Store
+
+    _require_installed()
+    root = tmp_path_factory.mktemp("three-runs")
+    demo_store._record_specs(root, [s for s in demo_store.runs() if s.folder in THREE], None)
+    config = Config(sign_in={**Config().sign_in, "enabled": False})
+    store = Store(root / "source" / "store")
+    held = []
+    for folder in THREE:
+        got = deliver_one(root / demo_store.RUNS_DIRNAME / folder, store, config)
+        assert got.run is not None, got.refused
+        held.append(got.run.key)
+    return root / "source", held
+
+
+def test_the_banner_holds_for_three_runs_of_two_pipelines_one_unsigned_none_anchored(three_runs, tmp_path, examined):
+    from onetrace_console.export_static import export
+
+    source, keys = three_runs
+    out = tmp_path / "out"
+    export(source, keys, out)
+    #: What the export holds, read from its own Runs page: the case the old words were false for.
+    page = (out / "runs.html").read_text(encoding="utf-8")
+    rows = re.findall(
+        r'<tr data-run="[^"]*" data-key="([0-9a-f]{64})">.*?</td><td[^>]*><a href="pipeline-[^"]*">([^<]+)</a></td>',
+        page,
+        re.S,
+    )
+    answers = {
+        of: re.findall(rf'<dd data-answer="{of}"><[^>]* data-state="([^"]*)"', page) for of in ("signed", "anchored")
+    }
+    assert sorted(key for key, _ in rows) == sorted(keys) and len(rows) == 3
+    assert len({pipeline for _, pipeline in rows}) == 2, rows
+    #: Two signed, with a key this console is given no trust file for, and one unsigned.
+    assert sorted(answers["signed"]) == ["signed-untrusted", "signed-untrusted", "unsigned"]
+    assert answers["anchored"] == ["not-anchored"] * 3
+    banners = _banners(out)
+    examined(len(banners), "exported pages read for the banner's claims")
+    assert len(banners) > len(keys)
+    claimed = {rel: said for rel, found in banners.items() if (said := _claims(" ".join(found)))}
+    assert claimed == {}, f"{len(claimed)} of {len(banners)} pages: {next(iter(claimed.values()))}"
+    assert {rel: found for rel, found in banners.items() if found != [BANNER]} == {}
+
+
+def test_sabotage_the_old_banner_planted_in_an_export_is_caught_on_every_page(
+    three_runs, tmp_path, monkeypatch, examined
+):
+    import onetrace_console.export_static as ex
+
+    source, keys = three_runs
+    planted = re.sub(r">[^<]*</p>$", f">{OLD_BANNER}</p>", ex._BANNER_HTML)
+    monkeypatch.setattr(ex, "_BANNER_HTML", planted)
+    out = tmp_path / "out"
+    ex.export(source, keys, out)
+    banners = _banners(out)
+    examined(len(banners), "exported pages with the old banner planted")
+    assert banners
+    for rel, found in banners.items():
+        assert found == [OLD_BANNER], rel
+        assert _claims(found[0]) == ["two", "demo", "sample", "pipeline", "signed", "anchored", "keys"], rel
+
+
+def test_sabotage_each_claim_alone_is_caught(examined):
+    planted = [*_CLAIMS, "3", "66", "two", "sixteen"]
+    examined(len(planted), "words planted in the banner, one at a time")
+    assert _claims(BANNER) == []
+    for word in planted:
+        for written in (word, word.capitalize(), word.upper()):
+            assert _claims(f"{BANNER} It is {written}.") == [word], written
+
+
+def test_the_command_s_usage_and_seals_txt_do_not_call_it_a_demo_s_banner(exported, examined):
+    from onetrace_console.__main__ import USAGE
+
+    out, _files, _ = exported
+    start = USAGE.index("onetrace-console export-static")
+    entry = USAGE[start:].split("\n  onetrace-console ", 1)[0]
+    head = "".join(
+        line for line in (out / "SEALS.txt").read_text(encoding="utf-8").splitlines(True) if line.startswith("#")
+    )
+    examined(2, "the command's usage and the heading of SEALS.txt")
+    for text in (entry, head):
+        assert "banner" in text and not re.search(r"\bdemo\b", text, re.I), text

@@ -15,6 +15,7 @@ read from the run's stored check (`--json`). Nothing here infers a call the reco
 
 from __future__ import annotations
 
+from onetrace_console import chips
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.words import escape
 
@@ -77,8 +78,9 @@ def _rows_block(found: list[dict]) -> str:
     if not found:
         return f'<p data-auto="rows-none">{escape(ROWS_NONE)}</p>'
     items = "".join(
-        f'<li data-auto-row="{escape(_s(r.get("result")))}"><span class="pill {_TONE.get(r.get("result"), "neu")}">'  # type: ignore[arg-type]  # a key that is None reads as the default
-        f"{escape(_s(r.get('result')))}</span> {escape(_s(r.get('name')))}"
+        f'<li data-auto-row="{escape(_s(r.get("result")))}">'
+        + chips.verifier(_s(r.get("result")), tone=_TONE.get(_s(r.get("result")), "neu"))
+        + f" {escape(_s(r.get('name')))}"
         + (f' <span class="reason">— {escape(_s(r.get("detail")))}</span>' if _s(r.get("detail")) else "")
         + "</li>"
         for r in found

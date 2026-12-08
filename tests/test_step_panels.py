@@ -91,7 +91,9 @@ def test_step_2_s_memory_read_and_where_its_value_came_from(page, examined):
         "pzz-66-invoice-agent-good",
     ]
     assert {h for h, _b in writers} == {"1"}
-    chips = re.findall(r'<span class="pill [a-z]+" data-flag="[a-z-]+" title="([^"]*)">([^<]*)</span>', box.group(0))
+    chips = re.findall(
+        r'<span class="pill [a-z]+" data-flag="[a-z-]+" title="([^"]*)"[^>]*>([^<]*)</span>', box.group(0)
+    )
     words = {html.unescape(t): html.unescape(w) for t, w in chips}
     assert words[ml.AFTER_UNTRUSTED] == sp.FLAG_CHIPS[ml.AFTER_UNTRUSTED]
     assert words[ml.WRITTEN_BY_UNHELD] == sp.FLAG_CHIPS[ml.WRITTEN_BY_UNHELD]

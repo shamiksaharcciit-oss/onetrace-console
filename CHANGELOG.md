@@ -2,6 +2,263 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-09
+
+### Console 1.1 at a glance
+
+These are the release notes for console 1.1; every change is set out under Added, Changed and Fixed below. Its
+version and date are in the heading above.
+
+- **What 1.1 adds.** A run's fourth step, Decide, which makes a signed decision record with onetrace's own writer; the
+  Signed panel a decided run's page opens with; Flag for follow-up, a signed note of the console's own kept apart from
+  the run's decisions; and Follow-ups, the sidebar item and its page. Beside them: the chip glossary, a run's receipt
+  chain and its tracing and timing pages, a request's call tree, a long comparison's map, and the baseline chooser.
+- **Upgrading: the device key.** `onetrace-console init-store <store>` writes the store's device key, once. The
+  console no longer makes one at start, and with sign-in on it refuses to start on a store without one, saying "run
+  onetrace-console init-store first". Run init-store once on each store before its first start under 1.1. A store
+  that already holds a key starts as before. The whole note is under Changed.
+- **onetrace 0.11.** The console takes onetrace and onetrace-verify 0.11 (`>=0.11,<0.12`), and runs made with
+  onetrace 0.11 are in format 0.7. A decision record is onetrace 0.11's `onetrace-decision/0.1`.
+- **Windows: three known issues fixed.** A record shown as unreadable while another process replaced it; the
+  repository's tests that failed on Windows at 1.0.0, on Linux-only assumptions; and `requirements.lock` holding no
+  cffi hash for Python 3.14. Each is under Fixed, with the test that holds it.
+- **The `[azure]` extra is supported on Linux only in 1.1.**
+- **Known issue in 1.1: fixed in console 1.2.** With a onedoor decision export kept beside a run, records or
+  references holding non-ASCII text, such as "€/day cap", report a false digest_mismatch in the verifier's check of
+  decision references against the export: the verifier re-encodes the row with its non-ASCII characters unescaped,
+  while onedoor's export escapes them. The record is intact; the comparison is wrong. The decision itself and the
+  console's own Decisions panels are not affected.
+- **Known issue in 1.1: the static export and the trust file.** A static export shows signed runs as 'Signed, key not
+  trusted' even where the console trusts the key: the export doesn't read the trust file. It never shows more trust
+  than is real. Fixed in 1.2.
+- **Known issue in 1.1: the demo's folder on Windows.** On Windows with long paths off, start the demo from a folder
+  whose path is at most 100 characters long. The demo writes files with long names below that folder, and Windows
+  refuses a path over 259 characters.
+- **Known issue in 1.1: deciding with local accounts.** Local accounts, the default way to sign in, are viewers and
+  can't decide: the Decide page shows them its choices but refuses the press. To decide in 1.1, use a local console
+  without sign-in, or sign-in through Microsoft Entra ID with the admin role. Flagging a run for follow-up works with
+  local accounts. Fixed in 1.2: the page no longer offers the choices to someone who can't decide.
+- **Known issue in 1.1: changes made during an index rebuild.** With a PostgreSQL index, some changes made while
+  `onetrace-console index rebuild` runs can be missing from the Runs page, Jump to and search afterwards: a
+  comparison, a run moved to another team, and a run that arrives while the index is built for the first time. The
+  store keeps all of them. Running the rebuild again lists them, and `onetrace-console index check` names what is
+  missing. Fixed in 1.2.
+- **Known issue in 1.1: the static export refuses some stores.** After a run is moved to another team, a tokenizer is
+  picked, or a run is checked against an expectations file, `onetrace-console export-static` exports nothing from that
+  store. It says "the store holds what this export does not know how to filter" and names the folders. To export in
+  1.1, stop the console, copy its whole store root, delete the named folders from `store` in the copy, and run the
+  export with `ONETRACE_CONSOLE_STORE_ROOT` set to the copy. That export leaves out what those folders held, such as
+  the expectations check's results. The copy also holds the console's keys and accounts: delete the copy
+  afterwards. Fixed in 1.2.
+- **Known issue in 1.1: the Authorization page of a run not yet checked.** If a run's check didn't finish when the run
+  arrived, its own page says "This run has not been checked", but its Authorization page says "No authorization
+  records for this run", even for a run with gated steps. Don't read that as an answer: the record hasn't been
+  checked. Send the run to the console again. It is then checked, and the page lists its gated steps. Fixed in 1.2.
+- **Nothing sealed changes.** A page sealed before keeps its seal and is never drawn again.
+
+### Added
+
+- **Step 4 · Decide: a run's fourth step, and the signed decision it makes.** Every page of a run carries a fourth
+  step in its trail, Decide, leading to the run's Decide page (`runs/<key>/decide`). It asks what should happen with
+  the run, names the baseline a decision would be made against, and offers: flag it for follow-up (its own page,
+  below); close it out (stopped by policy, where a step was refused); mark it as benchmark (not offered for a run whose
+  step was refused); ask for a reading first; and run it again up to this step, drawn as planned and doing nothing.
+  Close out and benchmark each make onetrace's own decision record, `onetrace-decision/0.1`, with onetrace's own
+  writer: the run accepted, its reason naming the choice and the baseline. It is signed with the key the Settings
+  page's new Signing key card shows: a key the operator places in the store's folder as `decision-key.pem` (an
+  unencrypted Ed25519 key, PEM), or, on the demo's own build, the public demo key. A console with neither refuses to
+  decide, says so, and writes nothing. The record is kept in the store beside the run, apart from the run's received
+  record, never in it; it is read back with onetrace-verify's own reader before the press is reported done, and a
+  record changed after signing reads as not sound. A later decision is appended; nothing is edited. A fetched run
+  carries its decisions as `decisions/<n>.json`, so `onetrace-verify --deciders` naming the console's key reads the
+  decision in force, and `--require-accepted` holds. Deciding is held by the role that marks noise fields, and each
+  decision is an audit-log entry. A public console draws the page read-only and takes no press.
+- **The Settings page's Signing key card.** It says which key signs this console's decisions: "Demo key" on the
+  demo's own build (the key is public, so it shows a decision is unchanged, not who made it), "Your key" with a key in
+  the store's folder, with that key's id, or "No key", saying where a key goes. The page never takes a key; it is a
+  file the operator places.
+- **Signed: the panel a decided run's page opens with.** Under the trail, a run that has a decision record shows the
+  Signed panel: the last record's verdict and subject, who decided, the key and its chip (Demo key), when, the reason,
+  the rule that a later decision is appended and nothing is edited, and a link to the next run that needs attention,
+  in the Overview's attention order. The records are those the run was received with and those this console made with
+  Decide, each read back and checked with onetrace-verify's own reader, the key the Settings card shows being the one
+  key that may decide. A sound record by a key not trusted here says so and is not in force; a record that does not
+  hold is drawn as contradicting its record, naming the row that failed. The trail's step 4 reads "A signed decision";
+  on a page that isn't sealed it first says the decision in force ("Accepted · signed · demo key") or that none is,
+  linking to the panel, then, on every page, the way to the run's Decide page.
+- **Flag for follow-up: a run's page for flagging it, signed, kept apart from its decisions.** A run has a page,
+  `runs/<key>/follow-up`, where a person flags it: a title and the finding, both prefilled from what the run's page
+  says (the run it is compared with, the comparison's headline, where the first difference that matters is with the
+  noise fields set aside, the record's state), and a priority of the person's own (Low, Medium or High; Medium to
+  start). The page lists the run's flags, open or closed, each with who made it, when and which key signed it; an open
+  one can be closed with a note, which adds an entry and edits nothing. A flag is this console's own record, not a
+  decision about the run: onetrace's decision record has the verdicts accepted, rejected and reversed and nothing
+  else, and onetrace-verify reads every file in a run's decisions as one. So a flag is kept in the console's store,
+  `follow-ups/<run key>.json`, never in the run's record: it does not travel with the run, onetrace-verify does not
+  read it, and it never changes what onetrace-verify reads or the decision in force. The page says so under the form.
+  Each entry is signed when made with the key the Settings card shows and names the entry before it; read back, an
+  edited or unsigned entry is drawn as not reading sound and is not counted open, and a closing that doesn't read sound
+  closes nothing. With no key on the card, no flag is made. Who flagged is the name the console has for the request,
+  never typed in the form; with sign-in off, the page says so. Flagging is held by those who can compare runs, scoped
+  by the run's team, and each press is an audit-log entry. A public console draws the flags and takes no press.
+- **Follow-ups: the sidebar item, its count and the list of open flags.** The sidebar holds Follow-ups between
+  Incidents and Authorization, with a flag icon and the count of open flags in a dark round badge, 0 when none. As
+  with the Incidents count, it is drawn only where a store is read, so a sealed page shows the item and no count. The
+  page, `followups.html`, is drawn as asked, so a flag made a moment ago is listed: one row per open flag, newest
+  first, with its title (linking the run's Flag for follow-up page), the run, the priority, the baseline, who flagged
+  it, when, and a link to the run. With none open it says no run is flagged and where a flag is made. A note keeps
+  incidents apart: the rules raise them, and they have no open or closed state. The page is a viewer's route, scoped by
+  run, and an export writes it, so the sidebar's link resolves in a file.
+- **`onetrace-console init-store <store>` writes the store's device key, once, before the console first starts.**
+  Run it once per store, as a one-off job with the same image. It refuses a store that already holds a key (exit 1,
+  naming the store) and keeps that key, so a key in use is never replaced. Two runs started together against one
+  store: one writes the key, the other is refused.
+- **The deployment templates move to 1.2.** 1.0.1's notes said that templates and guides for Azure, AWS and Kubernetes
+  come with 1.1. They are not published in 1.1; they are planned for 1.2.
+- **The chip glossary.** One table holds the thirteen chips, each with its word, its icon, one of six colours and what
+  it means; the six colours are tokens of their own, light and dark, each pair reading at 4.5:1 or more. The Chip
+  glossary, a sidebar item after Settings, draws "What each chip means" from that table.
+- **A run's receipt chain** has a page of its own, linked from its receipt page: each receipt in the record's order
+  with its digest as the manifest gives it, the receipt it names as the one before it, and the verifier's rows for it as
+  written.
+- **A run's tracing and timing page.** A run's steps on one time line from the run's first start: each step's offset
+  and how long it took, from its receipt's own times and nothing else, each linked to its step page, with the app's
+  spans under it. A step with no times, or one whose end is before its start, says so and draws no bar. The
+  comparison page's section on the app's spans now states its rule for time: a time differs where one side took at
+  least 2 times as long as the other.
+- **A request drawn as a call tree on its origin page.** The request's first run at the root and, under each step
+  that called another service, the run it called, nested where it was called and linked to its page. Each link's
+  check is quoted from both sides as onetrace-verify wrote it, its NOT-RUN rows too. The gaps the record shows are
+  drawn as gaps, and the request's runs that no call reaches are named apart.
+- **A long comparison's map, and the side-by-side text diff.** A comparison of more than 20 steps has a map above its
+  step cards, one mark per step, each opening its row. A text diff draws Side by side in two columns from 1024 px, and
+  Inline below it, until the reader picks a view.
+- **The baseline chooser.** A run's unsealed page offers runs to compare it with, in a fixed order that is not a
+  ranking: the pipeline's benchmark; runs with the same recorded inputs at the first step; runs with near inputs,
+  where neighbours by input are on; then the nearest earlier runs of the pipeline. Each is offered once, with the
+  reason it is offered, from the record. A run whose records don't agree is never offered, and the page says how many
+  were left out.
+- **The AI reading on a run's page.** Where the comparison a run's page names has an explanation the console shows,
+  the page's AI reading card shows it: its model, its claims, and a foot saying it is never used in the finding or in
+  a decision, with the kinds of item it read. It is the comparison page's explanation, not a second one; a static
+  export shows none, and drawing the page starts no process.
+- **A step's page opens with its parts as tabs and its facts as a table.** Above the title, the run and the step's
+  place; the parts as tabs (Inputs and outputs, Store data, Spans, In other runs), each only where the page holds it;
+  and a first table of the step's facts: its instrument, its configuration's fingerprint, its kind and agent as the
+  receipt records them, and how it stands against the run it is compared with.
+- **The demo's invoice agent has example app spans** on its step pages, labelled as example data, as two other demo
+  pipelines already had.
+- **Each pipeline's memory is linked from its card on the Overview**, as "Memory across runs", wherever the pipeline
+  has a Memory tab.
+- **A run's receipt page names any file name Windows cannot hold**, on any host. A stored record's paths read on
+  Windows are refused as ingest would refuse them.
+
+### Changed
+
+- **The console no longer writes the device key at start; a store with no key is refused, naming `init-store`.**
+  Two replicas starting together each made a key, and the last to write it won. With sign-in on, a store with none is
+  now refused, and the refusal's first line says the fix: "run onetrace-console init-store first". Upgrading: a store
+  that has never held a device key needs `onetrace-console init-store <store>` once before its first start under 1.1.
+  A store that holds one starts as before. A console with sign-in off (the demo, the read-only demo, a local console)
+  reads no key and is unchanged. Every documented start on a fresh store, in the operator guide and in each runbook,
+  now runs init-store first, including a console started again after its volume was reset.
+- **The console depends on onetrace and onetrace-verify 0.11.** It took `onetrace==0.10.0` and
+  `onetrace-verify[crypto]==0.10.0`; it now takes `>=0.11,<0.12` of each, and `requirements.lock` holds 0.11.0 of
+  each by PyPI's sha256. onetrace 0.11 records format 0.7 (`stage-receipt/0.7`): such a run is taken in, stored as 0.7
+  and read as 0.6, as onetrace's rule for a later minor says. onetrace-explain 0.3.4 is the one that installs beside
+  it (0.3.3 asks for onetrace below 0.11). The demo's LangGraph extra takes onetrace-auto 0.11.0.
+- **Every chip is drawn from the glossary's table.** A chip says its row's word and takes its row's colour and icon;
+  what qualifies it (a count, the step, the run it is against) stands beside it in plain text, never in it: Changed vs
+  baseline is Differs with "vs baseline" beside it, Same in both is Same with "in both" beside it. The verifier's rows
+  say Pass, Fail and Not run. A run the check has not reached reads Not recorded, in grey. A step that stopped the run
+  reads Stopped by policy only where its receipt cites a decision or its reason is the approved plan's check; any
+  other refusal reads Couldn't check, with the step and the reason beside it.
+- **The trail gives each step its short line:** "Where runs first differ", "What the call recorded", "What it can
+  prove", and "A signed decision", each over the step's own line from the record.
+- **The finding card leads with the two recorded values,** in large type, the record's sentence under them.
+- **A record that does not hold up is trimmed to its red card:** the seal line once, one paragraph, and the incident
+  and "What changed?" folded under the run's full record.
+- **A comparison's main page leads as the Compare runs screen does:** a crumb back, "Compare runs", the two runs as
+  boxes A and B with Swap runs between them.
+- **Noise set aside on a pipeline's pages.** Where a pipeline marks noise fields, its first-differences card, its runs'
+  lines, its Drift page and First to leave each lead with the answer with the noise set aside, onetrace's own verdict
+  kept under it and named. A pipeline that marks no noise reads as before.
+- **First to leave counts from the run the reference was made from;** a run recorded before it is listed apart.
+- **Memory hops follow the lineage's edges,** and the panels under the graph list every run that wrote an equal value
+  earlier or read one later, at every hop setting.
+- **The Overview says what each count counts** where the same words stood beside different numbers.
+- **A page names a run's comparison from the record,** not from when the comparison was made, so two builds of one
+  store name the same run.
+- **The public demo's guide blocks come after the Overview's own sections.**
+- **The demo's Hermes Agent line says which Hermes Agent it was recorded on,** and that onetrace 0.11 needs Hermes
+  Agent 0.22.5 or later to record.
+- **The settings page's tone table is removed,** unused since chips come from the glossary's table.
+
+### Fixed
+
+- **A run that only read a value first written by a run that didn't hold up no longer wears that run's mark** on the
+  memory pages (1.0.1's known issue). It has an inherited flag of its own, "Inherited flag", on its writes at or after
+  the step where it read the flagged value; only a run whose own record fails wears "didn't hold up".
+- **A console started in a shell that also ran onetrace starts.** The SDK's own client variables, such as
+  `ONETRACE_CONSOLE_TOKEN`, are left to it: never read, never refused, and named at start, never by value.
+- **A pipeline's Noise fields page shows its Memory tab,** as its other pages do.
+- **The public demo ends on SIGTERM at any point** and leaves no temporary folder.
+- **PostgreSQL index: a run joining a pipeline no longer leaves the other runs' drift shown as current.** A pipeline's
+  drift is made from all its runs, so an arriving run changes it. With that pipeline chosen, the Runs page went on
+  drawing the earlier drift of the runs already there until the next index rebuild. Their rows now read "Not current
+  in the index" until that rebuild, and `index check` names them. A run that arrives during a rebuild no longer leaves
+  such rows in the new index.
+- **Memory: runs with one recorded time are no longer linked by it.** A write and a read in two runs can carry the same
+  time, most often on Windows, whose clock moves about every 16 ms. The Memory tab took the write as the earlier one.
+  It now links neither run to the other, as nothing recorded says which came first.
+- **A static export's banner is true of any runs.** `export-static` headed every page "Demo: two runs of a sample
+  pipeline, signed and anchored with test keys", whichever runs it exported. It now says the pages are a static copy,
+  and that nothing on them changes any run or record.
+- **Windows: a record is no longer shown as unreadable while another process replaces it.** Opening a file another
+  process is replacing fails with access denied for a moment on Windows, and a read named a good record unreadable. A
+  read now tries again within the same bound as a sharing violation; a record still denied at the bound is
+  unreadable, never busy. A record another process holds is waited for once per reading, not once per read. On a
+  Windows host, `tests/test_storage_windows.py::test_the_short_probe_finds_no_torn_read_and_no_error_but_busy` runs
+  the folder race probe and holds that no read is torn and no error but busy is seen. On any host, with Windows'
+  path taken: `tests/test_storage_windows.py::test_a_name_another_process_holds_is_tried_again_and_clears` (its
+  access-denied cases),
+  `tests/test_storage_windows.py::test_a_read_still_denied_past_the_bound_is_unreadable_never_busy`,
+  `tests/test_unreadable_record_rows.py::test_a_record_denied_access_is_the_same_named_row_on_both_hosts` and
+  `tests/test_busy_once.py::test_within_one_reading_a_busy_record_waits_the_bound_once`.
+- **Windows: a write to a file that is being read heavily gets through.** Windows refuses to replace a file while
+  another process reads it. The store tries again for 2 seconds, but it waited up to 50 ms between tries, so steady
+  readers could meet every one, and the write then failed with "Access is denied". It now tries every 2 ms. After 2
+  seconds it still raises Windows' own error, since a folder's permissions can give the same one.
+- **Windows: the repository's tests that failed on Windows at 1.0.0 now pass there.** They assumed a Linux host. The
+  Windows names test now reaches the laying out of a stored run on any host, giving the store each name through its
+  own writer rather than through ingest, which refuses it on Windows; the index fallback test expects the class a
+  closed port raises on each host (a connect timeout on Windows); the short probe is the record fix above; and the
+  sdist carries the 11 modules its tests import (below). The tests: `tests/test_materialise_windows_names.py`'s
+  `test_on_windows_each_case_is_refused_before_anything_is_written`, `test_on_linux_each_case_is_laid_out_as_before`
+  and `test_on_windows_checking_such_a_run_says_it_can_t_be_laid_out_naming_the_path`;
+  `tests/test_index_source.py::test_where_the_pages_fell_back_from_the_index_a_line_above_the_list_says_so[refused]`;
+  `tests/test_unreadable_record_rows.py::test_the_linux_case_turns_the_store_s_windows_path_off_on_a_windows_host`;
+  and `tests/test_sdist_tests_import.py::test_every_module_the_sdist_s_tests_import_is_in_it`.
+- **`requirements.lock` holds cffi's hashes for Python 3.14.** It pinned cffi 2.1.1's wheels for Python 3.12 and 3.13
+  only, so an install by hash on Python 3.14 found no hash for cffi. Its Linux and Windows wheels for 3.14 are pinned
+  now, each by the sha256 PyPI serves, in both copies of the lock.
+  `tests/test_pins.py::test_cffi_is_pinned_for_each_python_on_linux_and_windows` holds each wheel's hash, for Linux
+  and Windows and each Python, in each copy.
+- **The PostgreSQL tests sign in to a PostgreSQL that asks for a password.** Ten places in the index's tests handed a
+  connection's string on from psycopg's `ConnectionInfo.dsn`, which never holds the password. They now hand on the
+  string with it, and the index check gives libpq the run's password too, for each fix's older tests it runs.
+- **The Azure Blob check runs Azurite 3.38.0.** Azurite 3.37.0 took API versions up to 2026-06-06, and the pinned
+  azure-storage-blob sends 2026-10-06. A test holds that the Azurite pinned takes the version the pinned SDK sends.
+- **The sdist carries the modules its tests import.** It held each `tests/test*.py` and none of the 11 modules 124 of
+  them import, `tests/pg_cluster.py` and `tests/conftest.py` among them. MANIFEST.in now names each one.
+- **The browser tests have a check workflow of their own,** browser-check, on a clean hosted Linux machine with
+  Playwright installed by hash; it fails where any browser test skipped. One browser test without its marker now
+  carries it.
+- **Each check job gives itself 360 minutes,** and the public suite runs across processes. The Linux check fetches the
+  whole history, and the Windows check sets no stack timer unless one is asked for.
+- **1.0's "Where it was tested" says how the Azure Blob and index checks' first runs went.** It said each job runs
+  against its server; neither had run before 2026-12-02, and both failed then.
+
 ## [1.0.1] - 2026-12-02
 
 ### Console 1.0.1 at a glance
@@ -412,13 +669,18 @@ the image it starts, pinned by digest; these changes have not yet been run there
   the backend asks for the right conditions, not that a server keeps them. In CI, `storage-check.yml` runs it against
   SeaweedFS 4.54's S3 gateway.
 - **Azure Blob Storage:** the conformance suite in process against a fake of the service (`tests/azure_blob_fake.py`),
-  never against Azure. In CI, `storage-check.yml` runs it against Azurite 3.37.0.
+  never against Azure. In CI, `storage-check.yml` was to run it against Azurite 3.37.0. Its Azure Blob job first ran
+  on 2026-12-02, against 1.0.1, and failed: Azurite 3.37.0 refused the API version the pinned azure-storage-blob sends,
+  whatever the console did. Fixed in 1.1, which runs Azurite 3.38.0.
 - **The index (PostgreSQL):** in process against stand-in connections, and the rows' derivation without a database.
-  The tests that need PostgreSQL skip there; in CI, `index-check.yml` runs them against PostgreSQL 18.7, with the job
-  that checks each such fix's test fails before it.
+  The tests that need PostgreSQL skip there; in CI, `index-check.yml` was to run them against PostgreSQL 18.7, with
+  the job that checks each such fix's test fails before it. It first ran on 2026-12-02, against 1.0.1, and failed:
+  some of the tests handed a connection string on without its password, which CI's PostgreSQL asks for. So the index
+  had not passed against a live PostgreSQL in 1.0 or 1.0.1. Fixed in 1.1.
 - **Replicas:** in process, the coordination and audit lock against stand-ins (`tests/test_replica_pg.py`'s tests
   without a database, and a file lock standing for the database's in `tests/test_replica_audit.py`). Their PostgreSQL
-  tests run in CI in `index-check.yml` against PostgreSQL 18.7.
+  tests were to run in CI in `index-check.yml` against PostgreSQL 18.7; that job first ran on 2026-12-02 and failed, as
+  above.
 
 ## [0.9.1] - 2026-11-21
 

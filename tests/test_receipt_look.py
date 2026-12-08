@@ -244,9 +244,9 @@ def test_each_pill_takes_its_rungs_tone(tmp_path, examined):
     run, page = _receipt(pages, store, "signed-run")
     case = (pages / "runs" / run.key / "case.html").read_text(encoding="utf-8")
     ladder = dict(re.findall(r'<tr data-rung="([^"]+)" data-state="([^"]+)">', case))
-    pills = re.findall(
-        r'<span class="pill (\w+)">(.*?)</span>', re.search(r'<p data-section="pills">(.*?)</p>', page, re.S).group(1)
-    )
+    line = re.search(r'<p data-section="pills">(.*?)</p>', page, re.S).group(1)
+    pills = re.findall(r'<span class="pill (\w+)" data-chip="[^"]+"[^>]*>(.*?)</span>', line)
     examined(len(pills), "pills")
     assert [t for t, _ in pills] == [tones.tone(tones.RUNG, ladder[k]) for k in ("records-agree", "signed", "anchored")]
-    assert pills[1][1].startswith("Signed: ") and pills[2][1].startswith("Anchored: ")
+    #: Each rung's question is a plain label before its answer's chip.
+    assert re.findall(r'<span class="plain-label">([^<]*)</span>', line) == ["Records agree:", "Signed:", "Anchored:"]

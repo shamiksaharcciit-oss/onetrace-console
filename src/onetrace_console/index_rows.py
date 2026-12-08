@@ -116,7 +116,8 @@ def arrival(store, run_key: str, indexed: list[dict]) -> tuple[Rows, dict[str, l
     """The rows of one run just written to the store, read from its own record and from `indexed`, the entries of the
     runs the index already holds; never from the whole store. Its order and its pipeline's label come from `indexed`;
     what can't be had that way is marked `NOT_CURRENT` in its entry (always its drift). Also each indexed run whose
-    entry the arrival leaves not current, by key, with the parts. No rows where the store doesn't hold the run."""
+    entry the arrival leaves not current, by key, with the parts: each run of the pipeline it joins, for its drift, and
+    each run it arrived before, for its order. No rows where the store doesn't hold the run."""
     from onetrace_console import overview, run_index
 
     out: Rows = Rows()
@@ -132,6 +133,10 @@ def arrival(store, run_key: str, indexed: list[dict]) -> tuple[Rows, dict[str, l
     label = same[0]["pipeline_label"] if same else f"P{len(labels) + 1}"
     parts = ["drift"]
     others: dict[str, list[str]] = {e["key"]: ["order"] for e in later}
+    #: Joining a pipeline changes its drift report, made from the records of all its runs (a pipeline of one run has
+    #: none, and that run becomes its baseline): each run already in it has its place in the report marked.
+    for e in same:
+        others.setdefault(e["key"], []).append("drift")
     if not same and later:
         parts.append("pipeline_label")
         for e in later:

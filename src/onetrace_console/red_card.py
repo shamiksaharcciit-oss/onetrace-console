@@ -1,7 +1,8 @@
 """A run whose record does not hold up, on its "What changed" view, as screen 29 draws it: a red finding card, then
-"What the evidence establishes" as its table.
+"What the evidence establishes" as its table, its heading said once (the table's scroll label, which names its
+region at any width, is not shown under it).
 
-The card says what the page already says of such a record (`views.RUN_PLAIN`) and quotes each failing row the run's
+The card says it in one paragraph, its integrity line with its link to Proof, and quotes each failing row the run's
 incidents hold, in the report's own words (`incidents.Incident.quoted`), with its rule. The table is Proof's own, its
 rows in its order: each rung said of the record itself as Proof states it; each rung read from the record's contents
 says it is not shown, as this view withholds what it reads from the contents (`views.split`). Drawn before the seal.
@@ -29,6 +30,7 @@ CSS = """
   text-transform:uppercase;color:var(--bad-ink);background:var(--surface)}
 .shell .page section.finding-card.red .headline{margin:6px 0;font-size:var(--fs-h1);font-weight:600;color:var(--ink);
   background:var(--surface)}
+:is(.cp,.shell .page) section.finding-card.red p[data-scroll-label=red-evidence]{display:none}
 :is(.cp,.shell .page) section.finding-card.red [data-section=integrity]{margin:0 0 8px;padding:0;border:0;
   border-radius:0;background:none;color:var(--ink);font-weight:400}
 .shell .page section.finding-card.red .finding-quote>pre{margin:10px 0 0;padding:8px 10px;white-space:pre-wrap;
@@ -70,8 +72,6 @@ def _table(proof: str) -> str:
 def with_card(what: str, proof: str, state: str, raised) -> str:
     """`what`, a run's "What changed" view, with the card and the table where its integrity line was, that line inside
     the card under its headline, where its record does not hold up; as it is otherwise."""
-    from onetrace_console.views import RUN_PLAIN
-
     if state != "no" or 'data-section="red-finding"' in what:
         return what
     at = re.search(r'<p data-section="integrity"[^>]*>.*?</p>', what, re.S)
@@ -88,6 +88,6 @@ def with_card(what: str, proof: str, state: str, raised) -> str:
     card = (
         '<section class="finding-card red" data-section="red-finding">'
         f'<p class="card-tag">{escape(TAG)}</p><p class="headline">{escape(HEADLINE)}</p>'
-        f"{at.group(0)}<p>{escape(RUN_PLAIN['no'])}</p>{quoted}{_table(proof)}</section>"
+        f"{at.group(0)}{quoted}{_table(proof)}</section>"
     )
     return what[: at.start()] + card + what[at.end() :]

@@ -1,0 +1,21 @@
+# The Windows proof's cases, one pytest node id a line: the cases the Windows proof kit runs in a fresh clone on a
+# Windows PC (its repo proof), each parametrized case named on its own line. The windows-check job runs exactly these
+# and fails unless every one of them passed (tools/listed_ran.py); tests/test_windows_check_jobs.py pins the job to
+# this file and this file to the kit's list. Lines starting # and empty lines are not cases.
+tests/test_materialise_windows_names.py::test_on_windows_each_case_is_refused_before_anything_is_written[notes/NUL]
+tests/test_materialise_windows_names.py::test_on_windows_each_case_is_refused_before_anything_is_written[notes/con.txt]
+tests/test_materialise_windows_names.py::test_on_windows_each_case_is_refused_before_anything_is_written[notes/a:b.txt]
+tests/test_materialise_windows_names.py::test_on_windows_each_case_is_refused_before_anything_is_written[notes/trailing.]
+tests/test_materialise_windows_names.py::test_on_windows_each_case_is_refused_before_anything_is_written[notes/a<b.txt]
+tests/test_materialise_windows_names.py::test_on_windows_each_case_is_refused_before_anything_is_written[notes/RECEIP~1.JSO]
+tests/test_materialise_windows_names.py::test_on_linux_each_case_is_laid_out_as_before[notes/NUL]
+tests/test_materialise_windows_names.py::test_on_linux_each_case_is_laid_out_as_before[notes/con.txt]
+tests/test_materialise_windows_names.py::test_on_linux_each_case_is_laid_out_as_before[notes/a:b.txt]
+tests/test_materialise_windows_names.py::test_on_linux_each_case_is_laid_out_as_before[notes/trailing.]
+tests/test_materialise_windows_names.py::test_on_linux_each_case_is_laid_out_as_before[notes/a<b.txt]
+tests/test_materialise_windows_names.py::test_on_linux_each_case_is_laid_out_as_before[notes/RECEIP~1.JSO]
+tests/test_materialise_windows_names.py::test_on_windows_checking_such_a_run_says_it_can_t_be_laid_out_naming_the_path
+tests/test_index_source.py::test_where_the_pages_fell_back_from_the_index_a_line_above_the_list_says_so[refused]
+tests/test_unreadable_record_rows.py::test_the_linux_case_turns_the_store_s_windows_path_off_on_a_windows_host
+tests/test_storage_windows.py::test_the_short_probe_finds_no_torn_read_and_no_error_but_busy
+tests/test_unreadable_record_rows.py::test_a_record_the_store_cannot_read_is_its_own_row_and_no_page_fails[linux]

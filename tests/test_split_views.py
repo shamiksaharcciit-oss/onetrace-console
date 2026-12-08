@@ -144,10 +144,13 @@ def coverage_problems(kind: str, whole: str, what: str, proof: str) -> list[str]
         if views.key(part).startswith("#"):
             continue  # an empty anchor, which goes with its section
         html = plain(whole[part.start : part.end])
+        #: The page's title is on both views, unless the page draws the main tab's own lead ("Compare runs",
+        #: `compare_view.title_block`): then the title heads Proof alone, and the lead What changed alone.
+        lead = any(views.key(x) == "compare-title" for x in items)
         shared = (
             views.key(part) in both
             or part.tag == "footer"
-            or (part.tag == "h1" and n == next(i for i, x in enumerate(items) if x.tag == "h1"))
+            or (part.tag == "h1" and not lead and n == next(i for i, x in enumerate(items) if x.tag == "h1"))
         )
         wanted[html] += 2 if shared else 1
         names[html] = views.key(part)
@@ -422,7 +425,9 @@ def test_a_red_run_s_comparison_and_declined_chips_are_on_proof_only(built, exam
     assert set(found) == {"declined", "comparison"} and chips not in whole and chips in planted
     #: The record's own chip stays beside the title on both views (`record_pills.record_chip`): it is the record check's,
     #: not read from the record's contents.
-    bare = re.sub(r'<span class="pill [a-z-]+" data-chip="record">.*?</span>', "", _head(what).split("<ul")[0])
+    bare = re.sub(
+        r'<span class="pill [a-z-]+" data-title-chip="record"[^>]*>.*?</span>', "", _head(what).split("<ul")[0]
+    )
     assert chips in proof and 'class="chips"' not in what and 'class="pill' not in bare
     assert kept_problems(planted, what, proof, "Contradicts its record") == []
 

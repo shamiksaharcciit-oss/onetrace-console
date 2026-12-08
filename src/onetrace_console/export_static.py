@@ -9,14 +9,17 @@ listed. It is rendered by the console's own start-up render (`serve._render_star
 local mode, and each page is filled by the console's own `frame.fill`, exactly as `do_GET` serves
 it: no session, so the footer reads "Local mode". The stylesheet is the one `/static/console.css`
 serves, the fonts are the shipped files, and each run's `record.tar` is the delivery byte for
-byte (`ingest.bundle`). The scratch folder is removed afterwards.
+byte (`ingest.bundle`). Which key may decide is the source console's, read from the source store
+and carried into the scratch store without its private key (`decisions.carry_trust`), so a run's
+decision reads on its page as it is served. The scratch folder is removed afterwards.
 
 WHAT CHANGES, AND NOTHING ELSE
 ------------------------------
 - **The link rewrite:** every link, source and stylesheet URL written from the site's root
   (`/`, `/executions-all.html`, `/static/console.css`, `/runs/<key>/record.tar`, the fonts in the
   stylesheet) becomes relative to the file that holds it; `/` is the Overview, `home.html`.
-- **The banner,** in its settled words, as the first thing in every page's `<main>`.
+- **The banner,** the first thing in every page's `<main>`: the page is a static copy. One fixed text on every
+  export, whichever runs it holds, so it counts nothing and says nothing of how they are signed or anchored.
 - **A comparison's explanation panel** is drawn as its place only, as a public console draws it:
   a file can press nothing, so it carries no button and no script, and no explanation.
 - **The index's search box, "Other runs with the same inputs" and the benchmark mark's press** are
@@ -48,8 +51,12 @@ import shutil
 import tempfile
 from pathlib import Path
 
-#: "every page carries a banner", in its words, verbatim.
-BANNER = "Demo: two runs of a sample pipeline, signed and anchored with test keys. Install onetrace to record your own."
+#: The banner on every exported page. An export holds whichever stored runs were named, a reader's own among them, so
+#: the text must hold for any: no count, and no claim on whose the runs are or how they are signed or anchored.
+BANNER = (
+    "A static copy of pages from onetrace-console. You can browse it, but nothing on it changes any run or record. "
+    "Install onetrace to record your own runs."
+)
 #: Drawn with the skin's tokens, so the stylesheet the console serves is not changed for it.
 _BANNER_HTML = (
     '<p data-export="banner" style="margin:0;padding:10px 36px;'
@@ -103,7 +110,7 @@ _FINGERPRINT = re.compile(r"<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->"
 SEALS = "SEALS.txt"
 _SEALS_HEAD = (
     "# Each sealed page of this export: its path, the fingerprint the console serves it "
-    "with, and the fingerprint of this copy -- its links made relative, the demo banner "
+    "with, and the fingerprint of this copy -- its links made relative, the export's banner "
     "added, and sealed again, so the check the page prints matches this copy.\n"
     "# page  served  exported\n"
 )
@@ -194,6 +201,9 @@ _FIELD_LINKS = re.compile(r'<a href="\.\./runs/[0-9a-f]{64}/same-value\?[^"]*" d
 #: A step page's fold of links to the runs with the same value at each of an output's paths: drawn as asked by a
 #: console, so a file has none.
 _SAME_VALUE_FOLD = re.compile(r'<details data-fields="same-value">.*?</details>', re.S)
+#: The trail's step 4, Decide (`trail`, `decisions`): its page is drawn as asked by a console, so a file keeps the
+#: step's words, unlinked.
+_DECIDE_LINK = re.compile(r'<a href="decide">([^<]*)</a>')
 _NOISE_LINKS = re.compile(
     r' · <a href="pipelines/p[0-9]+/(?:noise|fields)" data-link="(?:noise|fields)">[^<]*</a>| <a href="\.\./pipelines/p[0-9]+/noise" data-noise="list">[^<]*</a>'
 )
@@ -231,6 +241,7 @@ def without_run_tools(page: str) -> str:
     page = _top_bar(page)
     page = _NOISE_LINKS.sub("", _NEAR_RUNS.sub("", _RUN_HERE.sub("", _SWAP_ASK.sub("", page))))
     page = _SAME_VALUE_FOLD.sub("", _FIELD_LINKS.sub(r"\1", page))
+    page = _DECIDE_LINK.sub(r"\1", page)
     #: A pipeline's Noise fields tab opens a page a console draws as asked (`pipeline_pages.tabs`).
     page = _NOISE_TAB.sub("", page)
 
@@ -303,7 +314,18 @@ def _scratch(source: Path, keys: list[str], into: Path):
     store_dir = source / "store"
     if not store_dir.is_dir():
         raise ExportError(f"no store at {store_dir}")
-    other = sorted(p.name for p in store_dir.iterdir() if p.name not in _STORE_PARTS)
+    from onetrace_console import decisions, follow_up
+
+    #: What Decide and Flag keep in the store beside the runs: the decision records, a folder per run
+    #: (`decisions.FOLDER`), copied for the listed runs only, so each goes with its run as a fetched record carries it;
+    #: the key they are signed with (`decisions.KEY_FILE`), never copied: which key may decide is read from the source
+    #: store, as the console serving it reads it, and carried into the scratch store (`decisions.carry_trust`) as its
+    #: kind, label and id only, so a run's page reads its decision as that console does; Decide's own scratch folder
+    #: (`decisions.MAKING`), never
+    #: copied; and the follow-ups (`follow_up.FOLDER`), a console's record kept apart from the run, which never travels
+    #: with it, so the export's Follow-ups page lists no flag.
+    known = _STORE_PARTS | {decisions.FOLDER, decisions.KEY_FILE, decisions.MAKING, follow_up.FOLDER}
+    other = sorted(p.name for p in store_dir.iterdir() if p.name not in known)
     if other:
         raise ExportError(f"the store holds what this export does not know how to filter: {other}")
     source_store = Store(store_dir)
@@ -324,6 +346,10 @@ def _scratch(source: Path, keys: list[str], into: Path):
         if mark.is_file():
             (into / "store" / "benchmarks").mkdir(exist_ok=True)
             shutil.copy2(mark, into / "store" / "benchmarks" / mark.name)
+        #: A listed run's decision records, which its record.tar carries as `decisions/<n>.json` (`ingest.bundle`).
+        made = store_dir / decisions.FOLDER / key
+        if made.is_dir():
+            shutil.copytree(made, into / "store" / decisions.FOLDER / key)
     listed = set(keys)
     digests = {source_store.get_run(k).declared_digest for k in keys}  # type: ignore[union-attr]  # each is held, above
     for p in sorted((store_dir / "noise").glob("*.json")) if (store_dir / "noise").is_dir() else ():
@@ -367,7 +393,12 @@ def _scratch(source: Path, keys: list[str], into: Path):
             target = into / "store" / "linked_checks"
             target.mkdir(exist_ok=True)
             shutil.copy2(p, target / p.name)
-    return Store(into / "store")
+    scratch = Store(into / "store")
+    #: The scratch folder is not the demo's own build and holds no key file, so its own reading would trust no key:
+    #: it takes the source console's, settled here from the source store (its own key, or the demo key on the demo's
+    #: own build, or none).
+    decisions.carry_trust(scratch, decisions.signing_key(source_store))
+    return scratch
 
 
 def export(source: Path, keys: list[str], out: Path) -> dict[str, str]:
@@ -439,6 +470,20 @@ def export(source: Path, keys: list[str], out: Path) -> dict[str, str]:
                 store=store,
             )
             files[settings_rel] = _page(settings_served.replace(b'href="/runs"', b'href="/runs.html"'), settings_rel)
+            #: The menu's Follow-ups item: drawn as asked by a console, so the export writes it once, from its own store.
+            from onetrace_console import followups_page
+
+            followups_served = fill(
+                followups_page.render(store).encode("utf-8"),
+                followups_page.PAGE,
+                onedoor=False,
+                user=None,
+                keys=False,
+                store=store,
+            )
+            files[followups_page.PAGE] = _page(
+                followups_served.replace(b'href="/runs"', b'href="/runs.html"'), followups_page.PAGE
+            )
         if any(f"{ERRORS_FILE}#".encode() in data for data in files.values()):
             files[ERRORS_FILE] = _page(errors_page(), ERRORS_FILE)
         css = STYLESHEET.lstrip("/")

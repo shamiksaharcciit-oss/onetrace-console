@@ -1595,6 +1595,16 @@ class Handler(BaseHTTPRequestHandler):
         if record:
             self._handle_record(record.group(1))
             return
+        decide_page = _DECIDE_PATH.fullmatch(rel)
+        if decide_page:
+            #: A run's Decide page (`decisions`), drawn as asked.
+            self._decide_page(decide_page.group(1))
+            return
+        follow_up_page = _FOLLOW_UP_PATH.fullmatch(rel)
+        if follow_up_page:
+            #: A run's Flag for follow-up page (`follow_up`), drawn as asked.
+            self._follow_up_page(follow_up_page.group(1))
+            return
         same_page = _SAME_VALUE_PATH.fullmatch(rel)
         if same_page:
             #: A run's pipeline's runs with the same value at one field (`field_pages`), drawn as asked.
@@ -1740,8 +1750,8 @@ class Handler(BaseHTTPRequestHandler):
         if rel == "search":
             self._handle_search()
             return
-        if rel in ("runs", "jump", "shortcuts"):
-            {"runs": self._handle_runs, "jump": lambda: _jump(self), "shortcuts": lambda: _shortcuts(self)}[rel]()
+        if rel in _DRAWN_AS_ASKED:
+            _DRAWN_AS_ASKED[rel](self)
             return
         if rel == "bisect":
             self._handle_bisect()
@@ -1971,6 +1981,24 @@ class Handler(BaseHTTPRequestHandler):
                     self._respond(403, b"missing or mismatched CSRF token\n", "text/plain")
                     return
                 self._handle_explain_setup(body)
+            elif split.path == "/decide":
+                #: A decision on a run (`decisions`), signed and appended next to it. A public console refused every
+                #: POST above, this one included.
+                if not self._enforce_role("POST", split.path):
+                    return
+                if not self._check_action_csrf(body=body):
+                    self._respond(403, b"missing or mismatched CSRF token\n", "text/plain")
+                    return
+                self._handle_decide(body)
+            elif split.path == "/follow-up":
+                #: A run flagged for follow-up, or a flag closed (`follow_up`): the console's own note, kept apart
+                #: from the run's record. A public console refused every POST above, this one included.
+                if not self._enforce_role("POST", split.path):
+                    return
+                if not self._check_action_csrf(body=body):
+                    self._respond(403, b"missing or mismatched CSRF token\n", "text/plain")
+                    return
+                self._handle_follow_up(body)
             elif split.path == "/noise":
                 #: A pipeline's noise fields marked or removed (`noise_pages`). A public console refused every POST
                 #: above, this one included.
@@ -3075,9 +3103,122 @@ class Handler(BaseHTTPRequestHandler):
             drawn = field_pages.same_value_page(store, run, params, public=self.config.public)
         self._respond(200, self._framed(drawn, f"runs/{key}/same-value", store), "text/html; charset=utf-8")
 
+    def _decide_page(self, key: str, status: int = 200, refused: str = "", made=None) -> None:
+        """A run's Decide page, framed as every page is; 404 where the run is not one this person can see."""
+        from onetrace_console import decisions
+
+        store = getattr(self, "_seen", None) or self.store
+        run = store.get_run(key)
+        if run is None:
+            self._respond(404, b"no such run\n", "text/plain")
+            return
+        with store.reading():
+            drawn = decisions.render(run, store, public=self.config.public, refused=refused, made=made)
+        self._respond(status, self._framed(drawn, f"runs/{key}/decide", store), "text/html; charset=utf-8")
+
+    def _handle_decide(self, body: bytes) -> None:
+        """One press on a run's Decide page: refused, saying why, where it cannot be made (`decisions.plan`); otherwise
+        the decision made and signed with the Settings card's key, recorded in the audit log, kept beside the run and
+        read back (`decisions`); for a benchmark, then the run's benchmark mark, as the run page's own press makes it;
+        then the run's pages drawn again, and the page, saying what was decided."""
+        from onetrace_console import decisions
+        from onetrace_console.signin import parse_signin_form
+
+        form = parse_signin_form(body) if body else {}
+        key = form.get("run", "")
+        store = getattr(self, "_seen", None) or self.store
+        run = store.get_run(key) if re.fullmatch(r"[0-9a-f]{64}", key) else None
+        if run is None:
+            self._respond(404, b"no such run\n", "text/plain")
+            return
+        choice = form.get("choice", "")
+        why = decisions.plan(run, store, form)
+        if why:
+            self._decide_page(key, 400, refused=why)
+            return
+        try:
+            prepared = decisions.prepare(store, run, choice, decided_by=self._principal())
+        except decisions.Refused as e:
+            self._decide_page(key, 400, refused=str(e))
+            return
+        #: Recorded before it is kept: where the audit log refuses the entry, nothing is kept.
+        if not self._audited("decision.made", run.key, {"choice": choice, "record": f"decisions/{prepared.n}.json"}):
+            return
+        try:
+            made = decisions.keep(store, run, prepared)
+        except decisions.Refused as e:
+            self._decide_page(key, 409, refused=str(e))
+            return
+        if choice == decisions.BENCHMARK:
+            from onetrace_console import benchmarks
+
+            if not self._audited("benchmark.marked", run.key, {"team": run.team, "note": False}):
+                return
+            benchmarks.mark(self.store, run, who=self._principal())
+            self._redraw_marked(run)
+        else:
+            _render_run_pages(run, self.store, self.store_root, self.config)
+        self._decide_page(key, 200, made=made)
+
+    def _follow_up_page(
+        self, key: str, status: int = 200, said: str = "", refused: str = "", form: dict | None = None
+    ) -> None:
+        """A run's Flag for follow-up page, framed as every page is; 404 where the run is not one this person can
+        see."""
+        from onetrace_console import follow_up
+
+        store = getattr(self, "_seen", None) or self._seen_view(key)
+        run = store.get_run(key) if store is not None else None
+        if run is None:
+            self._respond(404, b"no such run\n", "text/plain")
+            return
+        #: Drawn under the console's configuration, as a framed page is: the pipeline's name the title is prefilled
+        #: with is the one its pages draw (`pipeline_pages.name`).
+        with store.reading(), _rendering(self.config, store=self.store):
+            drawn = follow_up.page(run, store, public=self.config.public, said=said, refused=refused, form=form)
+        self._respond(status, self._framed(drawn, f"runs/{key}/follow-up", store), "text/html; charset=utf-8")
+
+    def _seen_view(self, key: str):
+        """The store, or this request's team's view, that holds the run `key` names; None where none does."""
+        return next((v for v in self._views() if v.get_run(key) is not None), None)
+
+    def _handle_follow_up(self, body: bytes) -> None:
+        """One press on a run's Flag for follow-up page: a flag made, or one closed, by the person the console has for
+        the request; recorded in the audit log, then the page again, saying what was done or why nothing was."""
+        from onetrace_console import follow_up
+        from onetrace_console.signin import parse_signin_form
+
+        #: The page's form sends its fields in the body; a client may name them in the query, as for /compare/check.
+        form = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+        form.update(parse_signin_form(body) if body else {})
+        key = form.get("run", "")
+        view = self._seen_view(key) if re.fullmatch(r"[0-9a-f]{64}", key) else None
+        run = view.get_run(key) if view is not None else None
+        if run is None:
+            self._respond(404, b"no such run\n", "text/plain")
+            return
+        by = self._signed_in_as() or follow_up.NO_SIGN_IN
+        action = form.get("action", "")
+        try:
+            if action == "flag":
+                flag = follow_up.add(view, run, form, by=by)
+                done = ("follow_up.flagged", {"priority": flag.priority, "n": flag.n}, follow_up.FLAGGED)
+            elif action == "close":
+                n = follow_up.parse_n(form.get("n", ""))
+                follow_up.close(view, run, n, form.get("note", ""), by=by)
+                done = ("follow_up.closed", {"n": n}, follow_up.CLOSED_SAID.format(n=n))
+            else:
+                raise follow_up.Refused("the page sends flag or close")
+        except follow_up.Refused as e:
+            self._follow_up_page(key, 400, refused=str(e), form=form if action == "flag" else None)
+            return
+        if not self._audited(done[0], key, done[1]):
+            return
+        self._follow_up_page(key, 200, said=done[2])
+
     def _noise_page(self, label: str, status: int = 200, said: str = "", refused: str = "") -> None:
         """A pipeline's noise fields page, framed as every page is; 404 where no pipeline has that label."""
-        from onetrace_console import noise_pages
+        from onetrace_console import noise_pages, run_index
         from onetrace_console.frame import fill
 
         store = getattr(self, "_seen", None) or self.store
@@ -3085,7 +3226,12 @@ class Handler(BaseHTTPRequestHandler):
         if pipeline is None:
             self._respond(404, f"no pipeline {label}\n".encode(), "text/plain")
             return
-        drawn = noise_pages.page(store, pipeline, public=self.config.public, said=said, refused=refused)
+        #: Drawn with the index the console last wrote, as a run's pages drawn alone are: the tabs read it for the
+        #: Memory tab, and without it this page alone left that tab out.
+        drawing = run_index.drawn_with() is None and self.store_root
+        index = run_index.read(self.store_root) if drawing else None
+        with run_index.drawing(index, run_index.written_at(self.store_root)) if index else contextlib.nullcontext():
+            drawn = noise_pages.page(store, pipeline, public=self.config.public, said=said, refused=refused)
         framed = fill(
             drawn.encode("utf-8"),
             f"pipelines/{pipeline.label.lower()}/noise",
@@ -3274,6 +3420,11 @@ class Handler(BaseHTTPRequestHandler):
         detail = {"team": run.team, "note": bool(note)} if which == "yes" else {}
         if not self._audited(event, run.key, detail, undo=undo):
             return
+        self._redraw_marked(run)
+        self._respond_json(200, {"run_key": run.key, "benchmark": which == "yes"})
+
+    def _redraw_marked(self, run) -> None:
+        """After a benchmark mark or its undo on `run`: the pages it changes drawn again."""
         #: The mark changes which run "What changed?" takes for the pipeline's later runs, and the
         #: badge wherever the run is listed: every page of the pipeline's runs is drawn again, and only
         #: the store's pages a mark changes (`render_all(marked=...)`), then the run index.
@@ -3289,7 +3440,6 @@ class Handler(BaseHTTPRequestHandler):
             if c.run_a in keys or c.run_b in keys:
                 _render_diff_page(c, self.store, self.store_root, public=self.config.public, config=self.config)
         _render_marked_pages(run, same, self.store, self.store_root, self.config)
-        self._respond_json(200, {"run_key": run.key, "benchmark": which == "yes"})
 
     def _handle_expectations(self, query: dict[str, list[str]], body: bytes) -> None:
         """ "Check against an expectations file" on a local console (`expectations_after`): the run
@@ -3763,6 +3913,9 @@ _NOISE_PATH = re.compile(r"pipelines/(p[0-9]+)/noise")
 _FIELDS_PATH = re.compile(r"pipelines/(p[0-9]+)/fields")
 #: A run's runs with the same value at one field (`field_pages`), by the run's key.
 _SAME_VALUE_PATH = re.compile(r"runs/([0-9a-f]{64})/same-value")
+_DECIDE_PATH = re.compile(r"runs/([0-9a-f]{64})/decide")
+#: A run's Flag for follow-up page (`follow_up`), by the run's key.
+_FOLLOW_UP_PATH = re.compile(r"runs/([0-9a-f]{64})/follow-up")
 _RECORD_PATH = re.compile(r"runs/([0-9a-f]{64})/record\.tar")
 #: `t/<team>/<page>`: a team's name (`store.TEAM_NAME`), then the page; `t/<team>/` alone is the team's Overview.
 _TEAM_PREFIX = re.compile(r"t/([a-z][a-z0-9-]{0,62})/(.*)", re.S)
@@ -4455,16 +4608,14 @@ def main(
         )
         for name, limiter in signin_limiters(config, coordination).items():
             setattr(Handler, name, limiter)
-        #: The device key, made at first start beside the accounts.
-        from onetrace_console.device_cookie import ensure_key, read_key
+        #: The device key is written once by `onetrace-console init-store`, never at start: two consoles starting
+        #: together would each make one and sign with their own.
+        from onetrace_console.device_cookie import read_key
 
-        if coordination is None:
-            ensure_key(store_root / ACCOUNTS_DIRNAME)
-        elif read_key(store_root / ACCOUNTS_DIRNAME) is None:
-            #: A replica never makes the device key: two making it at once would each sign with its own.
+        if read_key(store_root / ACCOUNTS_DIRNAME) is None:
             print(
-                "refusing to start: with replicas, the device key must be there before the first replica starts\n"
-                "fix: run `onetrace-console admin device-key rotate` once against the store, then start the replicas",
+                "refusing to start: the store has no device key: run onetrace-console init-store first\n"
+                f"fix: run `onetrace-console init-store {store_root}` once against the store, then start the console",
                 file=sys.stderr,
             )
             return 1
@@ -4758,4 +4909,40 @@ def _shortcuts(handler) -> None:
 #: here, at the module's end, beside the console's other static files above.
 STATIC_FILES |= {
     f"/static/icons/{p.name}": p for p in sorted((Path(__file__).parent / "static" / "icons").glob("*.svg"))
+}
+
+
+def _followups(handler) -> None:
+    """Follow-ups (`followups_page`): the open flags on the runs this person's set holds, read as asked, so a flag made
+    a moment ago is listed."""
+    from onetrace_console import followups_page
+    from onetrace_console.frame import fill
+
+    with handler.store.reading():
+        listed = followups_page.render(handler._seen)
+    handler._respond(
+        200,
+        fill(
+            listed.encode("utf-8"),
+            followups_page.PAGE,
+            onedoor=bool(handler.config.extensions.get("onedoor")),
+            user=handler._signed_in_as(),
+            public=handler.config.public,
+            csrf=handler._session_csrf(),
+            setup_link=not handler.config.public,
+            store=handler.store,
+            team=handler._team_frame(),
+        ),
+        "text/html; charset=utf-8",
+    )
+
+
+#: The pages drawn as asked, each by its path under `pages/`: the Runs page, Jump to, the keys' page and Follow-ups.
+#: A table at the file's end, read by `do_GET` in the two lines that named the first three: the intake note
+#: (docs/intake.md) names this file's lines, and none of them moves.
+_DRAWN_AS_ASKED = {
+    "runs": Handler._handle_runs,
+    "jump": _jump,
+    "shortcuts": _shortcuts,
+    "followups.html": _followups,
 }

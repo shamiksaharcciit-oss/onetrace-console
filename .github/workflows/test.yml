@@ -25,7 +25,9 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2022]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'windows-2022' && 240 || 120 }}
+    # 360 on every runner, the most a GitHub-hosted job allows, as every job of every workflow here gives itself
+    # (tests/test_workflow_limits.py); each job's own time goes in the release report. The suite runs across processes.
+    timeout-minutes: 360
     defaults:
       run:
         shell: bash
@@ -62,13 +64,13 @@ jobs:
 
       - name: The suite
         run: >-
-          python -B -m pytest -p no:cacheprovider -p no:randomly
+          python -B -m pytest -p no:cacheprovider -p no:randomly -n auto
           --basetemp="$RUNNER_TEMP/test-bt" tests -rsxX
 
   browser:
     name: browser tests, ubuntu-24.04, Python 3.12
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 360
     defaults:
       run:
         shell: bash

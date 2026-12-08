@@ -17,6 +17,7 @@ of it, one mark a node, as `onetrace drift` reports it (`drift`, against the fir
 
 from __future__ import annotations
 
+from onetrace_console import chips
 from onetrace_console.words import escape
 
 COLUMN = "Against the first run"
@@ -127,9 +128,7 @@ def cell(entry: dict | None, first: bool) -> str:
         marks = ""
     else:
         marks = "".join(_svg(mark_of(v)) for _n, v in entry.get("nodes") or [])
-    lead = (
-        f'<span class="pill neu" data-mark="first" data-drift-first>{escape(FIRST_TO_LEAVE)}</span> ' if first else ""
-    )
+    lead = chips.label(FIRST_TO_LEAVE, attrs=' data-mark="first" data-drift-first') + " " if first else ""
     return (
         lead
         + (f'<span class="step-marks" data-drift>{marks}</span>' if marks else "")

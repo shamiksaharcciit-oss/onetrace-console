@@ -16,6 +16,9 @@ receipt does not say" is fixed text, all four lines.
 
 from __future__ import annotations
 
+from html import unescape
+
+from onetrace_console import chips
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.store import Store, StoredRun
 from onetrace_console.viewer.page import fingerprint_html
@@ -232,6 +235,12 @@ def _printed(run: StoredRun, store: Store) -> str:
     )
 
 
+#: Beside the chain head: the chain, receipt by receipt (`chain_page`).
+CHAIN_LINK = '<a href="chain.html" data-chain-link>The chain, receipt by receipt</a>'
+#: Beside when the run was recorded: its steps on a time line (`timing_page`).
+TIMING_LINK = '<a href="timing.html" data-timing-link>Its steps on a time line</a>'
+
+
 def _crumbs(run: StoredRun, store: Store) -> str:
     from onetrace_console.stage_pages import _crumbs as stage_crumbs
 
@@ -246,7 +255,7 @@ def render_receipt(run: StoredRun, store: Store, *, generated_at: str, anchored,
     """`anchored`, `signed` and `agree`: the run page's "Committed by a known time", "Signed by a
     known recorder" and "Records agree" rungs, from the same model; each pill takes its rung's
     tone by the one colour rule (neutral where no rung is given)."""
-    from onetrace_console import sealed, tones
+    from onetrace_console import sealed, tones, windows_names
     from onetrace_console.frame import fingerprint_covers
     from onetrace_console.render import _document, _recorded_of_declared
     from onetrace_console.stage_pages import _files, _read, _stage_name, _steps
@@ -274,15 +283,19 @@ def render_receipt(run: StoredRun, store: Store, *, generated_at: str, anchored,
     times = [t for s in steps for t in (s["receipt"].get("time") or {}).values() if isinstance(t, str)]
     recorded = span_html(min(times), max(times)) if times else "no time recorded"
     counts = _counts(run, store)
-    agreed = escape(_agree(run, store)) + (
+    agreed = _agree(run, store) + (
         f" · {counts[0]} of {counts[1]} checks" if counts else " · the check report could not be read"
     )
     anchor_state, anchor_said = _rung_said(anchored)
     signed_state, signed_said = _rung_said(signed)
 
     def pill(rung, words: str) -> str:
+        """A rung's question as a label, and its answer as the glossary's chip, what qualifies it beside."""
         tone = tones.tone(tones.RUNG, rung.state) if rung is not None else tones.TONE[tones.NOT_MADE]
-        return f'<span class="pill {tone}">{words}</span>'
+        question, answer = words.split(": ", 1)
+        #: The viewer's rung words come escaped for HTML (`_t`); the table is read in plain words, escaped once drawn.
+        answer = unescape(answer)
+        return chips.label(question + ":") + " " + chips.said(answer[:1].upper() + answer[1:], tone=tone)
 
     #: The chips keep the " · " between them: the line reads as one line, copied or read aloud.
     pills = " · ".join(
@@ -305,18 +318,22 @@ def render_receipt(run: StoredRun, store: Store, *, generated_at: str, anchored,
                     ]
                 ),
             ),
-            _row("chain-head", "Chain head", fingerprint_html(run.chain_head)),
+            _row("chain-head", "Chain head", fingerprint_html(run.chain_head) + " · " + CHAIN_LINK),
             _row("outputs", "Output files", escape(f"{matched} of {total} present and matching their receipts")),
             _row("model-stages", "Model stages", "<br>".join(model) or "none declared"),
             _row("authorization", "Authorization", "no authorization records"),
-            _row("recorded", "Recorded", f"{recorded} · {escape(_recorded_with(steps))}"),
+            _row("recorded", "Recorded", f"{recorded} · {escape(_recorded_with(steps))} · {TIMING_LINK}"),
             _row("signature", "Signature", signed_said),
             _row("anchor", "Anchor", anchor_said),
         )
     )
     body = (
         '<div class="cp" data-view="receipt">' + _crumbs(run, store) + f'<div class="title"><h1>{escape(TITLE)}</h1>'
-        f'<p data-section="pills">{pills}</p></div>' + sealed.failing_html() + fingerprint_covers() + '<div class="io">'
+        f'<p data-section="pills">{pills}</p></div>'
+        + sealed.failing_html()
+        + fingerprint_covers()
+        + windows_names.line_html(windows_names.unholdable(p for p, _k in run.listing))
+        + '<div class="io">'
         '<section data-section="facts">'
         + scroll_region(
             f'<table class="timeline" data-section="receipt">{rows}</table>', "The receipt, scrolls sideways", "receipt"

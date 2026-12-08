@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import re
 
+from onetrace_console import chips
 from onetrace_console.incidents import NOT_BUILT, RULE_TABLE_DIGEST, RULES, Incident, by_rule, derive, rule_table_digest
 from onetrace_console.store import Store
 from onetrace_console.viewer.page import fingerprint_html, fingerprints_in_text
@@ -102,7 +103,7 @@ def rule_chip(rule_id: str) -> str:
     from onetrace_console import tones
 
     words = RULE_CHIP.get(rule_id, rule_id)
-    return f'<span class="pill {tones.tone(tones.INCIDENT, rule_id)}">{escape(words)}</span>'
+    return chips.said_or_label(words, tone=tones.tone(tones.INCIDENT, rule_id))
 
 
 def _raised_at(incident: Incident, store: Store) -> str:
@@ -388,8 +389,11 @@ def render_incident_page(incident: Incident, store: Store, *, generated_at: str)
                 '<ul class="seals">'
                 + "".join(
                     f'<li data-head-rung="{k}" data-state="{v}"><span class="q">{escape(template(names[k]))}</span> '
-                    f'<span class="pill {tones.tone(tones.RUNG, v)}">'
-                    f"{escape(template('rung.state.' + v.replace('-', '_')))}</span></li>"
+                    + chips.pill(
+                        chips.RUNG_WORD.get(v) or template("rung.state." + v.replace("-", "_")),
+                        tone=tones.tone(tones.RUNG, v),
+                    )
+                    + "</li>"
                     for k, v in answers.items()
                 )
                 + "</ul>"
@@ -537,7 +541,8 @@ def render_incidents(
             quiet.append(
                 f'<li data-group="{escape(rule.id, quote=True)}"><a href="{escape(rule_href(rule.id), quote=True)}">'
                 f"<code>{escape(rule.id)}</code></a> · {escape(rule.words[:1].upper() + rule.words[1:])} "
-                f'<span class="pill neu" data-chip="quiet">0 of {total}</span></li>'
+                + chips.label(f"0 of {total}", attrs=' data-quiet="quiet"')
+                + "</li>"
             )
             continue
         groups.append(

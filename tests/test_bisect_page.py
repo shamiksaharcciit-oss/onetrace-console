@@ -123,9 +123,15 @@ def test_the_change_at_run_k_is_found_exactly(changed_at_4, examined):
 
 
 def test_sabotage_arrival_order_finds_another_run(changed_at_4, monkeypatch, examined):
-    """Placed by when the console received them, the same runs give another answer: the clock is what holds k."""
+    """Placed by when the console received them, the same runs give another answer: the clock is what holds k. The
+    benchmark is placed first in both orders, since the page counts from the reference's run on (s-1 arrived fourth)."""
     store, runs, _ = changed_at_4
-    monkeypatch.setattr(bisect_page, "recorded_start", lambda run, st: (_received(run), run.received_at))
+
+    def received(run, st):
+        when = RECEIVED_FROM - timedelta(days=1) if run.key == runs[1].key else _received(run)
+        return when, when.isoformat()
+
+    monkeypatch.setattr(bisect_page, "recorded_start", received)
     examined(1, "the planted series")
     assert _left(_page(store, compute=False)) != runs[4].key
 

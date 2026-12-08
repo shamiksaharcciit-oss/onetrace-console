@@ -6,7 +6,7 @@
 #   python -m pip install --require-hashes -r requirements-demo-langgraph.lock
 #
 # then record with tools/record_langgraph_demo.py. LangGraph, langgraph-checkpoint and openai are the newest releases
-# within onetrace-auto 0.10.0's hooked ranges (langgraph >=1,<2; langgraph-checkpoint >=2,<5; openai >=1.40,<4); the
+# within onetrace-auto 0.11.0's hooked ranges (langgraph >=1,<2; langgraph-checkpoint >=2,<5; openai >=1.40,<4); the
 # rest is what they ask for in their own metadata, each the newest release every range allows. onetrace,
 # onetrace-verify and the verifier's crypto extra are pinned as requirements.lock pins them. Read from PyPI's JSON,
 # by name and version; none yanked.
@@ -87,15 +87,15 @@ langgraph-sdk==0.4.14 \
 langsmith==0.16.1 \
     --hash=sha256:6d7ca07f254839309b6f797062271f5447c25112eda0cec9a0e7606eef77d5ee \
     --hash=sha256:20f09ff3cc2c26dd0af94a1306c988e48e46bdea2268d8e24f63bfd54f10e6a8
-onetrace==0.10.0 \
-    --hash=sha256:3ebdd212fcff54ca22881c06f1122fba064ef0580366115871e9842e11646c84 \
-    --hash=sha256:c6eb7402a4982809b8d24608ee245857f5911a240127340cacc12e26e4301785
-onetrace-auto==0.10.0 \
-    --hash=sha256:14a80ceefc7eb80506d9a6d4552ab8602cec5db461be4c4d03443e24794d15f9 \
-    --hash=sha256:11b48942c4bb9e4cbb82a381dcb37afff81d4cd77e4e82a205e632eeee485de0
-onetrace-verify==0.10.0 \
-    --hash=sha256:cd857e1dda9b0f4c03572382fd36d9f1a2f4601cdbf96119ccfe31af2f9dd981 \
-    --hash=sha256:523f03b99a8dd91bcf3d04dfb20aceacabfa2517dcf4fcc0cfe1e343e67115f0
+onetrace==0.11.0 \
+    --hash=sha256:601492fddacd68eb97fdc32b5e5ed8999c600e11ef94e376455a27d3092ee85d \
+    --hash=sha256:600ff192c51314fe9c94d099e5a552f0227956598721491e7d1ee3b480abc00c
+onetrace-auto==0.11.0 \
+    --hash=sha256:8c59c44c0c50f690a6d5c4c115617976110d99fb3c8e3d94d0c06336f9299ef8 \
+    --hash=sha256:6c222d7620a04ea746ebe672c69103af91cfaefe6771f92b2189ae5ab0ef86e4
+onetrace-verify==0.11.0 \
+    --hash=sha256:dae5114e0f81489eec0138fcf4271b94b9d52396a6e68925d9ab40f50fb5581b \
+    --hash=sha256:a0d1985ca86b4d16c21bcd51f929d2a66aa123908430dcac509d15fb613b881b
 openai==3.58.0 \
     --hash=sha256:23b139676d0d43239209e94e13d3564c0a2b33d6ef3408e74bb1fece98e66d7d \
     --hash=sha256:8b9f4a166d6860a04f26e34de0ae9aa3f267cbe6da2df4ad7d4cfa8483f540b2

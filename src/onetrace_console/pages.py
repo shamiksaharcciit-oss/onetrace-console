@@ -25,7 +25,7 @@ import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from onetrace_console import __version__
+from onetrace_console import __version__, chips
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.checks import COULD_NOT_CHECK, REPEAT_COMMAND
 from onetrace_console.preview import label
@@ -245,15 +245,41 @@ def _rung_of(model, key: str):
     return rung
 
 
-def latest_as_candidate(run: StoredRun, store: Store):
-    """The most recently stored comparison in which `run` is the candidate,
-    by its `ran_at` read as a time, a tie going to the lower comparison key -- the Comparisons
-    index's own order (`render._newest_first`). A comparison in which the run is the baseline
-    never counts. None where there is none."""
-    from onetrace_console.render import _newest_first
+def from_the_record(run: StoredRun, store: Store):
+    """The order a page takes the comparisons of `run` in when it names one: read from the record, never from when a
+    comparison was made (`ran_at`, to the second, and a tie to a key that hashes the runs' timestamps would let two
+    builds of one store name different runs). By the runs' own recorded starts: the other run that started nearest
+    before this one first, then those after it, nearest first, then those whose record gives no start; each tie to
+    the other run's id, then to the comparison's key (two comparisons of the same two runs name the same run)."""
+    from onetrace_console.overview import ran_at
+    from onetrace_console.render import _held
+    from onetrace_console.words import _instant
 
+    mine = _instant(ran_at(run))
+    starts: dict[str, tuple] = {}
+
+    def start(key: str) -> tuple:
+        if key not in starts:
+            other = _held(store, key)
+            starts[key] = (_instant(ran_at(other)), other.run_id) if other is not None else (None, key)
+        return starts[key]
+
+    def place(c) -> tuple:
+        when, other_id = start(c.run_b if c.run_a == run.key else c.run_a)
+        if mine is None or when is None:
+            return (2, 0.0, other_id, c.key)
+        gap = (mine - when).total_seconds()
+        return (0, gap, other_id, c.key) if gap >= 0 else (1, -gap, other_id, c.key)
+
+    return place
+
+
+def latest_as_candidate(run: StoredRun, store: Store):
+    """The stored comparison in which `run` is the candidate that its pages are marked from, chosen from the record
+    (`from_the_record`): against the baseline that started nearest before it. A comparison in which the run is the
+    baseline never counts. None where there is none."""
     mine = [c for c in store.comparisons() if c.run_b == run.key]
-    return min(mine, key=_newest_first) if mine else None
+    return min(mine, key=from_the_record(run, store)) if mine else None
 
 
 def _strict_diff_report(comparison, store: Store):
@@ -510,6 +536,14 @@ def _comparisons_of(run: StoredRun, store: Store, picked=None) -> str:
     )
 
 
+def _baseline_picker(run: StoredRun, store: Store) -> str:
+    """The run's baseline picker (`baseline_picker`), on its unsealed page only."""
+    from onetrace_console import baseline_picker
+    from onetrace_console.frame import rendering_public
+
+    return baseline_picker.section(run, store, public=rendering_public())
+
+
 def _run_name(key: str, store: Store) -> str:
     other = store.get_run(key)
     return other.run_id if other is not None else key[:12]
@@ -547,10 +581,12 @@ def _compared_page(run: StoredRun, store: Store, generated_at: str, *drawn: str)
         + run_strip.html(run, store, picked)
         + step_panel.html(run, store, picked)
         #: The AI reading card, apart from the record: whether Explain is set up, and on a local console its way.
-        + ai_card.html(store, public=rendering_public())
+        + ai_card.html(store, public=rendering_public(), comparison=picked)
         + next_bar.html(run, store, picked)
         #: Under the Next bar, what the screen doesn't draw, kept whole in one fold (`full_record`).
-        + full_record.compared(sealed.compared_body(*drawn), _comparisons_of(run, store, picked))
+        + full_record.compared(
+            sealed.compared_body(*drawn), _baseline_picker(run, store) + _comparisons_of(run, store, picked)
+        )
     )
 
     #: The title names the run within the cap the page's own words keep (`words.named`).
@@ -582,9 +618,13 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
         model = _model(run, store, generated_at, folder)
         #: In the console's frame a graph node opens its stage page,
         #: a sibling file; the free file keeps the viewer's in-page `#step-N`.
+        from onetrace_console.chain_page import PAGE as CHAIN
+        from onetrace_console.chain_page import render_chain
         from onetrace_console.frame import _RENDERING
         from onetrace_console.receipt_page import RECEIPT, receipt_link, render_receipt
         from onetrace_console.stage_pages import render_stage_pages, stage_page
+        from onetrace_console.timing_page import PAGE as TIMING
+        from onetrace_console.timing_page import render_timing
 
         if _RENDERING.get() is not None:
             model = replace(
@@ -778,7 +818,9 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
         #: The sections no run screen draws, kept whole in one closed fold after what the screen draws.
         from onetrace_console import full_record
 
-        what, proof = full_record.fold(what), full_record.fold(proof)
+        red = state == "no"
+        what = full_record.fold(what, full_record.FOLDED + full_record.RED_FOLDED) if red else full_record.fold(what)
+        proof = full_record.fold(proof)
         #: The answer and authorization pages' tabs into the run page, at the view that holds them.
         answer = views.retarget(answer, what, proof, CASE, views.RUN_PROOF)
         authorization_head = authorization_list.without_head_tab(
@@ -801,7 +843,9 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
             ),
             CASE: fingerprint.seal(
                 fill_sealed(
-                    sealed.as_at(trail.with_ids_insert(what, trail.html(run, store, CASE, sealed=True)), generated_at),
+                    sealed.as_at(
+                        trail.with_ids_insert(what, trail.html(run, store, CASE, sealed=True)), generated_at, once=red
+                    ),
                     f"runs/{run.key}/{CASE}",
                     sealed_at=generated_at,
                     store=store,
@@ -849,6 +893,10 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                 ),
                 [run],
             ),
+            #: The run's receipt chain, receipt by receipt (`chain_page`), linked from its receipt page.
+            CHAIN: label(render_chain(run, store, generated_at=generated_at), [run]),
+            #: The run's steps on a time line, with their spans (`timing_page`), linked from its receipt page.
+            TIMING: label(render_timing(run, store, generated_at=generated_at), [run]),
             #: The run's memory, where its record holds store reads or writes (`memory_view`).
             **_memory_page(run, store, generated_at, label),
             #: Labelled like the run's other pages: every page that shows a preview run says so.
@@ -903,7 +951,7 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                 AUTHORIZATION: render_authorization(run, generated_at=generated_at, case=CASE),
             }
     #: The trail on the run's pages that aren't sealed (its sealed ones carry theirs from sealing: `trail`).
-    from onetrace_console import trail
+    from onetrace_console import sealed, trail
     from onetrace_console.sealed import RUN_PAGES
 
     pages = {
@@ -912,6 +960,11 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
         else trail.with_ids(trail.insert(page, trail.html(run, store, name, sealed=False)))
         for name, page in pages.items()
     }
+    #: The run's page opens with its signed decision, straight under the trail, where it has one (`signed`).
+    if sealed.COMPARED in pages:
+        from onetrace_console import signed
+
+        pages[sealed.COMPARED] = signed.with_panel(pages[sealed.COMPARED], run, store)
     return RenderedExecution(run=run, pages=pages, verdict=run.check_verdict, repeat_command=REPEAT_COMMAND)
 
 
@@ -1031,16 +1084,21 @@ def verdict_pill(run, store) -> str:
         and verdicts.pipeline_of(run, store) is not None
         and verdicts.reference_record(verdicts.pipeline_of(run, store), store, compute=False) is not None
     ):
-        return f' <span class="pill neu" data-verdict-word="unchecked">{escape(verdicts.UNCHECKED)}</span>'
+        return (
+            " "
+            + chips.pill("Not checked", tone="neu", attrs=' data-verdict-word="unchecked"')
+            + f' <span class="note">{escape(verdicts.UNCHECKED)}</span>'
+        )
     got = verdicts.word_of(run, store)
     if got is None:
         return ""
     word, at = got
-    said = f"verdict: {word}" + (f" {at}" if at else "")
     #: Each verdict with the seal of the reference it was read against.
     seal = verdicts.seal_of(run, store)
-    return f' <span class="pill neu" data-verdict-word="{escape(word)}">{escape(said)}</span>' + (
-        f" {verdicts.against_html(seal)}" if seal else ""
+    return (
+        " "
+        + chips.reference(word, at, attrs=f' data-verdict-word="{escape(word)}"', tone="neu")
+        + (f" {verdicts.against_html(seal)}" if seal else "")
     )
 
 
@@ -1131,13 +1189,10 @@ def _short_line(run: StoredRun, store: Store) -> str:
 def rung_chip(state: str) -> str:
     """One of a run's answers as the runs list shows it: the rung state's words in its tone, `data-state` its state."""
     from onetrace_console import tones
-    from onetrace_console.viewer.page import escape as viewer_escape
     from onetrace_console.viewer.sentences import template
 
-    return (
-        f'<span class="pill {tones.tone(tones.RUNG, state)}" data-state="{state}">'
-        f"{viewer_escape(template('rung.state.' + state.replace('-', '_')))}</span>"
-    )
+    word = chips.RUNG_WORD.get(state) or template("rung.state." + state.replace("-", "_"))
+    return chips.pill(word, tone=tones.tone(tones.RUNG, state), attrs=f' data-state="{state}"')
 
 
 def runs_table(runs: list[StoredRun], store: Store) -> str:
@@ -1174,7 +1229,7 @@ def runs_table(runs: list[StoredRun], store: Store) -> str:
             f"<td>{viewer_escape(label.get(run.key, ''))}</td>"
             f'<td class="value">{time_html(ran) if ran else "not recorded"}</td>'
             f'<td class="value">{time_html(run.received_at)}</td>'
-            f"<td>{viewer_escape(got)}{(' ' + stopped) if (stopped := declined_chip(run)) else ''}</td>"
+            f"<td>{viewer_escape(got)}{(' ' + stopped) if (stopped := declined_chip(run, store)) else ''}</td>"
             #: Whether it closed and how it ended, as the run's head says it (`closing`).
             f'<td data-answer="closed" data-ending="{closing.state(run.ending)}">{closing.html(run.ending)}</td>'
             #: The kinds and agents a format 0.5 run records (`step_kinds`); empty for an earlier format.

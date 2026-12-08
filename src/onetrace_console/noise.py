@@ -294,3 +294,23 @@ def first_that_matters(f, comparison, store, fields: list[Field]) -> int | None:
         if not paths or not _noise_only(s, comparison, store, paths, f.annotations.get(s.stage)):
             return i
     return None
+
+
+def moved(comparison, store) -> tuple[str, list[str], str | None] | None:
+    """Where the pipeline's noise marks move a stored comparison's first difference: (the record's first differing step,
+    the fields marked noise under which it differs there, the step of the first difference that matters or None where
+    every difference is noise). None where nothing is marked, the pair is the same, or noise moves nothing."""
+    from onetrace_console import compare_view
+    from onetrace_console.render import read_diff
+
+    got = read_diff(comparison, store)
+    if got is None:
+        return None
+    f = compare_view.facts(got[0], got[1], comparison, store)
+    marked = compare_view._noise_first(f, comparison, store)
+    if marked is None or f.first is None or marked[2] == f.first:
+        return None
+    _pipeline, fields, at = marked
+    raw = f.steps[f.first].stage
+    paths = [x.path for x in fields_that_differ(f, comparison, store, fields) if x.step == raw]
+    return raw, paths, (f.steps[at].stage if at is not None else None)

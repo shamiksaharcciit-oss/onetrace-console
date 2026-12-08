@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from urllib.parse import quote
 
+from onetrace_console import chips
 from onetrace_console.words import escape, hidden_header
 
 PATH = "neighbours/setup"
@@ -201,7 +202,7 @@ def ladder_section(comparison, store) -> str:
             f'<td><code>{escape(r.step)}</code></td><td class="value">{_number(r.inputs)}{named_in}</td>'
             f'<td class="value">{_number(r.outputs)}{named_out}</td>'
             f'<td class="value">{escape(drop)}'
-            + (f' <span class="pill neu" data-largest>{escape(LARGEST)}</span>' if marked else "")
+            + (" " + chips.label(LARGEST, attrs=" data-largest") if marked else "")
             + f"</td><td data-facts>{facts}</td></tr>"
         )
     from onetrace_console.words import scroll_region

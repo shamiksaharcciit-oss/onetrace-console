@@ -88,7 +88,7 @@ def test_where_the_written_outcome_differs_both_are_shown_and_the_verifier_s_cou
     items = _items(_section(_pages(HERE / "reject" / "R107-batch-outcome-against-count", tmp_path)))
     examined(1, "a batch written PASS that the verifier reads FAIL")
     row = items["s.scores batch"]
-    assert row.startswith("FAIL s.scores batch") and "Checked during the run: PASS" in row and DIFFERS in row
+    assert row.startswith("Fail s.scores batch") and "Checked during the run: PASS" in row and DIFFERS in row
 
 
 def test_not_kept_the_written_result_stands_beside_the_verifier_s_not_run(tmp_path, examined):
@@ -98,7 +98,7 @@ def test_not_kept_the_written_result_stands_beside_the_verifier_s_not_run(tmp_pa
     section = _section(_pages(HERE / "accept" / "A67-expect-not-kept", tmp_path))
     row = _items(section)["expect s.low"]
     examined(1, "an expectation on a run that kept no outputs")
-    assert row.startswith("NOT-RUN expect s.low — the output was not kept")
+    assert row.startswith("Not run expect s.low — the output was not kept")
     assert "<the value is not kept> is outside [0, 5]" in row and DIFFERS in row
     assert "the result written during the run cannot be re-read" in _text(prose(CHECKED_NON_CLAIMS))
 

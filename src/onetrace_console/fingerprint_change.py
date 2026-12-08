@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from onetrace_console import chips
 from onetrace_console.words import escape
 
 if TYPE_CHECKING:
@@ -142,4 +143,4 @@ def section(runs, store, href) -> str:
 
 def mark(date: str) -> str:
     """The drift page's mark on the run where a change was first seen, with its date."""
-    return f' <span class="pill neu" data-fingerprint-mark="{escape(date, quote=True)}">{escape(MARK)} on {escape(date)}</span>'
+    return " " + chips.label(f"{MARK} on {date}", attrs=f' data-fingerprint-mark="{escape(date, quote=True)}"')

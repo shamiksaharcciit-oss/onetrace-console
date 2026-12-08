@@ -93,8 +93,11 @@ _ENGINE_CORE_ROW = re.compile(
 #: The same setting's field name, as the model-call record writes it and a step page shows it (the record's fields
 #: and its JSON): `engine.settings.engine_core`, vLLM's setting, whole. Not the word the scan guards, though a reading
 #: that splits words at "_" and "." finds it there, as the capture store's post-deploy check does; the check allows
-#: the same field name by the same pattern.
-ENGINE_CORE_FIELD = re.compile(r"(?<![A-Za-z0-9_.])engine\.settings\.engine_core(?![A-Za-z0-9_]|\.[A-Za-z0-9_])")
+#: the same field name by the same pattern. With it, the field's three members as a step page lists its paths
+#: (`.source`, `.status`, `.value`), and no other.
+ENGINE_CORE_FIELD = re.compile(
+    r"(?<![A-Za-z0-9_.])engine\.settings\.engine_core(?:\.(?:source|status|value))?(?![A-Za-z0-9_]|\.[A-Za-z0-9_])"
+)
 
 
 #: The one distribution name holding the word that a page shows as a record lists it: a hooked library in a run's

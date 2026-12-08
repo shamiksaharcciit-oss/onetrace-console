@@ -40,6 +40,7 @@ in more places, not fewer -- it costs one line.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,3 +96,39 @@ def summary_lines() -> list[str]:
     total = sum(r.count for r in RECORDS)
     lines.append(f"  {total:>6}  total items examined across {len(RECORDS)} reports")
     return lines
+
+
+#: The tests held to the rule one by one, each failing where it passed and recorded nothing: the Windows proof's
+#: cases, the list the windows-check job runs (one pytest node id a line). Every other test is held only by the
+#: summary's line. The public export carries the list too; where it is absent (an sdist, which takes the tests but
+#: not tools/), no test is held.
+LISTED_FILE = Path(__file__).resolve().parent.parent / "tools" / "windows_proof_tests.txt"
+_listed: frozenset[str] | None = None
+
+
+def listed_ids() -> frozenset[str]:
+    """The node ids in `LISTED_FILE`, read once; none where it is absent."""
+    global _listed
+    if _listed is None:
+        try:
+            lines = LISTED_FILE.read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError:
+            lines = []
+        _listed = frozenset(s.strip() for s in lines if s.strip() and not s.lstrip().startswith("#"))
+    return _listed
+
+
+def held_to_record(nodeid: str, report, listed=None) -> None:
+    """Turn a listed test's passing call report into a failure where it recorded nothing it examined. Read in the
+    process that ran the test, a worker under xdist, where its records are (`RECORDS`)."""
+    if report.when != "call" or not report.passed:
+        return
+    if nodeid not in (listed_ids() if listed is None else listed):
+        return
+    if any(r.nodeid == nodeid for r in RECORDS):
+        return
+    report.outcome = "failed"
+    report.longrepr = (
+        f"{nodeid} passed but examined nothing: it is on the Windows proof's list ({LISTED_FILE.name}), and each test "
+        "there records what it examined through the `examined` fixture (tests/examined.py)."
+    )

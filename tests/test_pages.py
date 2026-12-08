@@ -69,11 +69,16 @@ def test_both_pages_render(execution):
     #: And one stage page per step.
     stages = {n for n in execution.pages if re.fullmatch(r"stage-\d+\.html", n)}
     #: And the run receipt.
+    from onetrace_console.chain_page import PAGE as CHAIN
     from onetrace_console.receipt_page import RECEIPT
     from onetrace_console.sealed import COMPARED
+    from onetrace_console.timing_page import PAGE as TIMING
 
-    #: And the run's unsealed page (`sealed`).
-    assert stages and set(execution.pages) == {ANSWER, CASE, RUN_PROOF, AUTHORIZATION, RECEIPT, COMPARED} | stages
+    #: And the run's unsealed page (`sealed`), and its receipt chain (`chain_page`).
+    assert (
+        stages
+        and set(execution.pages) == {ANSWER, CASE, RUN_PROOF, AUTHORIZATION, RECEIPT, COMPARED, CHAIN, TIMING} | stages
+    )
     for name, html in execution.pages.items():
         assert html.startswith("<!doctype html>") or html.lstrip().startswith("<!"), name
         #: The authorization page links the console's stylesheet, and

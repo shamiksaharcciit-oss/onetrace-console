@@ -139,6 +139,23 @@ def _on_windows() -> bool:
     return os.name == "nt"
 
 
+def unholdable_here(run: StoredRun) -> str:
+    """On Windows, why the run's paths can't be written here as files: the first path ingest's own Windows check
+    refuses (`ingest._unholdable`), named, with the rule; "" elsewhere, and for a run whose paths Windows can hold.
+    Asked wherever a stored run's paths become files (`materialise`, and the copy a decision is made in), never as a
+    record is read: a store written on another host can hold such a name, since ingest asks Windows' rules only on
+    Windows, and writing it would reach a device (`notes/NUL`, the null device) or a name Windows changes."""
+    if not _on_windows():
+        return ""
+    from onetrace_console.ingest import _unholdable
+
+    for path, _key in run.listing:
+        said = _unholdable(path)
+        if said:
+            return f"the stored path {path!r} {said}"
+    return ""
+
+
 def materialise(run: StoredRun, store: Store, dest: Path) -> Path:
     """Write a stored run back to disk, byte for byte, so the verifier can read it.
 
@@ -146,16 +163,10 @@ def materialise(run: StoredRun, store: Store, dest: Path) -> Path:
     folder. The bytes come from the store's objects, verified on the way out by `get`.
     """
     dest = Path(dest)
-    if _on_windows():
-        #: On Windows, a name ingest's own Windows check refuses (`ingest._unholdable`) is refused here too, before
-        #: anything is written: a store written on another host can hold one, since ingest asks Windows' rules only
-        #: on Windows, and writing it would reach a device or a name Windows changes. Said, never written.
-        from onetrace_console.ingest import _unholdable
-
-        for path, _key in run.listing:
-            said = _unholdable(path)
-            if said:
-                raise StoreError(f"the stored path {path!r} {said}")
+    #: On Windows, a name Windows can't hold is refused before anything is written. Said, never written.
+    said = unholdable_here(run)
+    if said:
+        raise StoreError(said)
     for path, key in run.listing:
         target = dest / path
         #: Never outside the run's own folder, whatever the listing says: a

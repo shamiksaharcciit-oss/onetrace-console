@@ -2,9 +2,9 @@
 Windows as elsewhere; and no page fails for one record.
 
 On Windows the folder store reads a record another process holds under a bounded wait, then says it is Busy
-(`storage._held_back`); a read denied access is unreadable at once. Once, a record still held when the wait ran out
-escaped as an error: Home and eleven other pages were drawn as failure pages, and the origin pages, drawn from the run
-index, were left out. The store names it now as it names an unreadable record (`store._UNREADABLE`).
+(`storage._held_back`); a read still denied access when the wait runs out is unreadable. Once, a record still held
+when the wait ran out escaped as an error: Home and eleven other pages were drawn as failure pages, and the origin
+pages, drawn from the run index, were left out. The store names it now as it names an unreadable record (`store._UNREADABLE`).
 """
 
 from __future__ import annotations
@@ -30,9 +30,22 @@ def _hostile(winerror: int) -> OSError:
 def _as_on(host: str, monkeypatch) -> None:
     from onetrace_console import storage
 
-    if host == "windows":
-        monkeypatch.setattr(storage, "_WINDOWS", True)
-        monkeypatch.setattr(storage, "BUSY_SECONDS", 0.05)
+    #: Each case sets the store's Windows path itself, so neither depends on the host it runs on.
+    monkeypatch.setattr(storage, "_WINDOWS", host == "windows")
+    monkeypatch.setattr(storage, "BUSY_SECONDS", 0.05)
+
+
+def test_the_linux_case_turns_the_store_s_windows_path_off_on_a_windows_host(monkeypatch, examined):
+    """On a Windows host the store's Windows path is on (`storage._WINDOWS`), and a read it cannot make is tried
+    again for `BUSY_SECONDS`: the [linux] case turns it off, as the [windows] case sets its own, so its assertion
+    holds on either host."""
+    from onetrace_console import storage
+
+    monkeypatch.setattr(storage, "_WINDOWS", True)
+    monkeypatch.setattr(storage, "BUSY_SECONDS", 2.0)
+    _as_on("linux", monkeypatch)
+    examined(1, "the [linux] case, as on a Windows host")
+    assert storage._WINDOWS is False
 
 
 def _unreadable(monkeypatch, record: Path, winerror: int) -> None:

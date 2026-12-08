@@ -567,7 +567,7 @@ def test_every_count_on_the_incidents_page_equals_the_list_it_links_to(populated
         else:
             #: A rule that raised nothing: its row in the shared card says "0 of N".
             row = re.search(rf'<li data-group="{re.escape(rule_id)}">(.*?)</li>', page, re.S)
-            assert row and f'data-chip="quiet">0 of {runs_total}</span>' in row.group(1), rule_id
+            assert row and f'data-quiet="quiet">0 of {runs_total}</span>' in row.group(1), rule_id
         href = rule_href(rule_id)
         assert href in pages, f"{rule_id} links to {href}, which was not rendered"
         listed = pages[href]

@@ -31,8 +31,9 @@ CHECKED_HERE = "checked here: yes"
 NOT_CHECKED_HERE = "not checked on this page"
 DEMO_KEY_LINE = "The demo key signs every demo run: it shows the demo built this run, not who ran it."
 WITHHELD = "No verdict is shown: {said}"
-#: Under the headline: the first JSON output field that differs where the first difference that matters is.
-FIELD_LINE = "{step} · {path}: {a} in the baseline, {b} in this run"
+#: The card's large line, above the record's headline: the first JSON output field that differs where the first
+#: difference that matters is, this run's value and the baseline's, each as recorded; no total or ratio is said.
+VALUES_LINE = "{path}: {b} in this run, {a} in the baseline"
 NOT_IN_OUTPUT = "not recorded"
 #: Where the pair's pipeline marks noise fields: the two rows' labels.
 RAW_RECORD = "Raw record"
@@ -114,21 +115,24 @@ def first_field(comparison, store) -> tuple[str, str, str, str] | None:
     return None
 
 
-def _field_line(comparison, store) -> str:
+def _values_line(comparison, store) -> str:
+    """`VALUES_LINE` for the pair's first differing field, in large type: this run's value in the bad tone, the
+    baseline's in the good one, each as recorded; "" where there is no such field."""
     from onetrace_console.words import named
 
     got = first_field(comparison, store)
     if got is None:
         return ""
     step, path, a, b = got
-    code = {
-        k: f'<code data-words="record">{named(v)}</code>'
-        for k, v in (("step", step), ("path", path), ("a", a), ("b", b))
+    marks = {
+        "@P@": f'<code data-words="record" title="{escape(step, quote=True)}">{named(path)}</code>',
+        "@B@": f'<b class="value-run" data-words="record">{named(b)}</b>',
+        "@A@": f'<b class="value-base" data-words="record">{named(a)}</b>',
     }
-    line = escape(FIELD_LINE.format(step="@S@", path="@P@", a="@A@", b="@B@"))
-    for key, mark in (("step", "@S@"), ("path", "@P@"), ("a", "@A@"), ("b", "@B@")):
-        line = line.replace(mark, code[key], 1)
-    return f'<p class="finding-field" data-finding="field">{line}</p>'
+    line = escape(VALUES_LINE.format(path="@P@", a="@A@", b="@B@"))
+    for mark, part in marks.items():
+        line = line.replace(mark, part, 1)
+    return f'<p class="finding-values" data-finding="values">{line}</p>'
 
 
 def _signed_demo(run, store) -> str | None:
@@ -230,9 +234,10 @@ def render(comparison, store, *, on_page: bool, up: str) -> str:
         headline = short_headline(comparison, store)
         if headline:
             shown = re.sub(r"`([^`]*)`", lambda m: f"<code>{escape(m.group(1))}</code>", escape(headline))
+            #: Above it, in large type, the first field that differs where the difference that matters is, and its
+            #: two recorded values; the record's headline under it, in body type.
+            parts.append(_values_line(comparison, store))
             parts.append(f'<p class="headline" data-finding="headline"><a href="{here}#compare-first">{shown}</a></p>')
-            #: Right under it, the first field that differs where the difference that matters is, and its values.
-            parts.append(_field_line(comparison, store))
         parts.append(_first(comparison, store, on_page, up))
         got = read_diff(comparison, store)
         kind = first_kind.line(got[0], comparison, store) if got is not None else ""
@@ -279,7 +284,11 @@ CSS = """
 .cp section.finding-card .card-tag .note{display:block;font-size:var(--fs-small);color:var(--ink-muted);
   background:var(--surface)}
 .cp section.finding-card .headline{font-size:20px;font-weight:600;line-height:1.3;margin:6px 0}
-.cp section.finding-card .finding-field{margin:2px 0 8px}
+.cp section.finding-card .finding-values{font-size:20px;font-weight:600;line-height:1.3;margin:6px 0 2px}
+.cp section.finding-card .finding-values code{font-size:var(--fs-body)}
+.cp section.finding-card .value-run{color:var(--bad-ink)}
+.cp section.finding-card .value-base{color:var(--ok-ink)}
+.cp section.finding-card .finding-values+.headline{font-size:var(--fs-body);font-weight:400;margin:0 0 8px}
 .cp section.finding-card .finding-row{border:1px solid var(--line);border-radius:var(--r-ctl);padding:8px 12px;
   margin:6px 0}
 .cp section.finding-card .finding-row.noise{background:var(--cc-bg);color:var(--cc-ink);border-color:var(--cc-ink)}

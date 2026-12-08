@@ -21,7 +21,7 @@ import pytest
 from onetrace_console.config import Config
 
 REPO = Path(__file__).resolve().parent.parent
-RELEASE = "1.0.1"
+RELEASE = "1.1.0"
 #: The package's own version: the next release, whose heading says "(not released)" until the release
 #: step drops it. Every other version's heading is plain.
 VERSION = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
@@ -149,7 +149,7 @@ CLAIMS_100: list = [
     (
         "The `[azure]` extra is supported on Linux only in 1.0",
         "extra",
-        "the `[azure]` extra is supported on Linux only in 1.0",
+        "the `[azure]` extra is supported on Linux only in 1.1",
     ),
     ("Signing in to PostgreSQL with a Microsoft Entra ID token", "option", "`index.auth` and `replicas.auth`"),
     ("A console behind a TLS-terminating load balancer", "option", "`tls_proxy.trusted`"),
@@ -411,9 +411,9 @@ CLAIMS_070: list = [
     ("A static export has no live Compare", "fix", None),
     ("CSRF values are compared in constant time", "fix", None),
 ]
-#: This release's (1.0.1): how the console's pages look and read, page by page. No entry is a feature, extra or option
+#: 1.0.1's, held as they were: how the console's pages look and read, page by page. No entry is a feature, extra or option
 #: the README must hold: each is a page as it is drawn, the release's wording, a fix, or its one known issue.
-CLAIMS: list = [
+CLAIMS_101: list = [
     ("What it changes.", "wording", None),
     ("A run's page", "page", None),
     ("A record that fails", "page", None),
@@ -441,7 +441,92 @@ CLAIMS: list = [
     ("A run's graph shown as a table", "fix", None),
     ("The hosted demo", "fix", None),
 ]
+#: This release's (1.1.0). The README's "What 1.1 adds" holds each feature and option, and "What 1.0 adds" the extra's
+#: limit; how a page is drawn, the demo's data, the fixes and the known
+#: issues need no words there.
+CLAIMS: list = [
+    ("What 1.1 adds.", "wording", None),
+    ("Upgrading: the device key.", "upgrade note", "A store that already holds a key starts as before."),
+    ("onetrace 0.11.", "pins", "`onetrace` 0.11.0 and `onetrace-verify` 0.11.0"),
+    ("Windows: three known issues fixed.", "fix", None),
+    (
+        "The `[azure]` extra is supported on Linux only in 1.1.",
+        "extra",
+        "the `[azure]` extra is supported on Linux only in 1.1",
+    ),
+    ("Known issue in 1.1: fixed in console 1.2.", "known issue", None),
+    ("Known issue in 1.1: the static export and the trust file.", "known issue", None),
+    ("Known issue in 1.1: the demo's folder on Windows.", "known issue", None),
+    ("Known issue in 1.1: deciding with local accounts.", "known issue", None),
+    ("Known issue in 1.1: changes made during an index rebuild.", "known issue", None),
+    ("Known issue in 1.1: the static export refuses some stores.", "known issue", None),
+    ("Known issue in 1.1: the Authorization page of a run not yet checked.", "known issue", None),
+    ("Nothing sealed changes.", "wording", None),
+    ("Step 4 · Decide", "feature", "- **Decide, the trail's fourth step:**"),
+    ("The Settings page's Signing key card.", "page", None),
+    ("Signed: the panel a decided run's page opens with.", "feature", "- **The Signed panel:**"),
+    ("Flag for follow-up", "feature", "- **Flag for follow-up:**"),
+    ("Follow-ups: the sidebar item", "feature", "- **Follow-ups:**"),
+    (
+        "`onetrace-console init-store <store>` writes the store's device key",
+        "option",
+        "- **The device key, written once:** `onetrace-console init-store <store>`",
+    ),
+    ("The deployment templates move to 1.2.", "wording", None),
+    ("The chip glossary.", "feature", "- **The chip glossary:**"),
+    ("A run's receipt chain", "feature", "- **A run's receipt chain:**"),
+    ("A run's tracing and timing page.", "feature", "- **Tracing and timing:**"),
+    ("A request drawn as a call tree on its origin page.", "feature", "- **A request's call tree:**"),
+    ("A long comparison's map, and the side-by-side text diff.", "feature", "- **A long comparison's map:**"),
+    ("The baseline chooser.", "feature", "- **The baseline chooser:**"),
+    ("The AI reading on a run's page.", "feature", "- **The AI reading on a run's page:**"),
+    ("A step's page opens with its parts as tabs", "page", None),
+    ("The demo's invoice agent has example app spans", "demo data", None),
+    ("Each pipeline's memory is linked from its card on the Overview", "page", None),
+    ("A run's receipt page names any file name Windows cannot hold", "page", None),
+    (
+        "The console no longer writes the device key at start",
+        "upgrade note",
+        "With sign-in on, the console no longer makes one at start, and refuses a store without one.",
+    ),
+    (
+        "The console depends on onetrace and onetrace-verify 0.11.",
+        "pins",
+        "it takes any 0.11 release of each, and its lock holds 0.11.0",
+    ),
+    ("Every chip is drawn from the glossary's table.", "page", None),
+    ("The trail gives each step its short line:", "page", None),
+    ("The finding card leads with the two recorded values,", "page", None),
+    ("A record that does not hold up is trimmed to its red card:", "page", None),
+    ("A comparison's main page leads as the Compare runs screen does:", "page", None),
+    ("Noise set aside on a pipeline's pages.", "page", None),
+    ("First to leave counts from the run the reference was made from;", "page", None),
+    ("Memory hops follow the lineage's edges,", "page", None),
+    ("The Overview says what each count counts", "page", None),
+    ("A page names a run's comparison from the record,", "page", None),
+    ("The public demo's guide blocks come after the Overview's own sections.", "demo data", None),
+    ("The demo's Hermes Agent line says which Hermes Agent it was recorded on,", "demo data", None),
+    ("The settings page's tone table is removed,", "page", None),
+    ("A run that only read a value first written by a run that didn't hold up", "fix", None),
+    ("A console started in a shell that also ran onetrace starts.", "fix", None),
+    ("A pipeline's Noise fields page shows its Memory tab,", "fix", None),
+    ("The public demo ends on SIGTERM at any point", "fix", None),
+    ("PostgreSQL index: a run joining a pipeline", "fix", None),
+    ("Memory: runs with one recorded time are no longer linked by it.", "fix", None),
+    ("A static export's banner is true of any runs.", "fix", None),
+    ("Windows: a record is no longer shown as unreadable", "fix", None),
+    ("Windows: a write to a file that is being read heavily gets through.", "fix", None),
+    ("Windows: the repository's tests that failed on Windows at 1.0.0", "fix", None),
+    ("`requirements.lock` holds cffi's hashes for Python 3.14.", "fix", None),
+    ("The PostgreSQL tests sign in to a PostgreSQL that asks for a password.", "fix", None),
+    ("The Azure Blob check runs Azurite 3.38.0.", "fix", None),
+    ("The sdist carries the modules its tests import.", "fix", None),
+    ("The browser tests have a check workflow of their own,", "fix", None),
+    ("Each check job gives itself 360 minutes,", "fix", None),
+    ('1.0\'s "Where it was tested" says how', "wording", None),
+]
 EARLIER = {
+    "1.0.1": CLAIMS_101,
     "1.0.0": CLAIMS_100,
     "0.9.1": CLAIMS_091,
     "0.9.0": CLAIMS_090,

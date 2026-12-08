@@ -32,6 +32,8 @@ def _sample(pattern: str) -> str:
         r"^runs/[0-9a-f]{64}/proof\.html$": "runs/" + "a" * 64 + "/proof.html",
         r"^runs/[0-9a-f]{64}/stage-[0-9]+\.html$": "runs/" + "a" * 64 + "/stage-0.html",
         r"^runs/[0-9a-f]{64}/receipt\.html$": "runs/" + "a" * 64 + "/receipt.html",
+        r"^runs/[0-9a-f]{64}/chain\.html$": "runs/" + "a" * 64 + "/chain.html",
+        r"^runs/[0-9a-f]{64}/timing\.html$": "runs/" + "a" * 64 + "/timing.html",
         r"^runs/[0-9a-f]{64}/memory\.html$": "runs/" + "a" * 64 + "/memory.html",
         r"^runs/[0-9a-f]{64}/call-[0-9]+(?:-[0-9]+)*(?:-(?:io|compare|decode|receipt))?\.html$": "runs/"
         + "a" * 64
@@ -51,6 +53,8 @@ def _sample(pattern: str) -> str:
         r"^pipelines/p[0-9]+/noise$": "pipelines/p1/noise",
         r"^pipelines/p[0-9]+/fields$": "pipelines/p1/fields",
         r"^runs/[0-9a-f]{64}/same-value$": "runs/" + "a" * 64 + "/same-value",
+        r"^runs/[0-9a-f]{64}/decide$": "runs/" + "a" * 64 + "/decide",
+        r"^runs/[0-9a-f]{64}/follow-up$": "runs/" + "a" * 64 + "/follow-up",
         r"^choose-p[0-9]+-[0-9a-f]{64}\.html$": "choose-p1-" + "a" * 64 + ".html",
         r"^policy/[^/]+\.html$": "policy/x.html",
         r"^policy-verdict-[\w-]+\.html$": "policy-verdict-x.html",

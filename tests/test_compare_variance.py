@@ -222,7 +222,7 @@ def variance_problems(
         )
         if len(marked) != 1 or not marked[0].startswith(f"{later} · ") or "First recorded change" not in marked[0]:
             out.append(f"the chip on {later}: {marked}")
-        elif "Changed after it" not in marked[0]:
+        elif f"{later} · Differs" not in marked[0]:
             out.append("the chip's stage lost its own verdict")
         section = re.search(r'<section data-section="settings-changed">.*?</section>', page, re.S).group(0)
         row = re.search(r'<tr data-setting="[^"]*"><td[^>]*>(.*?)</td>', section, re.S)

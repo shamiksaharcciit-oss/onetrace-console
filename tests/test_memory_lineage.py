@@ -98,7 +98,9 @@ def test_a_run_that_didn_t_hold_up_flags_its_write_and_later_reads_two_hops_on(e
     examined(len(found), "flagged entries")
     assert ml.WRITTEN_BY_UNHELD in found[("r0", "1", "write", "kv k0")]
     assert ml.READ_FROM_UNHELD in found[("r1", "1", "read", "kv k0")]
-    assert ml.READ_FROM_UNHELD in found[("r2", "1", "read", "kv k1")]
+    #: Two hops on, through r1, whose own record holds: an inherited flag, never "didn't hold up" (`INHERITED`).
+    assert found[("r2", "1", "read", "kv k1")] == {ml.READ_FROM_INHERITED}
+    assert found[("r1", "1", "write", "kv k1")] == {ml.INHERITED}
     assert "poison" not in " ".join(f for v in found.values() for f in v)
 
 

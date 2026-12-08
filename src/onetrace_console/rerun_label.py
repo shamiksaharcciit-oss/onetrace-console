@@ -16,6 +16,7 @@ marked a benchmark, and is never one of a benchmark's repeats.
 
 from __future__ import annotations
 
+from onetrace_console import chips
 from onetrace_console.words import escape
 
 MARK_ROW = "re-run mark"
@@ -93,7 +94,7 @@ def pill(label: dict | None) -> str:
     """A list's label for the run, "" for a run that is neither."""
     if not label:
         return ""
-    return f'<span class="pill neu" data-rerun="{escape(str(label["kind"]))}">{escape(said(label))}</span>'
+    return chips.label(said(label), attrs=f' data-rerun="{escape(str(label["kind"]))}"')
 
 
 def head_line(label: dict | None, held: dict[str, list[str]], store, up: str) -> str:

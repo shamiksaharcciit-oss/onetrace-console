@@ -62,7 +62,8 @@ def test_the_default_view_s_neighbours(demo, examined):
     assert "pzz-65-invoice-agent-permit-other-amount · " + g.DIDNT_HOLD_UP in panels["earlier"]
     assert "pzz-66-invoice-agent-good" in panels["earlier"]
     assert panels["this"] == f"{g.THIS_HEAD} pzz-67-invoice-agent-misread {g.READ_UNHELD} · {g.WROTE_NOTHING}"
-    assert panels["later"] == f"{g.LATER_HEAD} {g.NONE_WITHIN.format(hops='2 hops')}"
+    #: Not cut by hops: pzz-68 read an equal value after pzz-67.
+    assert panels["later"] == f"{g.LATER_HEAD} pzz-68-invoice-agent-fingerprint-changed", panels["later"]
 
 
 def test_every_view_has_its_three_panels(demo, examined):

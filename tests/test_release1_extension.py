@@ -37,6 +37,11 @@ def test_switching_the_extension_on_is_refused_at_start(local_main, capsys, tmp_
 def test_the_extension_left_off_starts_as_before(local_main, capsys, tmp_path, monkeypatch):
     serve_module, _ = local_main
     _file(tmp_path, monkeypatch, {"extensions": {"onedoor": False}})
+    #: Sign-in is on by default: the store root `_file` names takes its device key first, as every store does.
+    from onetrace_console.__main__ import main as cli
+
+    (tmp_path / "s").mkdir(exist_ok=True)
+    assert cli(["init-store", str(tmp_path / "s")]) == 0
     with pytest.raises(_Stop):
         serve_module.main([])
     assert _FakeServer.address == ("127.0.0.1", 8080)

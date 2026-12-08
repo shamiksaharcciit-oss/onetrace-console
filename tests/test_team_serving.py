@@ -243,6 +243,7 @@ POST_KEYS = {
     "/explain/text": ("comparison", "c={k}&on=yes"),
     "/benchmark": ("run", "run={k}"),
     "/expectations": ("run", "run={k}"),
+    "/follow-up": ("run", "run={k}&action=flag&title=t&priority=low"),
 }
 #: The scoped POST rows that take no run or comparison key: a delivery and a decision export are scoped by the
 #: delivering token's team (a run is assigned on arrival); the folder's "Load as not closed" names a run folder.

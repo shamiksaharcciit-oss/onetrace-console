@@ -22,6 +22,7 @@ import os
 import re
 from dataclasses import dataclass
 
+from onetrace_console import chips
 from onetrace_console.words import escape, verbatim
 
 KEPT = "onetrace.kept_inputs"
@@ -283,7 +284,7 @@ def _shown(text: str) -> str:
     if len(text) > SHOWN_CAP:
         shown += "\n" + escape(_t("text.more", n=str(len(text) - SHOWN_CAP)))
     return (
-        f'<p data-kept="shown"><span class="pill ok">Verified</span> {escape(KEPT_SAID)} · '
+        f'<p data-kept="shown">{chips.pill("Verified", tone="ok")} {escape(KEPT_SAID)} · '
         f"{escape(size_said(len(text)))}</p><pre data-kept-text>{shown}</pre>"
     )
 

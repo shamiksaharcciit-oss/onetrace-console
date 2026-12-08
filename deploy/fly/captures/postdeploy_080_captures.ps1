@@ -63,13 +63,15 @@ $Shapes = @('\bR-20\d\d-\d\d-\d\d', '\bWO-C\d', '(?i)until\s+onetrace')
 function Words-Seen([string]$Html) {
     # The page's visible text, as the scan reads it: scripts and styles out, tags out; onetrace's own format names
     # (`<name>-decision-ref/1`, `<name>-issuer-trust/1`) as a record writes them, out; the verifier's own row label
-    # for a model call's engine setting, inside its quoted output and nowhere else, out; and that setting's field
-    # name as the model-call record writes it, `engine.settings.engine_core` whole (a vLLM setting's name), out.
+    # for a model call's engine setting, inside its quoted output (a `<pre>` the page marks as the verifier's output or
+    # its raw layer, as the scan reads it) and nowhere else, out; and that setting's field name as the model-call
+    # record writes it, `engine.settings.engine_core` whole (a vLLM setting's name), or one of its three members
+    # (`.source`, `.status`, `.value`, as a step page lists its paths), out.
     $t = [regex]::Replace($Html, '(?s)<(script|style)\b.*?</\1>', ' ')
-    $t = [regex]::Replace($t, '(?s)<(?:section[^>]*data-section="verifier-output"|div[^>]*data-layer="3")[^>]*>.*?</(?:section|div)>',
+    $t = [regex]::Replace($t, '(?s)<pre\b[^>]*\b(?:data-section="verifier-output"|data-layer="3")[^>]*>.*?</pre>',
         { param($m) [regex]::Replace($m.Value, '(\[(?:PASS|FAIL|WARN)\s*\][^<\n]*?) engine core -- ', '$1 -- ') })
     $t = [regex]::Replace($t, '<[^>]+>', ' ')
-    $t = [regex]::Replace($t, '(?<![A-Za-z0-9_.])engine\.settings\.engine_core(?![A-Za-z0-9_]|\.[A-Za-z0-9_])', ' ')
+    $t = [regex]::Replace($t, '(?<![A-Za-z0-9_.])engine\.settings\.engine_core(?:\.(?:source|status|value))?(?![A-Za-z0-9_]|\.[A-Za-z0-9_])', ' ')
     $t = [regex]::Replace($t, '[A-Za-z]+-(?:decision-ref|issuer-trust)/1', ' ')
     $found = @()
     foreach ($w in ($t -split '[^A-Za-z0-9]+' | Where-Object { $_ })) {

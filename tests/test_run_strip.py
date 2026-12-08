@@ -3,8 +3,8 @@
 1. Each declared step, in order: its number, its name and its state against the run the page's pick compares it
    with, each linked to its panel below where both runs hold the step.
 2. A step's state is read from the comparison and the run's own record: "Noise only" where it differs only in fields
-   its pipeline marks noise; "First difference" where the first difference that matters is; "Changed after it"
-   after it; "Same"; "Refused" where the step's own receipt records that outcome; "Did not run" for a declared step
+   its pipeline marks noise; "First difference" where the first difference that matters is; "Differs" after it;
+   "Same"; "Stopped by policy" where the step's own receipt records it refused; "Did not run" for a declared step
    the run holds no receipt for.
 3. A legend says what each look means. Where the page holds no pick, there is no strip.
 """
@@ -48,7 +48,7 @@ def test_pzz_67_s_steps_each_with_its_state(demo, examined):
     steps = re.findall(
         r'<li data-step-state="([a-z-]+)">(?:<a href="([^"]+)">)?(?:<span class="first-tag">[^<]*</span>)?<span class="step-dot" data-icon="[a-z-]+"><svg [^>]*>.*?</svg></span>'
         r'<span class="step-n">([^<]*)</span> <code class="step-name">([^<]*)</code> '
-        r'<span class="pill [a-z]+">([^<]*)</span>',
+        r'<span class="pill [a-z]+" data-chip="[^"]+"[^>]*>([^<]*)</span>',
         strip,
     )
     examined(len(steps), "steps of pzz-67")
@@ -56,7 +56,7 @@ def test_pzz_67_s_steps_each_with_its_state(demo, examined):
         ("noise-only", "#step-panel-1", "Step 1", "read_invoice", "Noise only"),
         ("same", "#step-panel-2", "Step 2", "recall_vendor", "Same"),
         ("first", "#step-panel-3", "Step 3", "propose_payment", "First difference"),
-        ("refused", "#step-panel-4", "Step 4", "pay", "Refused"),
+        ("refused", "#step-panel-4", "Step 4", "pay", "Stopped by policy"),
         ("not-run", "", "Step 5", "remember_vendor", "Did not run"),
     ]
     assert html.unescape(re.search(r"<h2>([^<]*)</h2>", strip).group(1)) == run_strip.TITLE == "Follow the execution"

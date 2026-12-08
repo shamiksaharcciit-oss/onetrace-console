@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from contextvars import ContextVar
 
-from onetrace_console import tones, twins
+from onetrace_console import chips, tones, twins
 from onetrace_console.store import Store, StoredRun
 
 #: The viewer's one escape: HTML, and a record's words shown by its display rule (control and
@@ -95,10 +95,11 @@ HEAD_CSS = """
 """
 
 
-def _chip(tone: str, words: str, href: str = "") -> str:
-    if href:
-        return f'<a class="pill {tone}" href="{escape(href)}">{escape(words)}</a>'
-    return f'<span class="pill {tone}">{escape(words)}</span>'
+def _chip(tone: str, words: str, href: str = "", beside: str = "") -> str:
+    """A chip of the glossary's table, a link where `href` is given, and what qualifies it beside it."""
+    tag = "a" if href else "span"
+    out = chips.said(words, tone=tone, tag=tag, href=href)
+    return out + (f' <span class="beside">{escape(beside)}</span>' if beside else "")
 
 
 def _time(value: str) -> str:
@@ -125,37 +126,49 @@ def comparison_chip(model) -> str:
         return ""
     baseline, href, readable = source
     if not readable:
-        return _chip(tones.tone(tones.DIFF, "COULD NOT CHECK"), f"Couldn't check the comparison with {baseline}", href)
+        return _chip(
+            tones.tone(tones.DIFF, "COULD NOT CHECK"), "Couldn't check", href, f"the comparison with {baseline}"
+        )
     first = [n for n in model.graph_nodes if n.mark == "first"]
     if first:
         from onetrace_console.viewer.model import name_shown
 
         stage = name_shown(first[0].name)
         return _chip(
-            tones.tone(tones.DIFF, "FIRST DIFFERENCE"), f"Changed vs {baseline} · first difference at {stage}", href
+            tones.tone(tones.DIFF, "FIRST DIFFERENCE"), "First difference", href, f"vs {baseline} · at {stage}"
         )
-    return _chip(tones.tone(tones.DIFF, "same"), f"No difference found vs {baseline}", href)
+    return _chip(tones.tone(tones.DIFF, "same"), "Same", href, f"vs {baseline}")
 
 
-def declined_chip(run) -> str:
-    """ "Declined at <step>" where the run stopped at a step's own rule, in the declined outline;
-    nothing otherwise. From the run's stored reading, as the runs list and the Overview read it."""
-    from onetrace_console.overview import declined
+def declined_chip(run, store) -> str:
+    """The chip for the step the run stopped at by its own rule (`declined_pill`); nothing otherwise. From the run's
+    stored reading, as the runs list and the Overview read it."""
+    from onetrace_console.overview import declined, declined_by_policy
 
     found = declined(run)
     if found is None:
         return ""
-    return declined_pill(found["stage"])
+    return declined_pill(found["stage"], found["reason"], policy=declined_by_policy(run, store, found["stage"]))
 
 
-def declined_pill(stage: str) -> str:
-    """ "Declined at <step>", in the declined outline, for the step a run stopped at by its own rule."""
+def declined_pill(stage: str, reason: str = "", *, policy: bool) -> str:
+    """The step a run stopped at by its own rule: "Stopped by policy" where the refusal is a policy's or the plan's
+    (`overview.refused_by_policy`), with "at <step>" beside the chip; any other refusal is "Couldn't check", with
+    "at <step>" and the record's reason beside it."""
     from onetrace_console.viewer.model import name_shown
     from onetrace_console.viewer.sentences import template
 
+    said = template("declined.chip").format(stage=name_shown(stage))
+    at = f' <span class="beside" title="{escape(said, quote=True)}">at {escape(name_shown(stage))}</span>'
+    if policy:
+        return (
+            chips.pill("Stopped by policy", tone=tones.tone(tones.STOPPED, "declined"), attrs=' data-declined="true"')
+            + at
+        )
     return (
-        f'<span class="pill {tones.tone(tones.STOPPED, "declined")}" data-declined="true">'
-        f"{escape(template('declined.chip').format(stage=name_shown(stage)))}</span>"
+        chips.pill("Couldn't check", tone=tones.tone(tones.STOPPED, "declined"), attrs=' data-declined="true"')
+        + at
+        + chips.beside(reason, attrs=' data-words="record"')
     )
 
 
@@ -205,8 +218,8 @@ def run_head(
     from onetrace_console.record_pills import record_chip
 
     record = record_chip(run, store, kind="chip")
-    chips = comparison_chip(model) + declined_chip(run)
-    chips = f'<span class="chips"{FROM_CONTENTS}>{chips}</span>' if chips else ""
+    heads = comparison_chip(model) + declined_chip(run, store)
+    heads = f'<span class="chips"{FROM_CONTENTS}>{heads}</span>' if heads else ""
     ran = ran_at(run)
     count = f"{run.delivered_stages} of {run.stage_count} declared stages" + (
         f"; {run.retries} retr{'y' if run.retries == 1 else 'ies'} recorded" if run.retries else ""
@@ -282,7 +295,7 @@ def run_head(
         f"{_named(run.run_id)}</span></{title_tag}>{rest}{record}</div>{stages}"
         #: The rest of the head, whole, in one closed fold: the trail goes straight under the title (`trail.insert`).
         f'<details class="about-record" data-section="about-record"><summary>{escape(ABOUT)}</summary>'
-        + (f'<div class="title">{chips}</div>' if chips else "")
+        + (f'<div class="title">{heads}</div>' if heads else "")
         + f'<p class="sub"><span{FROM_CONTENTS}>{count} · {ending} · </span>{" · ".join(s for s in sub if s)}</p>'
         #: Another folder carrying the same run and chain head: each is read on its own, and
         #: the page says which folder this is and how the other's files compare.

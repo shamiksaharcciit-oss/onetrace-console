@@ -49,19 +49,19 @@ def head_problems(page: str, run_id: str, label: str, baseline: str | None) -> l
         if ladder.get(key) != state:
             out.append(f"rung {key}: head {state}, ladder {ladder.get(key)}")
     chips = _text(head)
-    from onetrace_console.records import LABEL
+    from onetrace_console.records import CHIP_WORD, LABEL
     from onetrace_console.words import VERDICT_WORDS
 
     title_html = re.search(r'<div class="title">(.*?)</div>', head, re.S).group(1)
     #: The record's chip, the one chip there: what the head's "Records agree" rung states.
-    record = re.search(r'<span class="pill [a-z-]+" data-chip="record">(.*?)</span>', title_html, re.S)
+    record = re.search(r'<span class="pill [a-z-]+" data-title-chip="record"[^>]*>(.*?)</span>', title_html, re.S)
     rung = dict(re.findall(r'<li data-head-rung="([^"]+)" data-state="([^"]+)">', head)).get("records-agree")
     if record is None:
         out.append("no record chip beside the title")
-    elif _text(record.group(1)) != LABEL.get(rung or "", ""):
+    elif _text(record.group(1)) != CHIP_WORD.get(rung or "", ""):
         out.append(f"record chip {_text(record.group(1))!r}, the rung {rung!r}")
     title = _text(title_html.replace(record.group(0), "") if record else title_html)
-    if any(word in title for word in (*VERDICT_WORDS.values(), *LABEL.values())):
+    if any(word in title for word in (*VERDICT_WORDS.values(), *LABEL.values(), *CHIP_WORD.values())):
         out.append("a one-word verdict beside the title")
     if baseline is None and "vs " in chips:
         out.append("a comparison chip with no comparison")
@@ -118,7 +118,7 @@ def test_a_candidate_names_its_baseline_and_its_first_difference(tmp_path, exami
     label = next(p.label for p in pipelines(store) for r in p.runs if r.key == b.key)
     assert head_problems(page, "pair-b", label, "pair-a") == []
     head = _head(page)
-    assert "Changed vs pair-a · first difference at answer" in _text(head)
+    assert "First difference vs pair-a · at answer" in _text(head)
     assert f'href="../../diff/{loaded.comparison.key}.html"' in head
     a = store.get_run(loaded.comparison.run_a)
     base = (pages / "runs" / a.key / "case.html").read_text(encoding="utf-8")
@@ -224,7 +224,7 @@ def test_the_headline_candidate_names_its_baseline_and_split(demo, examined):
     label = next(p.label for p in pipelines(store) for r in p.runs if r.key == cand.key)
     examined(1, "headline candidate's run page")
     assert head_problems(page, cand.run_id, label, base.run_id) == []
-    assert f"Changed vs {base.run_id} · first difference at split" in _text(_head(page))
+    assert f"First difference vs {base.run_id} · at split" in _text(_head(page))
 
 
 def _box_titles(page: str) -> list[str]:
@@ -239,7 +239,11 @@ def _boxes_drawn(page: str) -> list[tuple[str, str, int]]:
     """(link, title, state lines drawn) for each box: its chip, and each state line under it."""
     svg = re.search(r'<section data-section="graph".*?<svg class="graph".*?</svg>', page, re.S).group(0)
     return [
-        (h, unescape(t), body.count('class="state"') + body.count('<text class="chip"'))
+        (
+            h,
+            unescape(t),
+            body.count('class="state"') + body.count('<text class="chip"') + body.count('<text class="tag"'),
+        )
         for h, t, body in re.findall(
             r'<a href="([^"]+)"[^>]*><rect class="node"[^>]*/><title>([^<]*)</title>(.*?)</a>', svg, re.S
         )

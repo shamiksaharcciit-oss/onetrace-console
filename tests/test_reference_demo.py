@@ -79,13 +79,13 @@ _DIGEST = re.compile(rb"[0-9a-f]{64}")
 
 
 #: The later formats the pinned SDK has recorded the demo in: 0.3; since onetrace 0.7, 0.4; since onetrace 0.8, 0.5;
-#: since onetrace 0.10, 0.6.
-LATER = ("0.3", "0.4", "0.5", "0.6")
+#: since onetrace 0.10, 0.6; since onetrace 0.11, 0.7.
+LATER = ("0.3", "0.4", "0.5", "0.6", "0.7")
 #: Format 0.4's close receipt (onetrace's `docs/format.md`, "The close receipt"): the chain's last
 #: entry, which every 0.4 receipt declares last. It is not a step. Format 0.5 writes it as 0.4 does: measured, the
 #: demo's 0.5 bytes are its 0.4 bytes but for the format's minor and the digests that change.
 CLOSE = "onetrace.close"
-CLOSING = ("0.4", "0.5", "0.6")
+CLOSING = ("0.4", "0.5", "0.6", "0.7")
 
 
 def same_run_in_a_later_format(committed: bytes, made: bytes, closed_complete: bool = False) -> bool:
@@ -141,7 +141,9 @@ def same_run_in_a_later_format(committed: bytes, made: bytes, closed_complete: b
 #: that member, the format's minor and the digests that change. An earlier receipt read as an input is longer by
 #: exactly `,"undeclared":["output_trust"]` where that receipt carries it (its comma apart where `assertions` was
 #: empty).
-UNDECLARED_TRUST = ("0.6",)
+#: Format 0.7 (onetrace 0.11) writes the demo as 0.6 does: measured, its bytes are the 0.6 bytes but for the format's
+#: minor and the digests that change.
+UNDECLARED_TRUST = ("0.6", "0.7")
 _TRUST = "output_trust"
 _TRUST_MEMBER = ',"undeclared":["output_trust"]'
 
@@ -215,16 +217,16 @@ def test_sabotage_a_changed_value_in_a_regenerated_receipt_is_named(regenerated,
     examined(2, "planted receipts")
     assert same_run_in_a_later_format(x, y)
     assert not same_run_in_a_later_format(x, y.replace(b'"model"', b'"modeL"', 1))
-    later = re.search(rb'"stage-receipt/0\.[3456]"', y).group(0)
-    assert not same_run_in_a_later_format(x, y.replace(later, b'"stage-receipt/0.7"', 1))
+    later = re.search(rb'"stage-receipt/0\.[34567]"', y).group(0)
+    assert not same_run_in_a_later_format(x, y.replace(later, b'"stage-receipt/0.8"', 1))
     #: In 0.4, only the close stage declared last is set aside: another stage declared is a difference;
     #: and a last step's `incomplete` reads as `complete` only where the close receipt reads so.
     last = "receipts/07-config-applied.json"
     lx, ly = (RUNS / "day-1" / last).read_bytes(), (regenerated / "day-1" / last).read_bytes()
-    if re.search(rb'"stage-receipt/0\.[456]"', ly):
+    if re.search(rb'"stage-receipt/0\.[4567]"', ly):
         assert same_run_in_a_later_format(lx, ly, closed_complete=True)
         assert not same_run_in_a_later_format(lx, ly, closed_complete=False)
-    if re.search(rb'"stage-receipt/0\.[456]"', y):
+    if re.search(rb'"stage-receipt/0\.[4567]"', y):
         assert not same_run_in_a_later_format(x, y.replace(b'"onetrace.close"]', b'"onetrace.closed"]', 1))
 
 

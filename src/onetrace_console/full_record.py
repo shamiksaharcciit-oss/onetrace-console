@@ -18,6 +18,9 @@ HEAD = "The run's full record"
 PIPELINE_HEAD = "The pipeline's full record"
 #: The sections a run's page draws that no run screen draws, in no order: the page's own order is kept.
 FOLDED = ("span-context", "code", "config-compare", "verdict", "run-search", "reproduce")
+#: A run whose record does not hold up (screen 29): its card and evidence alone stay open; the blocks below them, the
+#: incident it raised and "What changed?", are folded too, whole.
+RED_FOLDED = ("incidents-raised", "what-changed")
 #: Where the fold goes: before the page's closing lines, or at the end of its body where it has none.
 _BEFORE = (r'<p\b[^>]*\bdata-section="limit"', r"</main>")
 #: A section with no heading of its own: its summary in the words it shows.

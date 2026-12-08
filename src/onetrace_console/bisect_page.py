@@ -92,6 +92,9 @@ STEP_COLUMNS = (
 NONE_LEFT = "No run left the reference."
 NEVER_READ = "No run read as the reference here."
 ALREADY = "Before the first run to read as the reference, {n} already left it here: {runs}."
+#: The runs recorded before the run the reference was made from: counted by no part of the page, and listed apart, in
+#: these words, by the answer, the by-step table and the runs table alike.
+BEFORE_REFERENCE = "Recorded before the run the reference was made from, so not counted here: {runs}."
 GAPS_BETWEEN = "Between them, {n} not seen: {runs}."
 GAPS_AFTER = "After {run}, {n} not seen: {runs}."
 COMPARE = "Compare the two"
@@ -101,12 +104,15 @@ HELD = "Their comparison"
 NOISE_HEAD = "With the noise fields set aside:"
 NOISE_LEAVES = (
     "the first run, in recorded order, whose stored comparison with the benchmark {bench} differs in a field that "
-    "matters is {run}, at {step}. This reads the stored comparisons, not onetrace's verdict above."
+    "matters is {run}, at {step}. This reads the stored comparisons; onetrace's verdict follows."
 )
 NOISE_NONE = (
     "no run's stored comparison with the benchmark {bench} differs in a field that matters. This reads the stored "
-    "comparisons, not onetrace's verdict above."
+    "comparisons; onetrace's verdict follows."
 )
+#: Where the noise-aside reading leads (screen 24's headline), onetrace's own answer follows it, named as the verdict
+#: with the noise in it; where the pipeline marks no noise, the answer is said alone, as before.
+RAW_HEAD = "onetrace's verdict, with the noise in it:"
 NOISE_GAPS = "Not compared with the benchmark, so not read here: {runs}."
 RUNS_HEAD = "The runs, in recorded order"
 RUNS_COLUMNS = ("#", "Run", "Recorded start", "Its verdict")
@@ -194,6 +200,7 @@ class Walk:
         self.ref = verdicts.reference_record(pipeline, store, compute=compute)
         self.doc = (self.ref or {}).get("reference") if isinstance((self.ref or {}).get("reference"), dict) else None
         self.placed, self.unplaced, self.docs, self.gaps = [], [], {}, {}
+        self.before: list = []
         if self.doc is None:
             return
         rows = []
@@ -206,7 +213,12 @@ class Walk:
             self.gaps[run.key], self.docs[run.key] = self._read(run, compute)
         rows.sort(key=lambda wr: (wr[1].run_id, wr[1].key))
         rows.sort(key=lambda wr: wr[0][0])
-        self.placed = [(run, when) for when, run in rows]
+        placed = [(run, when) for when, run in rows]
+        #: The page counts from the run the reference was made from on; the runs recorded before it are kept apart.
+        made = (self.ref or {}).get("runs") or []
+        at = next((i for i, (run, _when) in enumerate(placed) if made and run.key == made[0]), 0)
+        self.before = [run for run, _when in placed[:at]]
+        self.placed = placed[at:]
 
     def _read(self, run, compute: bool) -> tuple[str | None, dict | None]:
         """(a gap's reason, or None; the verdict as onetrace gives it, or None)."""
@@ -399,10 +411,11 @@ def noise_html(walk: Walk, bench, held: dict) -> str:
     return f'<div data-section="bisect-noise"{attrs}><p>{escape(NOISE_HEAD)} {said}</p>{gap}</div>'
 
 
-def answer_html(walk: Walk, held: dict) -> str:
+def answer_html(walk: Walk, held: dict, *, raw: bool = False) -> str:
     """The page's answer, from the by-step walk: the earliest run, in recorded order, to leave the
     reference at any step (the first such step in the reference's order where one run leaves first at
-    several), the run before it there, and their comparison; the other steps a run leaves at, counted."""
+    several), the run before it there, and their comparison; the other steps a run leaves at, counted.
+    `raw`: it follows the noise-aside reading, and is named as onetrace's verdict with the noise in it."""
     store, order = walk.store, {run.key: i for i, (run, _when) in enumerate(walk.placed)}
     left = [(step, got) for step in walk.steps() if (got := walk.at_step(step))["left"] is not None]
     if not left:
@@ -420,7 +433,20 @@ def answer_html(walk: Walk, held: dict) -> str:
     if more:
         said += " " + escape(ANSWER_MORE.format(n=more, steps="step" if more == 1 else "steps"))
     pair = _pair(got["before"], got["left"], None, store, held, walk.pipeline.label)
+    if raw:
+        said = f"{escape(RAW_HEAD)} {said}"
     return f'<p data-section="bisect-answer" data-left="{escape(got["left"].key)}" data-step="{escape(step)}">{said} {pair}</p>'
+
+
+def before_html(walk: Walk, tag: str, cols: int = 0) -> str:
+    """The runs recorded before the run the reference was made from, listed apart (`BEFORE_REFERENCE`): a paragraph, or
+    a table's last row across its `cols` columns. "" where there are none."""
+    if not walk.before:
+        return ""
+    said = _said(BEFORE_REFERENCE, walk.store, runs=walk.before)
+    if cols:
+        return f'<tr data-section="{tag}"><td colspan="{cols}">{said}</td></tr>'
+    return f'<p data-section="{tag}">{said}</p>'
 
 
 def _step_rows(walk: Walk, held: dict) -> str:
@@ -662,10 +688,13 @@ def render_bisect(
     if walk is not None and walk.doc is not None:
         held = held_comparisons(store) if held is None else held
         body.append(f'<p class="finding-tag" data-section="finding-tag">{escape(FINDING_TAG)}</p>')
-        body.append(answer_html(walk, held))
-        #: Where the pipeline marks noise fields, the reading with them set aside, said as its own (screen 24).
+        #: Where the pipeline marks noise fields, the reading with them set aside leads, said as its own, and
+        #: onetrace's verdict follows it (screen 24's headline); otherwise onetrace's verdict alone.
         made = walk.ref.get("runs") or []  # type: ignore[union-attr]  # a reference document comes from a record
-        body.append(noise_html(walk, store.get_run(made[0]) if made else None, held))
+        aside = noise_html(walk, store.get_run(made[0]) if made else None, held)
+        body.append(aside)
+        body.append(answer_html(walk, held, raw=bool(aside)))
+        body.append(before_html(walk, "bisect-answer-before"))
         #: What the page does not say, right under what it does.
         body.append(_non_claims())
     bench = None
@@ -703,7 +732,7 @@ def render_bisect(
             f"<h2>{escape(STEP_HEAD)}</h2>"
             + scroll_region(
                 f'<table data-section="bisect-steps"><thead><tr>{head}</tr></thead><tbody>{_step_rows(walk, held)}'  # type: ignore[arg-type]  # held is read above wherever walk.doc is not None
-                "</tbody></table>",
+                f"{before_html(walk, 'bisect-steps-before', len(STEP_COLUMNS))}</tbody></table>",
                 STEP_HEAD,
                 "bisect-steps",
             )
@@ -717,7 +746,7 @@ def render_bisect(
             f"<h2>{escape(RUNS_HEAD)}</h2>"
             + scroll_region(
                 f'<table data-section="bisect-runs"><thead><tr>{head}</tr></thead><tbody>{_runs_table(walk)}'
-                "</tbody></table>",
+                f"{before_html(walk, 'bisect-runs-before', len(RUNS_COLUMNS))}</tbody></table>",
                 RUNS_HEAD,
                 "bisect-runs",
             )

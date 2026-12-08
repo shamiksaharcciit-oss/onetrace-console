@@ -250,11 +250,13 @@ def _receipt_page_text(run, store) -> str:
 def test_the_run_s_receipt_page_shows_the_reason(store, examined):
     text = _receipt_page_text(_preview(store), store)
     examined(1, "receipt page")
-    assert f"Records agree: couldn't check. {RULED}" in text
+    #: The rung's question as a label, its answer the table's chip, the reason beside it.
+    assert f"Records agree: Couldn't check {RULED}" in text
 
 
 def test_the_receipt_page_of_a_run_stored_with_the_earlier_reason_shows_the_current_words(store, examined):
     text = _receipt_page_text(_stored_before(store), store)
     examined(1, "receipt page")
-    assert f"Records agree: couldn't check. {RULED}" in text
+    #: The rung's question as a label, its answer the table's chip, the reason beside it.
+    assert f"Records agree: Couldn't check {RULED}" in text
     assert STORED_BEFORE not in text and "0.2.0" not in text

@@ -11,6 +11,7 @@ verifier's, read from the run's stored check (`--json`).
 
 from __future__ import annotations
 
+from onetrace_console import chips
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.step_kinds import _line as _text_line
 from onetrace_console.words import escape
@@ -151,8 +152,9 @@ def _checked(r: dict) -> str:
 def _row(r: dict) -> str:
     result = str(r.get("result", ""))
     return (
-        f'<li data-expectation="{escape(result)}"><span class="pill {_TONE.get(result, "neu")}">{escape(result)}</span>'
-        f' <span data-words="check">{escape(str(r.get("name", "")))}</span>'
+        f'<li data-expectation="{escape(result)}">'
+        + chips.verifier(result, tone=_TONE.get(result, "neu"))
+        + f' <span data-words="check">{escape(str(r.get("name", "")))}</span>'
         f' <span class="reason">— <span data-words="check">{escape(str(r.get("detail", "")))}</span></span>'
         f"{_checked(r)}</li>"
     )

@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -25,15 +26,15 @@ PINS_DOC = REPO / "PINS.md"
 
 #: The three hashes this channel has independently verified, named once here. If a pin is
 #: moved, this fails and names what disagreed -- the point of writing them out at all.
-#: The SDK's two: onetrace 0.10.0 and onetrace-verify 0.10.0, each wheel's sha256 as PyPI serves it.
-ONETRACE_WHL_SHA256 = "3ebdd212fcff54ca22881c06f1122fba064ef0580366115871e9842e11646c84"
-ONETRACE_VERIFY_WHL_SHA256 = "cd857e1dda9b0f4c03572382fd36d9f1a2f4601cdbf96119ccfe31af2f9dd981"
+#: The SDK's two: onetrace 0.11.0 and onetrace-verify 0.11.0, each wheel's sha256 as PyPI serves it.
+ONETRACE_WHL_SHA256 = "601492fddacd68eb97fdc32b5e5ed8999c600e11ef94e376455a27d3092ee85d"
+ONETRACE_VERIFY_WHL_SHA256 = "dae5114e0f81489eec0138fcf4271b94b9d52396a6e68925d9ab40f50fb5581b"
 #: The pinned SDK's version, as its distribution and `onetrace.__version__` report it; and the
-#: verifier's, the same (the two are released in series: 0.10.x with 0.10.x).
-PINNED_SDK_VERSION = "0.10.0"
-PINNED_VERIFY_VERSION = "0.10.0"
-ONETRACE_LOCK_KEY = "onetrace==0.10.0"
-ONETRACE_VERIFY_LOCK_KEY = "onetrace-verify==0.10.0"
+#: verifier's, the same (the two are released in series: 0.11.x with 0.11.x).
+PINNED_SDK_VERSION = "0.11.0"
+PINNED_VERIFY_VERSION = "0.11.0"
+ONETRACE_LOCK_KEY = "onetrace==0.11.0"
+ONETRACE_VERIFY_LOCK_KEY = "onetrace-verify==0.11.0"
 
 _REQ = re.compile(r"^(?P<req>\S+)\s*\\?\s*$\n\s*--hash=sha256:(?P<sha>[0-9a-f]{64})", re.MULTILINE)
 
@@ -96,6 +97,15 @@ def test_onetrace_verify_is_pinned_to_the_wheel_this_channel_verified(examined):
     entries = lock_entries()
     examined(1, "pin checked")
     assert entries.get(ONETRACE_VERIFY_LOCK_KEY) == ONETRACE_VERIFY_WHL_SHA256, entries
+
+
+def test_the_console_takes_any_0_11_release_and_the_lock_holds_the_one_tested(examined):
+    """pyproject.toml takes onetrace and onetrace-verify `>=0.11,<0.12`; the lock holds 0.11.0 of each."""
+    deps = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    examined(2, "the SDK's two ranges")
+    sdk = [d for d in deps if d.startswith("onetrace")]
+    assert sdk == ["onetrace>=0.11,<0.12", "onetrace-verify[crypto]>=0.11,<0.12"], deps
+    assert {ONETRACE_LOCK_KEY, ONETRACE_VERIFY_LOCK_KEY} <= set(lock_entries())
 
 
 def test_the_sdk_s_doctor_reads_the_pinned_pair_as_compatible(tmp_path, examined):
@@ -195,10 +205,10 @@ def test_the_pins_document_names_both_hashes(examined):
     not PINS_DOC.is_file(),
     reason="the repository's own record of its pins is left out of the public tree",
 )
-def test_the_pins_document_names_the_0_10_0_release_s_four_files_and_keeps_the_earlier_releases(examined):
-    """The current section names 0.10.0's four files and says nothing of an index they are not on;
-    the development wheels' section is gone; the sections before still name 0.9.1's, 0.9.0's, 0.8.0's, 0.7.1's,
-    0.6.1's, 0.6.0's, 0.5.0's, 0.4.0's and 0.3.0's four."""
+def test_the_pins_document_names_the_0_11_0_release_s_four_files_and_keeps_the_earlier_releases(examined):
+    """The current section names 0.11.0's four files and says nothing of an index they are not on;
+    the development wheels' section is gone; the sections before still name 0.10.0's, 0.9.1's, 0.9.0's, 0.8.0's,
+    0.7.1's, 0.6.1's, 0.6.0's, 0.5.0's, 0.4.0's and 0.3.0's four."""
     from tests.test_pin_012 import (
         RELEASE_0_3_0,
         RELEASE_0_4_0,
@@ -210,27 +220,13 @@ def test_the_pins_document_names_the_0_10_0_release_s_four_files_and_keeps_the_e
         RELEASE_0_9_0,
         RELEASE_0_9_1,
         RELEASE_0_10_0,
+        RELEASE_0_11_0,
     )
 
     doc = PINS_DOC.read_text(encoding="utf-8")
     now, before = doc.split("\n## Before", 1)
-    examined(
-        len(RELEASE_0_10_0)
-        + len(RELEASE_0_9_1)
-        + len(RELEASE_0_9_0)
-        + len(RELEASE_0_8_0)
-        + len(RELEASE_0_7_1)
-        + len(RELEASE_0_6_1)
-        + len(RELEASE_0_6_0)
-        + len(RELEASE_0_5_0)
-        + len(RELEASE_0_4_0)
-        + len(RELEASE_0_3_0),
-        "files checked against the record of its pins",
-    )
-    for name, sha in RELEASE_0_10_0.items():
-        assert sha in now, f"the record of its pins' current section does not name {name}"
-    assert "on no index" not in now and "--find-links" not in now and "development wheel" not in now
     earlier = {
+        **RELEASE_0_10_0,
         **RELEASE_0_9_1,
         **RELEASE_0_9_0,
         **RELEASE_0_8_0,
@@ -241,6 +237,10 @@ def test_the_pins_document_names_the_0_10_0_release_s_four_files_and_keeps_the_e
         **RELEASE_0_4_0,
         **RELEASE_0_3_0,
     }
+    examined(len(RELEASE_0_11_0) + len(earlier), "files checked against the record of its pins")
+    for name, sha in RELEASE_0_11_0.items():
+        assert sha in now, f"the record of its pins' current section does not name {name}"
+    assert "on no index" not in now and "--find-links" not in now and "development wheel" not in now
     for name, sha in earlier.items():
         assert sha in before, f"the record of its pins no longer names {name}"
 
@@ -361,19 +361,22 @@ _INSTALLS = re.compile(r"installs from PyPI alone: `onetrace` (\S+) and `onetrac
 
 
 def readme_pin_problems(name: str, text: str) -> list[str]:
-    """The versions a README says the console installs, against the exact pins in pyproject.toml."""
-    import tomllib
+    """The versions a README says the console installs, against the exact pins in requirements.lock, each inside the
+    range pyproject.toml takes."""
+    from packaging.requirements import Requirement
 
     deps = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
-    pinned = dict(
-        re.match(r"([a-z-]+)(?:\[\w+\])?==(\S+)", d).groups()
-        for d in deps
-        if d.startswith(("onetrace==", "onetrace-verify"))
-    )
+    ranges = {r.name: r.specifier for r in map(Requirement, deps) if r.name in ("onetrace", "onetrace-verify")}
+    pinned = {n: v for n, v in (k.split("==") for k in lock_entries()) if n in ("onetrace", "onetrace-verify")}
+    out = [
+        f"pyproject.toml takes {n}{ranges.get(n)}, which leaves out the {v} requirements.lock pins"
+        for n, v in pinned.items()
+        if n not in ranges or v not in ranges[n]
+    ]
     said = _INSTALLS.findall(text)
     if said != [(pinned["onetrace"], pinned["onetrace-verify"])]:
-        return [f"{name} says it installs {said}, pyproject.toml pins {pinned}"]
-    return []
+        out.append(f"{name} says it installs {said}, requirements.lock pins {pinned}")
+    return out
 
 
 @pytest.mark.parametrize("name", ["README.md", "PYPI_DESCRIPTION.md"])
@@ -387,3 +390,33 @@ def test_sabotage_a_readme_naming_another_sdk_version_is_named(examined):
     stale = text.replace(f"`onetrace` {PINNED_SDK_VERSION} and", "`onetrace` 0.2.0 and", 1)
     examined(1, "planted README")
     assert stale != text and readme_pin_problems("README.md", stale) != []
+
+
+#: cffi 2.1.1's wheels for each Python the console runs on (requires-python >=3.12, through 3.14), on Linux x86_64 and
+#: on Windows amd64, each file's sha256 as PyPI's JSON serves it: pip installs the lock by hash on each.
+CFFI_WHEELS = {
+    "cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": (
+        "c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf"
+    ),
+    "cffi-2.1.1-cp312-cp312-win_amd64.whl": "f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a",
+    "cffi-2.1.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": (
+        "a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2"
+    ),
+    "cffi-2.1.1-cp313-cp313-win_amd64.whl": "1aa5645c30469b09530c4ebca77ebf8f17618293c58f8549cb1a543a50236e7d",
+    "cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": (
+        "b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96"
+    ),
+    "cffi-2.1.1-cp314-cp314-win_amd64.whl": "3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48",
+}
+
+
+@pytest.mark.parametrize(
+    "lock", [LOCK, REPO / "src" / "onetrace_console" / "requirements.lock"], ids=["repo", "package"]
+)
+def test_cffi_is_pinned_for_each_python_on_linux_and_windows(lock, examined):
+    text = lock.read_text(encoding="utf-8")
+    block = text[text.index("cffi==2.1.1") :].split("\n", 1)[1]
+    block = block[: re.search(r"^\S", block, re.M).start()]
+    pinned = re.findall(r"--hash=sha256:([0-9a-f]{64})", block)
+    examined(len(CFFI_WHEELS), "cffi wheels, by Python and platform")
+    assert sorted(pinned) == sorted(CFFI_WHEELS.values()), sorted(set(CFFI_WHEELS.values()) - set(pinned))

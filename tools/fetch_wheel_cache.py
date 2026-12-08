@@ -44,57 +44,57 @@ CACHE = REPO / ".wheel-cache"
 
 #: The same two references `requirements.lock` pins by hash -- typed here once, not
 #: derived from anything downloaded, so a mismatch is caught rather than assumed away.
-#: onetrace 0.10.0 and onetrace-verify 0.10.0, each checked against these hashes: their wheels, as PyPI serves them.
+#: onetrace 0.11.0 and onetrace-verify 0.11.0, each checked against these hashes: their wheels, as PyPI serves them.
 #: The "wheelhouse" source stays for a branch that pins a build on no index; nothing uses it now.
 SOURCE = "pypi"
 WHEELHOUSE = REPO / "wheelhouse" / "devbuild"
 WHEELS = {
-    "onetrace==0.10.0": (
-        "onetrace-0.10.0-py3-none-any.whl",
-        "3ebdd212fcff54ca22881c06f1122fba064ef0580366115871e9842e11646c84",
+    "onetrace==0.11.0": (
+        "onetrace-0.11.0-py3-none-any.whl",
+        "601492fddacd68eb97fdc32b5e5ed8999c600e11ef94e376455a27d3092ee85d",
     ),
-    "onetrace-verify==0.10.0": (
-        "onetrace_verify-0.10.0-py3-none-any.whl",
-        "cd857e1dda9b0f4c03572382fd36d9f1a2f4601cdbf96119ccfe31af2f9dd981",
+    "onetrace-verify==0.11.0": (
+        "onetrace_verify-0.11.0-py3-none-any.whl",
+        "dae5114e0f81489eec0138fcf4271b94b9d52396a6e68925d9ab40f50fb5581b",
     ),
 }
 
 
 #: A command the tests run, never a dependency of the console and never in the lock: the published
 #: onetrace-explain, whose wheel the explanation panel's tests install, with what it asks for, into a folder of
-#: their own (tests/conftest.py, `explain_command`). 0.3.3, the one a reader installs beside the console. Typed
+#: their own (tests/conftest.py, `explain_command`). 0.3.4, the one a reader installs beside the console. Typed
 #: here once, like WHEELS.
 TEST_COMMANDS = {
-    "onetrace-explain==0.3.3": (
-        "onetrace_explain-0.3.3-py3-none-any.whl",
-        "bfa0628c9ce67c156f816184e2763d8f831257708199267859ac1930380a90c3",
+    "onetrace-explain==0.3.4": (
+        "onetrace_explain-0.3.4-py3-none-any.whl",
+        "5861fa7951a43291aeab4a1e0ee1189f3e337b10743b17c5a1fc62ae6c081b5e",
     ),
 }
 
 
 #: What a reader installs beside the console in one environment, never a dependency of it and never in
-#: the lock: the published onetrace-explain 0.3.3 (which reads the key from the keychain, and accepts onetrace
-#: 0.10), and onetrace-auto 0.10.0, whose wheels `tests/test_one_environment.py` installs with the console's,
+#: the lock: the published onetrace-explain 0.3.4 (which reads the key from the keychain, and accepts onetrace
+#: 0.11), and onetrace-auto 0.11.0, whose wheels `tests/test_one_environment.py` installs with the console's,
 #: offline, and asks `pip check` about. Typed here once, like WHEELS.
 ONE_ENVIRONMENT = {
-    "onetrace-explain==0.3.3": (
-        "onetrace_explain-0.3.3-py3-none-any.whl",
-        "bfa0628c9ce67c156f816184e2763d8f831257708199267859ac1930380a90c3",
+    "onetrace-explain==0.3.4": (
+        "onetrace_explain-0.3.4-py3-none-any.whl",
+        "5861fa7951a43291aeab4a1e0ee1189f3e337b10743b17c5a1fc62ae6c081b5e",
     ),
-    "onetrace-auto==0.10.0": (
-        "onetrace_auto-0.10.0-py3-none-any.whl",
-        "14a80ceefc7eb80506d9a6d4552ab8602cec5db461be4c4d03443e24794d15f9",
+    "onetrace-auto==0.11.0": (
+        "onetrace_auto-0.11.0-py3-none-any.whl",
+        "8c59c44c0c50f690a6d5c4c115617976110d99fb3c8e3d94d0c06336f9299ef8",
     ),
 }
 
 
-#: An onetrace-explain that takes no onetrace 0.10 (it asks for `onetrace>=0.6.1,<0.10`): the published 0.3.2,
+#: An onetrace-explain that takes no onetrace 0.11 (it asks for `onetrace>=0.6.1,<0.11`): the published 0.3.3,
 #: which `tests/test_one_environment.py` installs beside the console to show pip refusing it. Never installed
 #: beside the console otherwise. Typed here once, from PyPI's JSON.
 EARLIER_EXPLAIN = {
-    "onetrace-explain==0.3.2": (
-        "onetrace_explain-0.3.2-py3-none-any.whl",
-        "50988bd1cf761a7c3730b8b04eb13a7e0715cece56402c568d5b4e5ab3011d2f",
+    "onetrace-explain==0.3.3": (
+        "onetrace_explain-0.3.3-py3-none-any.whl",
+        "bfa0628c9ce67c156f816184e2763d8f831257708199267859ac1930380a90c3",
     ),
 }
 

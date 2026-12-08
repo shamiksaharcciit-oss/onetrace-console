@@ -101,7 +101,7 @@ def test_the_runs_page_labels_each_row_as_the_verifier_says_it(held, examined):
     examined(len(runs), "rows")
     for name, run in runs.items():
         row = re.search(rf'<tr data-run="[^"]*" data-key="{run.key}">.*?</tr>', page, re.S).group(0)
-        pill = re.search(r'<span class="pill neu" data-rerun="([a-z-]+)">(.*?)</span>', row)
+        pill = re.search(r'<span class="plain-label" data-rerun="([a-z-]+)">(.*?)</span>', row)
         if name == "A02-closed-recorder":
             assert pill is None
             continue

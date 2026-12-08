@@ -4,14 +4,21 @@ records, the way a step page's "Other runs that wrote what this step read" is dr
 - **The link** between a write and a read is equality alone: the same store, the same key (by digest, or in plain where
   the record keeps it so: `run_index.key_match`) and an equal value digest, or an equal version of the same kind where
   the store gives one (`run_index.wrote`). The words stay "equal digest" and "equal version": never "came from".
+- **Reach** (`reach`), the hop setting's rule on the Memory tab: along the lineage's edges (`edges`), a read following
+  the nearest earlier write of an equal value; one hop is one write and the read after it, either way.
 - **Upstream of a run** (`upstream`): the earlier runs whose writes the run's reads equal; then theirs; up to `hops`.
   **Downstream** (`downstream`): the later runs whose reads equal the run's writes; then theirs; up to `hops`. "Earlier"
   and "later" are by the step receipts' recorded times (`run_index.recorded_at`). `hops` is 1 to 4 (`HOPS`), 2 where
   the reader has chosen none (`DEFAULT_HOPS`).
+- **One recorded time** for a write and a read, as two inside one tick of a coarse clock have: in one run, the steps'
+  order says which came first; between two runs nothing does, so neither is linked to the other.
 - **The flags**, from the record alone, never saying the memory was poisoned:
-  - `WRITTEN_BY_UNHELD`, "written by a run that didn't hold up": each write by a run in `didnt_hold_up`, and each later
-    read of an equal value, through any number of hops (a store read carries no trust class in format 0.5: its trust
-    is its writer's);
+  - `WRITTEN_BY_UNHELD`, "written by a run that didn't hold up": each write by a run in `didnt_hold_up`, its own
+    record failed; a later read of an equal value is `READ_FROM_UNHELD` (a store read carries no trust class in format
+    0.5: its trust is its writer's);
+  - `INHERITED`, "written after reading a flagged value": a write by a run whose own record holds, at or after the
+    step where it read a flagged value, never before it; a later read of an equal value is `READ_FROM_INHERITED`,
+    and so on through any number of runs, each by its own steps' order;
   - `AFTER_UNTRUSTED`, "memory written after untrusted input (not proof the text was copied)": a write at or after a
     step of the same run that read an input recorded `externally-sourced`, its class not marked undeclared;
   - `AFTER_UNKNOWN`, "written after input of unknown trust", weaker: a write at or after a step whose input has no
@@ -30,6 +37,8 @@ DEFAULT_HOPS = 2
 
 WRITTEN_BY_UNHELD = "written by a run that didn't hold up"
 READ_FROM_UNHELD = "read a value written by a run that didn't hold up"
+INHERITED = "written after reading a flagged value"
+READ_FROM_INHERITED = "read a value written after a flagged read"
 AFTER_UNTRUSTED = "memory written after untrusted input (not proof the text was copied)"
 AFTER_UNKNOWN = "written after input of unknown trust"
 #: The trust class the format gives input from outside the operator's and the model's hands.
@@ -91,7 +100,7 @@ def upstream(
     index: dict, run_key: str, hops: int = DEFAULT_HOPS, step: str | None = None
 ) -> list[list[tuple[dict, dict, dict, dict, str]]]:
     """The runs whose writes `run_key`'s reads equal, hop by hop: element `n` lists, for hop `n + 1`, each (reading run,
-    read, writing run, write, how) whose write was recorded no later than the read. A run is listed once, at its
+    read, writing run, write, how) whose write was recorded before the read. A run is listed once, at its
     nearest hop. `step`: the first hop from that step's reads alone (a step's page)."""
     writes = list(_entries(index, "state_writes"))
     runs = _runs(index)
@@ -110,7 +119,7 @@ def upstream(
                             continue
                         how = link(read, w)
                         w_at = _instant(w.get("recorded"))
-                        if how is None or (at is not None and w_at is not None and w_at > at):
+                        if how is None or (at is not None and w_at is not None and w_at >= at):
                             continue
                         found.append((runs[key], read, wrun, w, how))
                         if wrun["key"] not in seen:
@@ -130,7 +139,7 @@ def downstream(
     index: dict, run_key: str, hops: int = DEFAULT_HOPS, step: str | None = None
 ) -> list[list[tuple[dict, dict, dict, dict, str]]]:
     """The runs whose reads equal `run_key`'s writes, hop by hop: element `n` lists, for hop `n + 1`, each (writing run,
-    write, reading run, read, how) whose read was recorded no earlier than the write. A run is listed once. `step`: the
+    write, reading run, read, how) whose read was recorded after the write. A run is listed once. `step`: the
     first hop from that step's writes alone."""
     reads = list(_entries(index, "state_reads"))
     runs = _runs(index)
@@ -149,7 +158,7 @@ def downstream(
                             continue
                         how = link(read, w)
                         r_at = _instant(read.get("recorded"))
-                        if how is None or (at is not None and r_at is not None and r_at < at):
+                        if how is None or (at is not None and r_at is not None and r_at <= at):
                             continue
                         found.append((runs[key], w, rrun, read, how))
                         if rrun["key"] not in seen:
@@ -163,6 +172,83 @@ def downstream(
         listed |= {f[2]["key"] for f in found}
         frontier = nxt
     return levels
+
+
+def edges(index: dict) -> list[tuple[str, str]]:
+    """The lineage's edges, as (writing run's key, reading run's key): each read follows the nearest earlier write of an
+    equal value (`link`), by the step receipts' recorded times; the value was there from that write. Equality, not a
+    cause. A run's own write stands for its read only from an earlier step, whatever the times. Where another run's equal
+    write has the read's own time, or two runs' writes share the nearest time, which write the read follows can't be
+    told, and it has no edge: not to an older write either, which the tied one may have come after. A read or an equal
+    write with no recorded time follows each of them, as before."""
+
+    def at_step(step) -> int:
+        return int(step.get("index", 0) or 0)
+
+    writes = list(_entries(index, "state_writes"))
+    out: set[tuple[str, str]] = set()
+    for rrun, rstep, read in _entries(index, "state_reads"):
+        at = _instant(read.get("recorded"))
+        own = rrun.get("key")
+        equal = [
+            (wrun, w)
+            for wrun, wstep, w in writes
+            if link(read, w) and (wrun.get("key") != own or at_step(wstep) < at_step(rstep))
+        ]
+        timed = [(wrun, w, _instant(w.get("recorded"))) for wrun, w in equal]
+        if at is not None and all(t is not None for _r, _w, t in timed):
+            earlier = [(t, wrun) for wrun, _w, t in timed if t is not None and t <= at]
+            last = max((t for t, _r in earlier), default=None)
+            nearest = {str(r.get("key")): r for t, r in earlier if t == last}
+            #: One run alone at the nearest time, and before the read: another run's write at the read's time is unordered.
+            chosen = list(nearest.values()) if len(nearest) == 1 and last != at else []
+        else:
+            chosen = [wrun for wrun, _w in equal]
+        for wrun in chosen:
+            if wrun.get("key") != rrun.get("key"):
+                out.add((str(wrun.get("key")), str(rrun.get("key"))))
+    return sorted(out)
+
+
+def reach(index: dict, run_key: str, hops: int = DEFAULT_HOPS) -> dict[str, int]:
+    """The runs within `hops` of `run_key` along the lineage's edges (`edges`), either way, each with its distance. One
+    hop is one write and the read that follows it; an equal digest elsewhere is not a hop."""
+    near: dict[str, set[str]] = {}
+    for a, b in edges(index):
+        near.setdefault(a, set()).add(b)
+        near.setdefault(b, set()).add(a)
+    dist, frontier = {run_key: 0}, [run_key]
+    for d in range(1, _bounded(hops) + 1):
+        nxt = [n for k in frontier for n in sorted(near.get(k, ())) if n not in dist]
+        for n in nxt:
+            dist.setdefault(n, d)
+        frontier = list(dict.fromkeys(nxt))
+    dist.pop(run_key)
+    return dist
+
+
+def later_readers(index: dict, run_key: str) -> list[dict]:
+    """The runs that read, later, a value equal to one `run_key` read or wrote: each once, in index order. Not cut by
+    hops: the panel lists every such run, and the graph alone fades by hops."""
+    runs = _runs(index)
+    mine = [
+        (e, _instant(e.get("recorded"))) for _r, _s, e in _entries(index, "state_reads") if _r.get("key") == run_key
+    ]
+    mine += [
+        (e, _instant(e.get("recorded"))) for _r, _s, e in _entries(index, "state_writes") if _r.get("key") == run_key
+    ]
+    mine = [(e, t) for e, t in mine if e.get("found") != "false"]
+    out: dict[str, dict] = {}
+    for rrun, _rs, read in _entries(index, "state_reads"):
+        k = str(rrun.get("key"))
+        if k == run_key or k in out:
+            continue
+        r_at = _instant(read.get("recorded"))
+        for e, t in mine:
+            if link(read, e) and (t is None or r_at is None or r_at > t):
+                out[k] = runs[k]
+                break
+    return list(out.values())
 
 
 def didnt_hold_up(store) -> set[str]:
@@ -189,10 +275,11 @@ def _untrusted(trust: list) -> tuple[bool, bool]:
 def flags(index: dict, unheld: set[str]) -> dict[tuple[str, str, str, str], set[str]]:
     """Each flagged state entry, by (run key, step index, "read" or "write", store and key), with its flags.
 
-    A write by a run in `unheld` is `WRITTEN_BY_UNHELD`; a read that equals a flagged write is `READ_FROM_UNHELD`, and
-    the reading run's own later writes then carry `WRITTEN_BY_UNHELD` too, run by run, until nothing new is flagged. A
-    write at or after a step of its run that read untrusted input is `AFTER_UNTRUSTED`; after input of unknown trust,
-    `AFTER_UNKNOWN`."""
+    A write by a run in `unheld` is `WRITTEN_BY_UNHELD`, and a read of another run equal to it `READ_FROM_UNHELD`. A
+    run not in `unheld` that reads a flagged value inherits the flag: its writes at or after that read's step are
+    `INHERITED`, never `WRITTEN_BY_UNHELD`, and its writes before it carry nothing; a read of another run equal to an
+    inherited write is `READ_FROM_INHERITED`. Run by run, until nothing new is flagged. A write at or after a step of
+    its run that read untrusted input is `AFTER_UNTRUSTED`; after input of unknown trust, `AFTER_UNKNOWN`."""
     out: dict[tuple[str, str, str, str], set[str]] = {}
 
     def mark(run, step, side, e, flag):
@@ -208,18 +295,35 @@ def flags(index: dict, unheld: set[str]) -> dict[tuple[str, str, str, str], set[
                     mark(run, step, "write", w, AFTER_UNTRUSTED)
                 if seen_unknown:
                     mark(run, step, "write", w, AFTER_UNKNOWN)
-    tainted, changed = set(unheld), True
+
+    def at(step) -> int:
+        return int(step.get("index", 0) or 0)
+
+    #: For each run whose own record holds and that read a flagged value: the first step where it did.
+    inherits: dict[str, int] = {}
+    changed = True
     while changed:
         changed = False
-        flagged_writes = [(r, s, w) for r, s, w in _entries(index, "state_writes") if r.get("key") in tainted]
-        for r, s, w in flagged_writes:
-            mark(r, s, "write", w, WRITTEN_BY_UNHELD)
+        flagged_writes = []
+        for r, s, w in _entries(index, "state_writes"):
+            if r.get("key") in unheld:
+                flagged_writes.append((r, s, w, WRITTEN_BY_UNHELD))
+            elif r.get("key") in inherits and at(s) >= inherits[r["key"]]:
+                flagged_writes.append((r, s, w, INHERITED))
         for rrun, rstep, read in _entries(index, "state_reads"):
-            if any(link(read, w) for _r, _s, w in flagged_writes if _r.get("key") != rrun.get("key")):
+            kinds = {f for _r, _s, w, f in flagged_writes if _r.get("key") != rrun.get("key") and link(read, w)}
+            if not kinds:
+                continue
+            if WRITTEN_BY_UNHELD in kinds:
                 mark(rrun, rstep, "read", read, READ_FROM_UNHELD)
-                if rrun["key"] not in tainted:
-                    tainted.add(rrun["key"])
-                    changed = True
+            if INHERITED in kinds:
+                mark(rrun, rstep, "read", read, READ_FROM_INHERITED)
+            k = rrun["key"]
+            if k not in unheld and (k not in inherits or at(rstep) < inherits[k]):
+                inherits[k] = at(rstep)
+                changed = True
+    for r, s, w, f in flagged_writes:
+        mark(r, s, "write", w, f)
     return out
 
 

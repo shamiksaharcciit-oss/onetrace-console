@@ -25,6 +25,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+from onetrace_console import chips
 from onetrace_console.words import escape
 
 FOLDER = "benchmarks"
@@ -152,7 +153,7 @@ def badge(store, key: str) -> str:
     if m is None:
         return ""
     said = "; ".join(x for x in (m["note"], f"marked by {m['who']}, {m['when']}") if x)
-    return f' <span class="pill neu" data-benchmark title="{escape(said)}">{BADGE}</span>'
+    return " " + chips.label(BADGE, attrs=f' data-benchmark title="{escape(said)}"')
 
 
 # ------------------------------------------------------------------------- the run's page

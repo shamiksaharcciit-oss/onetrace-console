@@ -171,11 +171,13 @@ def head_problems(store, read) -> list[str]:
     out = []
     for p in pipelines(store):
         for key, _, line in _tiles(read(f"pipeline-{p.label.lower()}.html")):
-            m = re.match(r"First difference · stage \S+ · (.+)$", line)
+            #: The stage alone: a line where noise moves the first difference goes on to say so.
+            m = re.match(r"First difference · stage \S+ · (.+?)(?: · on .*)?$", line)
             if not m:
                 continue
             case = read(f"runs/{key}/case.html")
-            head = re.search(r"first difference at ([^<]+?)<", case)
+            #: The head's chip says "First difference", the baseline and the stage beside it.
+            head = re.search(r'<span class="beside">vs [^<]*? · at ([^<]+?)</span>', case)
             if not head or html.unescape(head.group(1)).strip() != m.group(1):
                 out.append(
                     f"{p.label} {key[:8]}: tile says {m.group(1)!r}, run page {head.group(1) if head else None!r}"

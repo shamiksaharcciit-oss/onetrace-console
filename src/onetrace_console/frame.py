@@ -98,11 +98,15 @@ ITEMS = (
     #: After Runs, named for what it lists, not the boards' "Diff & compare".
     ("Comparisons", "/comparisons.html", "comparisons.html"),
     ("Incidents", "/incidents.html", "incidents.html"),
+    #: The runs a person flagged for follow-up, open flags only (`followups_page`), drawn as asked; its count beside it.
+    ("Follow-ups", "/followups.html", "followups.html"),
     #: Every run with a gated step (`authorization_list`), always listed; the Policy item below stays reserved for the
     #: onedoor extension, beside it.
     ("Authorization", "/authorization.html", "authorization.html"),
     #: Settings, the page (`settings_page`): the gear's rows; on a public console, each saying it isn't offered.
     ("Settings", "/settings.html", "settings.html"),
+    #: What each chip means (`glossary_page`): one word, icon and colour per verdict, read from `chips.CHIPS`.
+    ("Chip glossary", "/glossary.html", "glossary.html"),
 )
 POLICY = ("Policy", "/policy.html", "policy.html")
 #: Each item's line icon, a file under `static/icons/` the console ships and serves (`serve.STATIC_FILES`), drawn by
@@ -113,10 +117,14 @@ ICONS = {
     "Pipelines": "pipelines",
     "Comparisons": "comparisons",
     "Incidents": "incidents",
+    "Follow-ups": "followups",
     "Authorization": "authorization",
     "Settings": "settings",
+    "Chip glossary": "glossary",
     "Policy": "policy",
 }
+#: The counts drawn in a dark round badge, as the screens draw Follow-ups': the attribute the stylesheet reads.
+BADGED = {"Follow-ups": ' data-badge=""'}
 #: The label heading the links.
 WORKSPACE = "Workspace"
 #: The foot's mode on a local console, and beside it on the demo's own build (`demo_store.BUILD_RECORD`).
@@ -417,6 +425,11 @@ PAGE_CSS = """
 .cp a.pcard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .cp a.pcard h3{margin:0;font-size:var(--fs-body)}
 .cp a.pcard p{margin:4px 0 0;font-size:var(--fs-small);color:var(--ink-muted)}
+.cp .pcell{display:flex;flex-direction:column;min-width:0}
+.cp .pcell>a.pcard{flex:1}
+.cp .pcell.mem>a.pcard{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.cp .pcell p[data-line=memory]{margin:0;background:var(--surface);border:1px solid var(--line);border-top:0;
+  border-radius:0 0 var(--r-card) var(--r-card);padding:6px 14px;font-size:var(--fs-small)}
 @media (max-width:760px){.cp .pcards{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1100px){.cp [data-section=cards]{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cp .panels{grid-template-columns:minmax(0,1fr)}
@@ -457,7 +470,7 @@ PAGE_CSS = """
 TRAIL_CSS = """
 nav.trail{margin:8px 0 14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
   padding:6px}
-nav.trail ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+nav.trail ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 nav.trail li{display:flex;align-items:flex-start;gap:10px;min-width:0;overflow-wrap:anywhere;padding:8px 10px;
   border-radius:calc(var(--r-card) - 2px)}
 nav.trail li[aria-current=step]{background:var(--neu-bg)}
@@ -467,11 +480,12 @@ nav.trail li[aria-current=step] .trail-num{border-color:var(--ink);color:var(--i
   box-shadow:0 0 0 4px var(--line-soft)}
 nav.trail .trail-txt{min-width:0}
 nav.trail .trail-name{display:block;font-weight:600}
+nav.trail .trail-line{display:block;font-size:var(--fs-small);color:var(--ink)}
 nav.trail .trail-status{display:block;font-size:var(--fs-small);color:var(--ink-muted)}
 @media (max-width:600px){nav.trail ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 """
 #: The sidebar as the mockups draw it: the mark before the brand's words, the label, an icon before each link, the
-#: count beside Incidents, a compact list, and a rule at its edge in either theme. Every colour is a skin token: the
+#: count beside Incidents and Follow-ups' in a dark round badge, a compact list, and a rule at its edge in either theme. Every colour is a skin token: the
 #: mark and the foot's dot in the navigation's own inks.
 SIDEBAR_CSS = """
 nav.frame{border-right:1px solid var(--line)}
@@ -487,6 +501,10 @@ nav.frame .nav-label{margin:0;padding:0 12px 6px;font-size:var(--fs-small);lette
 nav.frame .nav-count{display:block;text-align:right;margin:-34px 12px 0 0;height:34px;line-height:34px;
   font-size:var(--fs-small);color:var(--nav-ink-faint);pointer-events:none}
 nav.frame a[aria-current]+.nav-count{color:var(--nav-on-ink)}
+nav.frame .nav-count[data-badge]{width:fit-content;min-width:20px;box-sizing:border-box;height:20px;line-height:20px;
+  margin:-27px 12px 7px auto;padding:0 6px;border-radius:10px;text-align:center;background:var(--nav-on-bg);
+  color:var(--nav-on-ink)}
+nav.frame a[aria-current]+.nav-count[data-badge]{background:var(--nav-bg);color:var(--nav-on-ink)}
 nav.frame .frame-fold[popovertarget=frame-menu]::before{content:"";display:inline-block;width:16px;height:16px;
   margin-right:6px;vertical-align:-3px;background:currentColor;
   -webkit-mask:url(/static/icons/menu.svg) center/contain no-repeat;mask:url(/static/icons/menu.svg) center/contain no-repeat}
@@ -633,6 +651,11 @@ CHIP_CSS = (
     f"{{min-width:12ch}}}}\n"
     #: A run's "Declined at <step>" chip: a step's name breaks where it must.
     f".shell .page table.timeline[data-section=runs-table] td .pill[data-declined]{{overflow-wrap:anywhere}}\n"
+    #: What stands beside that chip, the step ("at approve_payment") and, where the refusal is not a policy's, the reason
+    #: the record gives: each breaks where it must too, as the step did inside the chip. Unbroken, a step's name, with
+    #: no space or hyphen to break at, was the least width of "How far it got" and took the table 71 pixels past its
+    #: box at 1280.
+    f".shell .page table.timeline[data-section=runs-table] td .pill[data-declined]~.beside{{overflow-wrap:anywhere}}\n"
     #: The Runs page's run names, and the pipelines list's declared stages (an SDK's dotted names, such as
     #: openai.chat.completions.create), the same: each took its table past its frame at 1280.
     f".shell table[data-section=runs-page] td:first-child .mono{{overflow-wrap:anywhere}}\n"
@@ -826,14 +849,22 @@ def stylesheet() -> bytes:
     from onetrace_console import page_head
     from onetrace_console.ai_card import CSS as AI_CARD_CSS
     from onetrace_console.authorization_list import CSS as AUTH_LIST_CSS
+    from onetrace_console.baseline_picker import CSS as PICKER_CSS
     from onetrace_console.bisect_page import CSS as BISECT_CSS
     from onetrace_console.busy_script import BUSY_CSS
     from onetrace_console.capture_limits import CSS as CAPTURE_CSS
+    from onetrace_console.chain_page import CSS as CHAIN_CSS
+    from onetrace_console.chips import css as chips_css
+    from onetrace_console.chips import pill_css as chips_pill_css
     from onetrace_console.compare_view import COMPARE_PAGE_CSS
+    from onetrace_console.decisions import CSS as DECIDE_CSS
     from onetrace_console.explain import EXPLAIN_CSS
     from onetrace_console.explain_setup import SETUP_CSS
     from onetrace_console.finding_card import CSS as FINDING_CSS
+    from onetrace_console.follow_up import CSS as FOLLOW_UP_CSS
+    from onetrace_console.followups_page import CSS as FOLLOWUPS_CSS
     from onetrace_console.full_record import CSS as FULL_RECORD_CSS
+    from onetrace_console.glossary_page import CSS as GLOSSARY_CSS
     from onetrace_console.incident_pages import CSS as INCIDENTS_CSS
     from onetrace_console.info_mark import INFO_CSS
     from onetrace_console.investigate import CSS as INVESTIGATE_CSS
@@ -849,12 +880,14 @@ def stylesheet() -> bytes:
     from onetrace_console.red_card import CSS as RED_CARD_CSS
     from onetrace_console.run_head import HEAD_CSS
     from onetrace_console.run_strip import CSS as RUN_STRIP_CSS
-    from onetrace_console.service_link import ACROSS_CSS
+    from onetrace_console.service_link import ACROSS_CSS, CALL_TREE_CSS
     from onetrace_console.settings_menu import SETTINGS_CSS
     from onetrace_console.settings_page import CSS as SETTINGS_PAGE_CSS
     from onetrace_console.short_answer import SHORT_CSS
+    from onetrace_console.signed import CSS as SIGNED_CSS
     from onetrace_console.step_panel import CSS as STEP_PANEL_CSS
     from onetrace_console.stopped import CSS as STOPPED_CSS
+    from onetrace_console.timing_page import CSS as TIMING_CSS
     from onetrace_console.token_levels import TOKEN_LEVELS_CSS
     from onetrace_console.verification_panels import CSS as PANELS_CSS
     from onetrace_console.views import VIEWS_CSS
@@ -879,6 +912,7 @@ def stylesheet() -> bytes:
         + RUN_STRIP_CSS
         + STEP_PANEL_CSS
         + NEXT_BAR_CSS
+        + SIGNED_CSS
         + QUESTIONS_CSS
         + NONE_CARD_CSS
         + LINEAGE_CSS
@@ -887,8 +921,13 @@ def stylesheet() -> bytes:
         + PIPELINE_RUNS_CSS
         + BISECT_CSS
         + NOISE_CSS
+        + FOLLOW_UP_CSS
         + INCIDENTS_CSS
         + SETTINGS_PAGE_CSS
+        + DECIDE_CSS
+        + chips_css()
+        + GLOSSARY_CSS
+        + FOLLOWUPS_CSS
         + MEMORY_TAB_CSS
         + FULL_RECORD_CSS
         + PANELS_CSS
@@ -908,6 +947,7 @@ def stylesheet() -> bytes:
         + TOKEN_LEVELS_CSS
         + MODEL_CALL_PAGES_CSS
         + ACROSS_CSS
+        + CALL_TREE_CSS
         + COMPARE_CSS
         + COMPARE_PAGE_CSS
         + PUBLIC_CSS
@@ -919,13 +959,18 @@ def stylesheet() -> bytes:
         + INFO_CSS
         + SETTINGS_CSS
         + JUMP_CSS
+        + CHAIN_CSS
+        + PICKER_CSS
+        + TIMING_CSS
         + NARROW_CSS
+        + chips_pill_css()
     ).encode("utf-8")
 
 
 def items(onedoor: bool) -> tuple[tuple[str, str, str], ...]:
     """The menu; with the onedoor extension, Policy beside Authorization, before Settings."""
-    return ITEMS[:-1] + ((POLICY,) if onedoor else ()) + ITEMS[-1:]
+    at = [label for label, _href, _page in ITEMS].index("Settings")
+    return ITEMS[:at] + ((POLICY,) if onedoor else ()) + ITEMS[at:]
 
 
 def _current(rel: str) -> str | None:
@@ -942,10 +987,14 @@ def _current(rel: str) -> str | None:
         return "Comparisons"
     if rel.startswith("incidents"):
         return "Incidents"
+    if rel == "followups.html":
+        return "Follow-ups"
     if rel.startswith("policy"):
         return "Policy"
     if rel == "settings.html":
         return "Settings"
+    if rel == "glossary.html":
+        return "Chip glossary"
     return None
 
 
@@ -1068,16 +1117,24 @@ def is_demo_build(store) -> bool:
 
 
 def counts(store) -> dict[str, int]:
-    """{item: its count}: Incidents', every incident the rules raise from the stored runs, as its page lists them.
-    Empty with no store to read, or where it can't be read: no count is drawn rather than a guess."""
+    """{item: its count}: Incidents', every incident the rules raise from the stored runs, as its page lists them;
+    Follow-ups', the open flags, as its page lists them (`followups_page`). Empty with no store to read, and an item
+    left out where its count can't be read: no count is drawn rather than a guess."""
     if store is None:
         return {}
+    from onetrace_console import followups_page
     from onetrace_console.incidents import derive
 
+    said: dict[str, int] = {}
     try:
-        return {"Incidents": len(derive(store))}
+        said["Incidents"] = len(derive(store))
     except Exception:  # noqa: BLE001 - a count that can't be read is left out; the page itself says why
-        return {}
+        pass
+    try:
+        said["Follow-ups"] = followups_page.count(store)
+    except Exception:  # noqa: BLE001 - as above
+        pass
+    return said
 
 
 def sealed_footer(sign_in: bool, *, public: bool = False, team: str = "", example: bool = False) -> str:
@@ -1145,7 +1202,7 @@ def nav(
         + "".join(
             f'<a href="{href}"{' aria-current="page"' if label == here else ""}>{label}</a>'
             + (
-                f'<span class="nav-count" data-frame="count">{(counted or {})[label]}</span>'
+                f'<span class="nav-count" data-frame="count"{BADGED.get(label, "")}>{(counted or {})[label]}</span>'
                 if label in (counted or {})
                 else ""
             )

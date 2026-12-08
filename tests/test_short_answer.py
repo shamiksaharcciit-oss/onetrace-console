@@ -68,8 +68,8 @@ CHECKED = "Checked from the records. The same answer every time."
 WORDS = {
     "same": "Same",
     "FIRST DIFFERENCE": "First difference",
-    "downstream": "Changed after it",
-    "reconverged": "Same again",
+    "downstream": "Differs",
+    "reconverged": "Same",
     "COULD NOT CHECK": "Couldn't check",
 }
 
@@ -242,10 +242,16 @@ def test_the_first_difference_leads_and_the_short_answer_opens_the_kind_of_chang
         if withholds(page):
             continue
         main = page[page.index('<div class="cp">') :]
+        #: The main tab's own lead ("Compare runs", `compare_view.title_block`) comes first, above the header.
+        main = re.sub(
+            r'<div class="compare-title" data-section="compare-title">.*?</div>', "", main, count=1, flags=re.S
+        )
         first = re.search(r'<(section|details|table|div) [^>]*data-section="([^"]+)"', main)
         #: The header: the pair line, or, on a graph-shaped pair whose A/B line names the runs, the header alone.
         assert first and first.group(2) in ("pair", "compare-head"), (pair, first and first.group(2))
         rest = main[first.end() :]
+        #: Inside the header, the two runs' boxes (`compare_view.head`) are part of it, not the part after it.
+        rest = re.sub(r'<div class="run-pair" data-section="run-pair">.*?</div>', "", rest, count=1, flags=re.S)
         #: The finding card heads the page (`finding_card`): it restates the page, so the first difference follows it.
         card = re.search(r'<section class="finding-card" data-section="finding-card">.*?</section>', rest, re.S)
         if card and card.start() == re.search(r"<(section|details|table|div) [^>]*data-section=", rest).start():

@@ -63,6 +63,8 @@ KINDS = {
     "proof": r"runs/[0-9a-f]+/proof\.html",  # a run page's Proof view, its graph
     "answer": r"runs/[0-9a-f]+/answer\.html",
     "stage": r"runs/[0-9a-f]+/stage-1\.html",
+    "chain": r"runs/[0-9a-f]+/chain\.html",  # a run's receipt chain, receipt by receipt
+    "timing": r"runs/[0-9a-f]+/timing\.html",  # a run's steps on a time line, with their spans
     "memory": r"runs/[0-9a-f]+/memory\.html",  # a run's memory timeline (`memory_view`)
     "call": r"runs/[0-9a-f]+/call-1\.html",  # a model call's page, its token timeline (`model_call_pages`)
     "receipt": r"runs/[0-9a-f]+/receipt\.html",

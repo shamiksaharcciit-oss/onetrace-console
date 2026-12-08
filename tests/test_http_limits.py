@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from tests import http_limits as hl
+from tests.export_tree import is_public_export
 
 REPO = Path(__file__).resolve().parent.parent
 #: The fixed limits the tests had, in seconds.
@@ -81,8 +82,12 @@ def test_every_request_to_a_started_console_takes_its_limit_from_the_helper(exam
     #: local and a public console (`test_field_views`), and the runs with the same value at a field 1, alike. The
     #: container's probes add 1 (`test_probes`). An upload the folder store keeps busy adds 1
     #: (`test_storage_windows`). The intake contract's deliveries add 1 (`test_intake_contract`). A press's end said
-    #: only once its page is drawn again adds 2: the panel's poll, and a page asked beside it (`test_explain_press_end`).
-    assert len(sites) == 96
+    #: only once its page is drawn again adds 2: the panel's poll, and a page asked beside it (`test_explain_press_end`). Each
+    #: pipeline's Noise fields page asked of the running console adds 1 (`test_pipeline_tabs_same`). Decide's page
+    #: and its press add 2 (`test_decide`). A run's Flag for follow-up page and its press add 2 (`test_follow_up`), and
+    #: a press sending a typed name for who flagged 1, alike. The demo asked whether it serves, its written paths
+    #: measured, adds 1 (`test_path_lengths`), in a file the public export leaves out.
+    assert len(sites) == (102 if is_public_export() else 103)
     assert [s for s in sites if not re.fullmatch(r"\{?limit\([0-9.]+\)\}?", s[2])] == []
 
 

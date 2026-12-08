@@ -37,7 +37,7 @@ def _top(store, rel: str) -> str:
 
 
 def _pills(top: str) -> list[tuple[str, str]]:
-    return re.findall(r'<span class="pill ([a-z]+)" data-pill="[a-z-]+">([^<]*)</span>', top)
+    return re.findall(r'<span class="pill ([a-z]+)" data-pill="[a-z-]+"[^>]*>([^<]*)</span>', top)
 
 
 def test_a_run_s_page_carries_its_record_s_pills_before_the_controls(demo, examined):
@@ -50,7 +50,7 @@ def test_a_run_s_page_carries_its_record_s_pills_before_the_controls(demo, exami
     state = records.state(run, store)
     assert top.startswith('<p class="record-pills" data-frame="pills">'), top[:120]
     assert _pills(top) == [
-        (tones.tone(tones.RUNG, state), records.LABEL[state]),
+        (tones.tone(tones.RUNG, state), records.CHIP_WORD[state]),
         ("neu", record_pills.DEMO_KEY),
         ("neu", record_pills.NOT_ANCHORED),
     ]
@@ -64,7 +64,7 @@ def test_each_pill_is_what_the_run_s_record_says(demo, examined):
     checked = 0
     for run in sorted(runs.values(), key=lambda r: r.run_id)[:24]:
         said = [w for _t, w in _pills(_top(store, f"runs/{run.key}/stage-1.html"))]
-        assert said[0] == records.LABEL[records.state(run, store)], run.run_id
+        assert said[0] == records.CHIP_WORD[records.state(run, store)], run.run_id
         assert (record_pills.DEMO_KEY in said) == (finding_card._signed_demo(run, store) == finding_card.CHECKED_HERE)
         anchored = pages.run_answers(run, store)["anchored"]
         assert (record_pills.NOT_ANCHORED in said) == (anchored == "not-anchored"), run.run_id

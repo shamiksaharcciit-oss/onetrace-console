@@ -96,7 +96,11 @@ def test_each_side_is_said_verified(golden, examined):  # noqa: F811
     shown = sum(o["verified"] is True for n in golden["nodes"] for o in n["outputs"])
     examined(shown, "outputs shown")
     for side in ("Baseline", "Candidate"):
-        assert page.count(f">{side}: verified</span>") == shown
+        said = re.findall(
+            rf'<span class="plain-label">{side}:</span> <span class="pill ok"[^>]* data-chip="verified"[^>]*>Verified</span>',
+            page,
+        )
+        assert len(said) == shown, side
 
 
 # ------------------------------------------------------------------ the sabotages

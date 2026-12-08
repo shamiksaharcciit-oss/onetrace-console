@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+from onetrace_console import chips
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.store import Store, StoredRun
 from onetrace_console.words import escape, generated_footer, named, record_href, run_named, scroll_region, verbatim
@@ -44,7 +45,6 @@ NOT_SHOWN = "not shown"
 #: What was checked, never the route.
 MATCHES = "matches the stored output of {stage}"
 MATCHES_RECEIPT = "matches the stored receipt of {stage}"
-SAME_IN = "Same in {run}"
 #: The page's own words: its title, the notice's lead, its columns, and the note under the inputs.
 TITLE = "Stage {stage} · inputs and outputs"
 CRUMB = "Inputs & outputs"
@@ -56,9 +56,33 @@ INPUTS_NOTE = (
     "A fingerprint shows whether an input changed between runs. This page shows an "
     "input's content only where its bytes match a stored output of an earlier stage."
 )
-INSTRUMENT = "Recorded with the stage: instrument"
-CONFIG = "its configuration's fingerprint"
-DIFFERS_FROM = "Differs from {run}"
+#: The step detail's parts as tabs, in their order: each (the part's id on the page, its label). A tab is drawn only
+#: where the page holds its part; "Steps inside" is a sub-agent's steps, which no stage page draws yet.
+STEP_TABS = (
+    ("step-io", "Inputs and outputs"),
+    ("step-store", "Store data"),
+    ("step-spans", "Spans"),
+    ("step-inside", "Steps inside"),
+    ("step-other", "In other runs"),
+)
+#: The line under the step's title, naming the parts a step's page can hold.
+STEP_SUB = (
+    "The step's inputs and outputs, the store data it read and wrote, the app's spans, the steps inside it, and the "
+    "same step in other runs, where its record holds them."
+)
+#: The first part's table, one row each.
+FACTS = ("Instrument", "Configuration fingerprint", "Kind of step", "Agent", "Against the baseline")
+FACT_NOT_RECORDED = "Not recorded"
+FACT_NOT_COMPARED = "Not compared"
+FACT_FAILED = "The verifier's check of it failed: see below"
+#: Each part's opening on the page. Where the part is drawn, an empty element carrying its tab's id is set just before
+#: it, so the part's own markup stays as it was.
+_PART_OPENINGS = {
+    "step-store": '<section data-section="store-state"',
+    "step-spans": '<section data-section="span-context"',
+    "step-other": '<section data-section="other-runs"',
+}
+
 
 #: "This step in the other runs": the same step as each other run of the pipeline recorded it.
 OTHER_RUNS = "This step in the other runs"
@@ -284,9 +308,7 @@ def _output(step: dict, out: dict, files, store, href: str, n: int = 1) -> str:
     else:
         content = _content(blob, media, href)
         chunks = chunk_list(blob, media)
-        said = f'<p><span class="pill ok">{VERIFIED}</span></p>' + (
-            _chunk_view(chunks, content, n) if chunks else content
-        )
+        said = f"<p>{chips.pill('Verified', tone='ok')}</p>" + (_chunk_view(chunks, content, n) if chunks else content)
         #: Each leaf path of a kept JSON output, linked to the runs with the same value there (`field_pages`).
         said += _same_value_links(step, name, blob)
     return f'<li data-output="{escape(name, quote=True)}"><span id="output-{escape(str(n))}"></span>{head}{said}</li>'
@@ -328,14 +350,14 @@ def _input(
         said = kept[0]
     elif receipt is not None and _verified(receipt[2], digest) and receipt[1].isdigit():
         stage, index, _ = receipt
-        said = f'<p><span class="pill ok">{VERIFIED}</span> {escape(MATCHES_RECEIPT.format(stage=stage))}</p>'
+        said = f"<p>{chips.pill('Verified', tone='ok')} {escape(MATCHES_RECEIPT.format(stage=stage))}</p>"
         recorded = (
             f'<a href="{stage_page(index)}" class="mono" data-recorded-name="{escape(name, quote=True)}">'
             f"{escape(RECORDED_OUTPUT.format(stage=stage))}</a>"
         )
     elif match is not None and _verified(match[2], digest) and _is_text(match[1]):
         stage, media, blob = match
-        said = f'<p><span class="pill ok">{VERIFIED}</span> {escape(MATCHES.format(stage=stage))}</p>' + _content(
+        said = f"<p>{chips.pill('Verified', tone='ok')} {escape(MATCHES.format(stage=stage))}</p>" + _content(
             blob,  # type: ignore[arg-type]  # a verified match holds its bytes
             media,
             href,
@@ -406,26 +428,63 @@ def _badges(anchored, signed) -> str:
     )
 
 
-def _instrument(receipt: dict) -> str:
-    """The stage's instrument as its receipt records it: id, kind and version, and its
-    configuration's fingerprint, short, its whole value one fold away. The settings themselves are not in the receipt, so none
-    is shown. Nothing where the receipt records no instrument."""
-    inst = receipt.get("instrument")
-    if not isinstance(inst, dict) or not isinstance(inst.get("id"), str):
-        return ""
-    kind, version = inst.get("kind"), inst.get("version")
-    said = (
-        f'<span class="mono">{named(inst["id"])}</span>'
-        + (f" ({escape(kind)})" if isinstance(kind, str) and kind else "")
-        + (f" {escape(version)}" if isinstance(version, str) and version else "")
-    )
-    config = inst.get("config_digest")
-    if isinstance(config, str) and config:
-        from onetrace_console.viewer.page import fingerprint_html
+def _facts(receipt: dict, receipt_file: str, rows: list[dict], compared, stage: str) -> str:
+    """The step's facts as one table: its instrument, its configuration's fingerprint, its kind and its agent as the
+    receipt records them, and how it stands against the run it is compared with, as a chip of the chip glossary."""
+    from onetrace_console import chips, step_kinds
+    from onetrace_console.viewer.page import fingerprint_html
 
-        said += f" · {escape(CONFIG)} {fingerprint_html(config)}"
-    #: A block, not a paragraph: the fingerprint's fold cannot sit inside a <p>.
-    return f'<div data-section="instrument">{escape(INSTRUMENT)} {said}</div>'
+    recorded = receipt.get("instrument")
+    inst: dict = recorded if isinstance(recorded, dict) else {}
+    instrument = escape(FACT_NOT_RECORDED)
+    if isinstance(inst.get("id"), str):
+        kind, version = inst.get("kind"), inst.get("version")
+        instrument = (
+            f'<span class="mono">{named(inst["id"])}</span>'
+            + (f" ({escape(kind)})" if isinstance(kind, str) and kind else "")
+            + (f" {escape(version)}" if isinstance(version, str) and version else "")
+        )
+    config = inst.get("config_digest")
+    fingerprint = fingerprint_html(config) if isinstance(config, str) and config else escape(FACT_NOT_RECORDED)
+    if step_kinds.failed(rows, receipt_file, step_kinds.KIND_ROWS):
+        kind_cell = escape(FACT_FAILED)
+    else:
+        kind_cell = escape(step_kinds._kind(receipt) or FACT_NOT_RECORDED)
+    if step_kinds.failed(rows, receipt_file, step_kinds.AGENT_ROWS):
+        agent_cell = escape(FACT_FAILED)
+    else:
+        said = step_kinds.agent_words(receipt.get("agent")) or step_kinds.agent_words(receipt.get("run_agent"))
+        agent_cell = f'<span class="mono">{escape(said)}</span>' if said else escape(FACT_NOT_RECORDED)
+    baseline = escape(FACT_NOT_COMPARED)
+    if compared is not None and stage in compared[1]:
+        v = compared[1][stage]
+        slug, word = ("differs", "from") if v in _DIFFERS else ("same", "in") if v in _SAME else ("", "")
+        if slug:
+            chip = next(c for c in chips.CHIPS if c.slug == slug)
+            baseline = f"{chips.chip(chip)} {word} {compared[0]}"
+    cells = (instrument, fingerprint, kind_cell, agent_cell, baseline)
+    marks = ('data-section="instrument"', "", "", "", "")
+    rows_html = "".join(
+        f'<tr{" " + m if m else ""}><th scope="row">{escape(label)}</th><td>{cell}</td></tr>'
+        for label, cell, m in zip(FACTS, cells, marks, strict=True)
+    )
+    return f'<table data-section="step-facts">{rows_html}</table>'
+
+
+def _with_parts(blocks: str) -> tuple[str, list[str]]:
+    """The page with each part's tab target set just before the part's first opening; and the parts so marked."""
+    given = []
+    for part, opening in _PART_OPENINGS.items():
+        if opening in blocks:
+            blocks = blocks.replace(opening, f'<div id="{part}"></div>' + opening, 1)
+            given.append(part)
+    return blocks, given
+
+
+def _tabs(parts: list[str]) -> str:
+    """The parts the page holds, as tabs in their order, each a link to its part."""
+    links = " ".join(f'<a href="#{part}">{escape(label)}</a>' for part, label in STEP_TABS if part in parts)
+    return f'<nav class="step-tabs" data-section="step-tabs" aria-label="This step\'s parts">{links}</nav>'
 
 
 def _crumbs(run: StoredRun, store: Store) -> str:
@@ -709,12 +768,6 @@ def render_stage_pages(run: StoredRun, store: Store, *, generated_at: str, ancho
         banner = kept_inputs.BANNER_KEPT if keeps else BANNER
         inputs_note = kept_inputs.INPUTS_NOTE_KEPT if keeps else INPUTS_NOTE
         outputs = [o for o in receipt.get("outputs") or [] if isinstance(o, dict)]
-        verdict = ""
-        if compared is not None and stage in compared[1]:
-            v = compared[1][stage]
-            words = DIFFERS_FROM if v in _DIFFERS else SAME_IN if v in _SAME else ""
-            if words:
-                verdict = f'<p data-section="compared">{words.format(run=compared[0])}</p>'
         title = escape(TITLE).replace("{stage}", f'<span class="mono">{named(stage)}</span>')
         io_html = (
             '<div class="io">'
@@ -746,29 +799,35 @@ def render_stage_pages(run: StoredRun, store: Store, *, generated_at: str, ancho
             for o in _mc.outputs(receipt)
             if f"{model_call_pages.base_name(step['index'], str(o['name']))}.html" in calls
         )
+        blocks = step_blocks(
+            manifest,
+            receipt,
+            has_spans,
+            held,
+            step["file"],
+            lambda path: _read(files, store, path),
+            same_files,
+            spans,
+            searched.get(position),
+            kinds,
+        ) + _in_other_runs(store, stage, receipt, label, others, total)
+        blocks, parts = _with_parts(blocks)
         body = (
-            '<div class="cp" data-view="stage">' + _crumbs(run, store) + f"<h1>{title}</h1>"
-            f'<p data-section="run">step {escape(step["index"])} of {len(steps)} · '
-            f"{run_named(store, run.key)}</p>"
-            + _instrument(receipt)
+            '<div class="cp" data-view="stage">'
+            + _crumbs(run, store)
+            + f'<p class="eyebrow" data-section="step-eyebrow">{run_named(store, run.key)} · step '
+            f"{escape(step['index'])} of {len(steps)}</p>"
+            + f"<h1>{title}</h1>"
+            + f'<p class="sub" data-section="step-sub">{escape(STEP_SUB)}</p>'
+            + _tabs(["step-io", *parts])
+            + '<section id="step-io" data-section="step-io">'
+            + _facts(receipt, step["file"], kinds[0], compared, stage)
             + (f'<p data-section="model-call-pages">{call_links}</p>' if call_links else "")
             + f'<p data-section="banner" class="notice"><strong>{escape(SHOWN)}</strong> '
             f"{escape(banner)}</p>"
-            f"{verdict}"
-            + step_blocks(
-                manifest,
-                receipt,
-                has_spans,
-                held,
-                step["file"],
-                lambda path: _read(files, store, path),
-                same_files,
-                spans,
-                searched.get(position),
-                kinds,
-            )
             + io_html
-            + _in_other_runs(store, stage, receipt, label, others, total)
+            + "</section>"
+            + blocks
             + _badges(anchored, signed)
             + '<p data-section="back"><a href="case.html">The run, step by step</a></p>'
             + generated_footer(generated_at)

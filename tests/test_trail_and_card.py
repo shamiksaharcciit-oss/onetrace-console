@@ -1,6 +1,6 @@
 """15b: the trail on every page of a run, and the finding card, on the built demo (`trail`, `finding_card`).
 
-1. Every page of a run sealed by this console carries the trail: three steps in order, the page's own marked current.
+1. Every page of a run sealed by this console carries the trail: four steps in order, the page's own marked current.
 2. Step 1 on a page that isn't sealed names the comparison What changed? picks, its headline and "1 comparison"; on a
    sealed page it links the run step by step and its comparisons.
 3. A withheld pair (P15's memory pair): step 1 and the card say its record state and no headline, never "No recorded
@@ -58,7 +58,7 @@ def test_every_page_of_a_run_carries_the_trail_with_its_own_step_current(demo, e
     examined(len(want), "pages of one run")
     for name, step in want.items():
         steps = _trail((folder / name).read_text(encoding="utf-8"))
-        assert [n for n, _c, _t in steps] == ["1", "2", "3"], name
+        assert [n for n, _c, _t in steps] == ["1", "2", "3", "4"], name
         assert [n for n, cur, _t in steps if cur] == [step], name
         assert steps[2][2].endswith("Records agree"), (name, steps[2])
 
@@ -69,9 +69,13 @@ def test_step_1_names_the_picked_comparison_where_the_page_is_not_sealed(demo, e
     unsealed = _trail((folder / "stage-1.html").read_text(encoding="utf-8"))[0][2]
     sealed = _trail((folder / "case.html").read_text(encoding="utf-8"))[0][2]
     examined(2, "step 1 lines")
-    assert unsealed.startswith(f"1 Locate the change Compared with {GOOD}: The runs first differ at"), unsealed
+    assert unsealed.startswith(
+        f"1 Locate the change Where runs first differ Compared with {GOOD}: The runs first differ at"
+    ), unsealed
     assert unsealed.endswith("1 comparison"), unsealed
-    assert sealed == "1 Locate the change The run step by step · Comparisons of this run", sealed
+    assert sealed == "1 Locate the change Where runs first differ The run step by step · Comparisons of this run", (
+        sealed
+    )
 
 
 def test_a_withheld_pair_says_its_record_state_and_no_headline(demo, examined):
@@ -82,9 +86,10 @@ def test_a_withheld_pair_says_its_record_state_and_no_headline(demo, examined):
         r'<section class="finding-card".*?</section>', (folder / "compared.html").read_text(encoding="utf-8"), re.S
     )
     examined(2, "a withheld pair's step 1 and card")
-    assert step_1 == f"1 Locate the change Compared with {A}: Couldn't check; no verdict is shown · 1 comparison", (
+    assert (
         step_1
-    )
+        == f"1 Locate the change Where runs first differ Compared with {A}: Couldn't check; no verdict is shown · 1 comparison"
+    ), step_1
     assert card and 'data-finding="headline"' not in card.group(0)
     said = _text(card.group(0))
     assert "No verdict is shown" in said and "No recorded change" not in said and "first differ" not in said
@@ -159,9 +164,9 @@ def test_the_trail_sits_right_under_the_run_head_or_the_crumbs(demo, examined):
     examined(checked, "pages of one run")
 
 
-def test_the_trail_is_a_bar_of_three_numbered_steps(demo, examined):
+def test_the_trail_is_a_bar_of_four_numbered_steps(demo, examined):
     """1.0.1: the trail as a step bar. Each step its number in a circle, then its name and its status line, unchanged;
-    no fourth step; three across, and at phone width two columns."""
+    1.1 adds the fourth, Decide; four across, and at phone width two columns."""
     from onetrace_console import trail
     from onetrace_console.frame import stylesheet
 
@@ -173,18 +178,19 @@ def test_the_trail_is_a_bar_of_three_numbered_steps(demo, examined):
         assert nav, path.name
         steps = re.findall(
             r'<li data-trail-step="(\d)"(?: aria-current=step)?><span class="trail-num">(\d)</span> '
-            r'<span class="trail-txt"><span class="trail-name">([^<]*)</span> <span class="trail-status">',
+            r'<span class="trail-txt"><span class="trail-name">([^<]*)</span> <span class="trail-line">[^<]*</span> '
+            r'<span class="trail-status">',
             nav.group(1),
         )
         assert [(n, m, name) for n, m, name in steps] == [
             (str(i), str(i), html.escape(step)) for i, step in enumerate(trail.STEPS, start=1)
         ], (path.name, nav.group(1)[:300])
-        assert nav.group(1).count("<li ") == 3, path.name
+        assert nav.group(1).count("<li ") == 4, path.name
         checked += 1
     sheet = stylesheet().decode("utf-8")
     #: Unscoped: on a sealed page the trail sits outside the content block (`.cp`), so a rule under `.cp` misses it.
     assert (
-        "\nnav.trail ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))"
+        "\nnav.trail ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))"
         in sheet
     )
     #: At phone width two columns (the phone screen's trail).
@@ -215,3 +221,25 @@ def test_each_step_s_number_is_drawn_once(demo, examined):
             assert words[0] == n and words[1] not in (n, f"{n}."), (path.name, text[:40])
             checked += 1
     examined(checked, "steps on the pages of one run")
+
+
+def test_each_step_carries_the_mockup_s_short_line_and_keeps_its_own_status(demo, examined):
+    """1.1 (map 03 #7, #8; phone-run #5): under each step's name, its short fixed line in the mockup's words, on every
+    page of a run, sealed or not; the step's own status line, read from the record, stays under it."""
+    from onetrace_console import trail
+
+    pages, _store, runs = demo
+    folder = pages / "runs" / runs[MISREAD].key
+    want = ["Where runs first differ", "What the call recorded", "What it can prove", "A signed decision"]
+    checked = 0
+    for path in sorted(folder.glob("*.html")):
+        nav = re.search(r'<nav class="trail" data-section="trail"[^>]*>(.*?)</nav>', path.read_text("utf-8"), re.S)
+        assert nav, path.name
+        got = re.findall(
+            r'<span class="trail-line">([^<]*)</span> <span class="trail-status">(.*?)</span></span></li>', nav.group(1)
+        )
+        assert [g[0] for g in got] == want, (path.name, nav.group(1)[:400])
+        assert all(re.sub(r"<[^>]+>", "", g[1]).strip() for g in got), path.name
+        checked += 1
+    assert list(trail.LINES) == want
+    examined(checked, "pages of one run")

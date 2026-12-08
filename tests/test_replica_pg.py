@@ -166,9 +166,13 @@ def test_an_audit_lock_lost_while_an_entry_is_appended_is_said_and_the_entry_sta
 
 
 def test_an_audit_lock_whose_connection_ends_mid_block_is_lost_not_released(dsn):
+    #: A lock lost with its connection is said as lost, by an error of its own: without one, the block that held it
+    #: would end as if the lock were released, and an append after it unguarded.
+    lost = getattr(replica_pg, "LockLost", None)
+    assert isinstance(lost, type) and issubclass(lost, Exception), "replica_pg names no LockLost error"
     with replica_pg.Coordination(dsn).connect() as other:
         other.autocommit = True
-        with pytest.raises(replica_pg.LockLost):
+        with pytest.raises(lost):
             with replica_pg.advisory_lock(replica_pg.Coordination(dsn)):
                 (pid,) = other.execute("SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted").fetchone()
                 assert other.execute("SELECT pg_terminate_backend(%s)", (pid,)).fetchone() == (True,)

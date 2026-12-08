@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
+from onetrace_console import chips
 from onetrace_console.words import escape
 
 PATH = "search"
@@ -148,7 +149,7 @@ def _body(index: dict | None, q: str, run_key: str, store, *, public: bool, foun
     for r in results:
         run, matched = r.run, r.matched
         badge = (
-            f' <span class="pill neu" data-benchmark title="{escape(run["benchmark"]["note"])}">{BADGE}</span>'
+            " " + chips.label(BADGE, attrs=f' data-benchmark title="{escape(run["benchmark"]["note"])}"')
             if run.get("benchmark")
             else ""
         )

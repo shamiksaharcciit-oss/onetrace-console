@@ -144,7 +144,7 @@ FOLDER, KEY_HEX, REPORT, KEY_FILE = "x", 16, "r", "key"
 #: there is `/explain/<run id>/artifacts/_staging/post_check/checked.json.<8>.tmp`, the run id
 #: onetrace-explain's (27 characters), the staging folder and temporary name the SDK's
 #: (tests/test_explain_paths.py measures them, and refuses other versions).
-MEASURED = {"onetrace-explain": "0.3.3", "onetrace": "0.10.0"}
+MEASURED = {"onetrace-explain": "0.3.4", "onetrace": "0.11.0"}
 #: onetrace-explain's run id, as measured with those versions.
 RUN_ID = 27
 MEASURED_BELOW = len("/explain/") + RUN_ID + len("/artifacts/_staging/post_check/checked.json") + len(".12345678.tmp")
@@ -1190,7 +1190,7 @@ def _cite(cite: str, steps: dict, facts: dict | None = None) -> str:
     href = (steps.get(node) or steps.get(node.split("#", 1)[0])) if node else None
     tag = "a" if href else "span"
     return (
-        f'<li><{tag} class="chip" data-cite="{escape(cite)}" title="{escape(cite)}"'
+        f'<li><{tag} class="cite" data-cite="{escape(cite)}" title="{escape(cite)}"'
         + (f' href="{escape(href)}"' if href else "")
         + f">{inner}</{tag}></li>"
     )
@@ -1584,9 +1584,9 @@ EXPLAIN_CSS = """
   border-radius:var(--r-ctl);background:var(--neu-bg);color:var(--neu-ink)}
 .cp .explain .badge[data-kind=lead]{background:var(--cc-bg);color:var(--cc-ink)}
 .cp .explain .chips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:6px 0 0;padding:0}
-.cp .explain .chip{display:inline-block;max-width:100%;font-size:var(--fs-small);padding:2px 8px;
+.cp .explain .cite{display:inline-block;max-width:100%;font-size:var(--fs-small);padding:2px 8px;
   border:1px solid var(--line-strong);border-radius:var(--r-ctl);color:var(--ink);overflow-wrap:anywhere}
-.cp .explain a.chip{color:var(--accent)}
+.cp .explain a.cite{color:var(--accent)}
 .cp .explain .checks h3{margin:16px 0 4px;font-size:14px}
 .cp .explain .checks li{margin:4px 0}
 .cp .explain button[data-copy]{font:inherit;font-size:var(--fs-small);color:var(--ink);background:var(--surface);

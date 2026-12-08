@@ -18,9 +18,11 @@ word for one state of a name's bytes, compared only for equality: the folder's i
 
 A write is whole or not at all on every backend: a reader sees the old bytes or the new, never part. On Windows a
 folder's name that another process is reading or replacing can't be replaced, or read, for that moment
-(`PermissionError`: a sharing violation, or, for a replace, access denied): the folder backend tries again for up to
-`BUSY_SECONDS`, then raises `Busy`, which says the request can be made again, or, for access denied, the error as it
-is. A read denied access is not tried again. It never waits without end (docs/design/storage_windows.md).
+(`PermissionError`: a sharing violation, or access denied, which Python's `open` gives as errno 13 with no Windows
+error number): the folder backend tries again for up to `BUSY_SECONDS`, then raises `Busy` for a sharing or lock
+violation, which says the request can be made again, or, for access denied in either form, the error as it is: a
+lasting permission problem gives the same error, so a read's record is then unreadable, never busy. It never waits
+without end (docs/design/storage_windows.md).
 """
 
 from __future__ import annotations
@@ -43,10 +45,11 @@ PAGE = 1000
 #: The folder backend's own files: a write's temporary file, and the lock a conditional write holds. Never a name.
 OWN_PREFIX = ".tmp-"
 #: On Windows, how long the folder backend tries a name another process holds before it raises `Busy`, and its
-#: first and longest wait between tries.
+#: first and longest wait between tries. The longest is short: readers that keep a name open most of the time leave it
+#: free for a moment at a time, and a replace gets through only by trying in one of those moments.
 BUSY_SECONDS = 2.0
 FIRST_WAIT = 0.001
-MOST_WAIT = 0.05
+MOST_WAIT = 0.002
 #: Where a `PermissionError` on a name can be another process holding it, for a moment: Windows. Elsewhere it is the
 #: folder's own permissions, raised at once.
 _WINDOWS = sys.platform == "win32"
@@ -58,6 +61,9 @@ _LOCKED_ERRNOS = (13, 36)
 #: and which a folder's own permissions give too.
 _SHARING_WINERRORS = (32, 33)
 _ACCESS_DENIED = 5
+#: The C runtime's number for access denied. Python's `open` on Windows goes through it, so a read that meets a sharing
+#: violation or access denied while another process replaces the name raises errno 13 with no Windows error number.
+_EACCES = 13
 
 
 class StorageError(RuntimeError):
@@ -259,34 +265,46 @@ def _link_new(name: str, path: Path, data: bytes) -> None:
 def _replace_file(name: str, path: Path, data: bytes) -> None:
     tmp = _write_temporary(path.parent, data)
     try:
-        _held_back(name, lambda: os.replace(tmp, path), write=True)
+        _held_back(name, lambda: os.replace(tmp, path))
     except BaseException:
         _unlink(tmp)
         raise
 
 
-def _held_back(name: str, attempt, *, write: bool = False):
-    """`attempt()`; on Windows, where it meets `PermissionError` for another process holding `name`, tried again from
-    FIRST_WAIT, doubling to MOST_WAIT between tries, until BUSY_SECONDS have passed. A sharing or lock violation
-    (`_SHARING_WINERRORS`) is then `Busy`, to be asked again. A write (`write`, a replace) also tries again on access
-    denied, which it meets while another process reads or moves the name, and past the bound raises it as it is. A read
-    meeting access denied, and anything else, raises it at once: the record is unreadable, never "make the request
-    again"."""
+def _held_kind(e: PermissionError) -> str | None:
+    """What a `PermissionError` on Windows can be of another process holding a name: "sharing" for a sharing or lock
+    violation (`_SHARING_WINERRORS`), "denied" for access denied, as WinError 5 or as `open`'s errno 13 with no Windows
+    error number; None for anything else (another Windows error number, or another errno with none)."""
+    code = getattr(e, "winerror", None)
+    if code in _SHARING_WINERRORS:
+        return "sharing"
+    if code == _ACCESS_DENIED or (code is None and e.errno == _EACCES):
+        return "denied"
+    return None
+
+
+def _held_back(name: str, attempt):
+    """`attempt()`; on Windows, where it meets `PermissionError` for another process holding `name` (`_held_kind`),
+    tried again from FIRST_WAIT, doubling to MOST_WAIT between tries, until BUSY_SECONDS have passed. A sharing or lock
+    violation is then `Busy`, to be asked again. Access denied, in either form, is tried again the same way: a write
+    (a replace) meets it while another process reads or moves the name, and a read meets it while another process
+    replaces the file, through `open` as errno 13 alone. Past the bound it is raised as it is: a folder's own
+    permissions denying access for good give the same error, and nothing in it tells the two apart, so the real reason
+    is said and a read's record is unreadable, never "make the request again". Anything else is raised at once."""
     if not _WINDOWS:
         return attempt()
-    held = _SHARING_WINERRORS + ((_ACCESS_DENIED,) if write else ())
     deadline = time.monotonic() + BUSY_SECONDS
     wait = FIRST_WAIT
     while True:
         try:
             return attempt()
         except PermissionError as e:
-            code = getattr(e, "winerror", None)
-            if code not in held:
+            kind = _held_kind(e)
+            if kind is None:
                 raise
             left = deadline - time.monotonic()
             if left <= 0:
-                if code == _ACCESS_DENIED:
+                if kind == "denied":
                     raise
                 raise Busy(_busy_words(name)) from e
         time.sleep(min(wait, left))

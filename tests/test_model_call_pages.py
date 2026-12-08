@@ -88,7 +88,10 @@ def test_compare_names_the_first_divergence_and_every_level_in_order(built, exam
     card = _text(re.search(r'<section data-section="first-divergence".*?</section>', page, re.S).group(0))
     assert "Decode step 4" in card and "first output-token divergence" in card.lower()
     assert "python -m onetrace diff" in card
-    levels = re.findall(r'<li data-level="([^"]+)"[^>]*>.*?<span class="chip[^"]*"[^>]*>([^<]+)</span>', page, re.S)
+    #: Each level's chip, or, where the level names a decode step, that step as a plain label.
+    levels = re.findall(
+        r'<li data-level="([^"]+)"[^>]*>.*?<span class="(?:chip[^"]*|plain-label)"[^>]*>([^<]+)</span>', page, re.S
+    )
     got = dict(levels)
     assert list(got) == [
         "input",
@@ -280,16 +283,20 @@ def test_the_decode_step_s_sampling_row_compares_only_what_both_records_state(ex
     t = {"sampling.temperature": m.declared("0.0", "example")}
     t_p = {**t, "sampling.top_p": m.declared("1.0", "example")}
 
-    def row(ra, rb) -> tuple[str, str]:
+    def row(ra, rb) -> tuple[str, str, str]:
+        """The row's result, its chip's word, and what stands beside the chip."""
         p = Pair(SimpleNamespace(key="k", verbs=()), (ra, doc_a), (rb, doc_b), ("run-a", "run-b"), True)
         got = re.search(r'<tr data-decode-field="sampling" data-result="([^"]+)">.*?</tr>', _decode_rows(p, 1), re.S)
-        return got.group(1), _text(re.search(r'<span class="chip[^"]*"[^>]*>([^<]+)</span>', got.group(0)).group(1))
+        chip = re.search(
+            r'<span class="chip[^"]*"[^>]*>([^<]+)</span>(?: <span class="beside">([^<]*)</span>)?', got.group(0)
+        )
+        return got.group(1), _text(chip.group(1)), _text(chip.group(2) or "")
 
     examined(3, "sampling rows: one setting on both, one more on one side, all three on both")
-    assert row(t, t) == ("same", "Same, in the 1 of 3 fields both records hold")
-    assert row(t_p, t) == ("same", "Same, in the 1 of 3 fields both records hold")
+    assert row(t, t) == ("same", "Same", "in the 1 of 3 fields both records hold")
+    assert row(t_p, t) == ("same", "Same", "in the 1 of 3 fields both records hold")
     every = {**t_p, "sampling.top_k": m.declared("1", "example")}
-    assert row(every, every) == ("same", "Same")
+    assert row(every, every) == ("same", "Same", "")
 
 
 def test_a_field_named_in_a_tile_wraps_inside_it(examined):

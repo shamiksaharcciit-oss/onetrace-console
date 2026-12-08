@@ -32,6 +32,29 @@ BAD_NAMES = ("Payments", "9x", "a_b", "a" * 64)
 LONGEST = "a" + "b" * 62
 
 
+def _with_device_key(body: dict) -> None:
+    """The upgrade step every store now takes before a console with sign-in first starts, by the command's own code:
+    `onetrace-console init-store <store_root>`, on the store root as its volume would give it (a folder). Not taken
+    where the store root can't be a folder (a file, under a file, a name holding a control character or a lone surrogate): there the
+    console's refusal of the root is what the test reads, and it comes before the key's."""
+    from pathlib import Path
+
+    from onetrace_console.__main__ import main as cli
+    from onetrace_console.device_cookie import read_key
+    from onetrace_console.serve import ACCOUNTS_DIRNAME
+
+    root = body.get("store_root")
+    if not root or any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in root):
+        return  #: a control character or a lone surrogate: the root's own refusal is the test
+    path = Path(root)
+    if any(p.exists() and not p.is_dir() for p in (path, *path.parents)):
+        return
+    if read_key(path / ACCOUNTS_DIRNAME) is not None:
+        return  #: taken already: init-store runs once per store, and refuses a second time
+    path.mkdir(parents=True, exist_ok=True)
+    assert cli(["init-store", str(path)]) == 0, f"init-store {path}"
+
+
 def _port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -94,6 +117,7 @@ def _serve(tmp_path, monkeypatch, body: dict, prepare=None) -> int:
     if (body.get("teams") or (body.get("scim") or {}).get("enabled")) and "audit" not in body:
         body = {**body, "audit": _audit_on(tmp_path, monkeypatch)}
 
+    _with_device_key(body)
     path = tmp_path / "config.json"
     path.write_text(json.dumps(body), encoding="utf-8")
     monkeypatch.setenv(ENV_VAR, str(path))

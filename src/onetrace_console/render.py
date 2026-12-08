@@ -37,7 +37,7 @@ import os
 import re
 from pathlib import Path
 
-from onetrace_console import tones
+from onetrace_console import chips, tones
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.compare import DIFF, LOCALIZE, StoredComparison, report_text
 from onetrace_console.home import tallies
@@ -130,8 +130,8 @@ def _tag(text: str) -> str:
 _RESULT_WORDS = {
     "same": "Same",
     "FIRST DIFFERENCE": "First difference",
-    "downstream": "Changed after it",
-    "reconverged": "Same again",
+    "downstream": "Differs",
+    "reconverged": "Same",
     "COULD NOT CHECK": "Couldn't check",
 }
 
@@ -2204,7 +2204,14 @@ def render_diff(comparison: StoredComparison, store: Store, *, generated_at: str
         if facts is not None
         else "",
         compare_view.noise_section(facts, comparison, store),
-        compare_view.step_cards(facts, comparison, store) if facts is not None and facts.steps else "",
+        (
+            compare_view.minimap(
+                facts, compare_view.marks_of(facts, all_noise=compare_view.all_noise(facts, comparison, store))
+            )
+            + compare_view.step_cards(facts, comparison, store)
+        )
+        if facts is not None and facts.steps
+        else "",
         compare_view.main_row(tabs_html, compare_view.explain_aside(panel, public=public)),
         "" if public else compare_view.near_runs(comparison, store),
         "" if public else compare_view.near_outputs(comparison, store, facts),
@@ -2230,7 +2237,8 @@ def render_diff(comparison: StoredComparison, store: Store, *, generated_at: str
     every = derive(store)
     keys = {r.key for r in pair}
     raised = tuple(i for i in every if i.subject in keys)
-    blocks = ['<div class="cp">', *blocks, "</div>"]  # the console's page skin
+    #: The main tab's crumb and lead (`compare_view.title_block`), ahead of the pair's own title, which the other tabs keep.
+    blocks = ['<div class="cp">', compare_view.title_block(comparison, store), *blocks, "</div>"]  # the page skin
     #: Investigate's first two tabs live at diff/<key>.html and beside it: one folder down.
     page = incidents_block(_document(title, "\n".join(blocks)), raised, len(every), store, up="../")
     return label(page, pair)
@@ -2314,11 +2322,15 @@ def _bar(states, total: int) -> str:
     )
 
 
+#: Rung 3's count of runs whose declared steps after a step's refusal were not reached.
+RUNG3_STOPPED = "stopped, the declared steps after it not reached"
+
+
 def _attention_parts(listed) -> str:
     """The Need attention tile's line: each kind with runs, named, with how many."""
     from collections import Counter
 
-    from onetrace_console.overview import ATTENTION_KINDS, ATTENTION_WORDS
+    from onetrace_console.overview import ATTENTION_KINDS, ATTENTION_WORDS, FIRST_REASON
 
     kinds = Counter(k for k, _ in listed)
     said = " · ".join(
@@ -2326,7 +2338,9 @@ def _attention_parts(listed) -> str:
         for k in ATTENTION_KINDS
         if kinds[k]
     )
-    return f'<p data-line="kinds">{said}</p>' if said else '<p class="zero" data-line="kinds">None.</p>'
+    #: Each run is counted once here, under its first reason; the rungs below count every run on each question.
+    first = f'<span data-line="first-reason">{escape(FIRST_REASON)}</span> '
+    return f'<p data-line="kinds">{first}{said}</p>' if said else '<p class="zero" data-line="kinds">None.</p>'
 
 
 def _cards(store: Store, by_slug: dict) -> str:
@@ -2445,8 +2459,9 @@ def _needs_attention(store: Store) -> str:
     #: and their " · " stay in one item, so the item reads as it did.
     items = "".join(
         f'<li data-attention="{_tag(kind)}"><span>'
-        f'<span class="pill {ATTENTION_TONE[kind]}">{escape(ATTENTION_WORDS[kind])}</span> · '
-        f'{_run_link(run)}</span> <span class="value">· received <time datetime="{escape(run.received_at)}" '
+        + chips.said(ATTENTION_WORDS[kind], tone=ATTENTION_TONE[kind])
+        + " · "
+        + f'{_run_link(run)}</span> <span class="value">· received <time datetime="{escape(run.received_at)}" '
         f'title="{escape(run.received_at)}">{escape(short_time(run.received_at))}</time></span></li>'
         for kind, run in listed[:ATTENTION_SHOWN]
     )
@@ -2490,7 +2505,7 @@ def _recent_runs(store: Store) -> str:
     label = {r.key: p.label for p in pipelines(store) for r in p.runs}
 
     def pill(words: str, tone: str) -> str:
-        return f'<span class="pill {tone}">{escape(words)}</span>'
+        return chips.said(words, tone=tone)
 
     rows = []
     for r in recent:
@@ -2711,7 +2726,9 @@ def _evidence(store: Store, by_slug: dict) -> str:
             "No declared stage missing",
             f'<a href="{_tag(nothing.href)}">{nothing.count} of {total}</a> · '
             f'<a href="{_tag(missing.href)}">{missing.count} missing a declared stage</a> · '
-            + (f'<a href="{_tag(stopped.href)}">{stopped.count} stopped at a step</a> · ' if stopped.count else "")
+            #: Rung 3's own reading: fewer than the runs Need attention lists as stopped at a step, since a run
+            #: declined at its last declared step has no declared step left unreached.
+            + (f'<a href="{_tag(stopped.href)}">{stopped.count} {RUNG3_STOPPED}</a> · ' if stopped.count else "")
             + f'<a href="{_tag(unknown.href)}">{unknown.count} not established</a>',
         ),
         ("reproduced", "Re-runnable stages re-run and matched", "not checked · this console runs no re-check"),
@@ -2831,7 +2848,7 @@ def watched_section() -> str:
         return ""
     state = watcher.state
     notes = "".join(
-        f'<li data-folder-note="{_tag(name)}"><span class="pill {tone}">{escape(name)}</span> {escape(words)}</li>'
+        f'<li data-folder-note="{_tag(name)}">{chips.label(name)} {escape(words)}</li>'
         for name, (tone, words) in sorted(state.changed.items())
     )
     return (
@@ -2860,16 +2877,16 @@ def _pipeline_cards(store: Store) -> str:
 
 
 def _way_in(store: Store) -> str:
-    """A public demo's way in (`pipeline_pages.way_in`), on its Overview after the four count cards."""
+    """A public demo's way in (`pipeline_pages.way_in`), on its Overview after every section any console draws."""
     from onetrace_console.pipeline_pages import way_in
 
     return way_in(store)
 
 
 def render_home(store: Store, *, generated_at: str) -> str:
-    """The Overview's design: the cards, with how the counts work, first; then a public demo's way in (its two guide
-    blocks); then what the evidence establishes beside what needs attention, the recent runs, the
-    pipelines and the verdicts by day. Every count carries its denominator
+    """The Overview's design: the cards, with how the counts work, first; then the pipelines, what the evidence
+    establishes beside what needs attention, the recent runs and the verdicts by day; then a public demo's way in (its
+    two guide blocks). Every count carries its denominator
     and links to exactly what it counted; the full list of counts is the All counts page."""
     run_tallies = tallies(store)
     body = [
@@ -2884,9 +2901,7 @@ def render_home(store: Store, *, generated_at: str) -> str:
         watched_section(),
         _local_notice(),
         _cards(store, {t.slug: t for t in run_tallies}),
-        #: The four counts open the page; the guide blocks follow them, as they were; then each
-        #: pipeline's card (`cards_section`).
-        _way_in(store),
+        #: The four counts open the page; then each pipeline's card (`cards_section`).
         _pipeline_cards(store),
         '<div class="panels">',
         _evidence(store, {t.slug: t for t in run_tallies}),
@@ -2894,6 +2909,8 @@ def render_home(store: Store, *, generated_at: str) -> str:
         "</div>",
         _recent_runs(store),
         _by_day(store),
+        #: A public demo's guide blocks, after every section the Overview draws on any console.
+        _way_in(store),
         f'<p data-section="all-counts"><a href="{COUNTS}">All counts</a></p>',
         generated_footer(generated_at),
         RELATIVE_TIME_SCRIPT,
@@ -3030,6 +3047,14 @@ def render_comparisons(store: Store, *, generated_at: str) -> str:
 
 
 def render_all(store: Store, *, generated_at: str, marked: tuple[str, frozenset] | None = None) -> dict[str, str]:
+    """Home plus one Executions page per tally, so every link on Home opens (`_render_all_read`), within one reading
+    of the store (`Store.reading`): its own, or the one already open, since nested readings are one reading. So a
+    direct call reads the store as the server's drawing does: one listing for every page, one Busy answer per name."""
+    with store.reading():
+        return _render_all_read(store, generated_at=generated_at, marked=marked)
+
+
+def _render_all_read(store: Store, *, generated_at: str, marked: tuple[str, frozenset] | None = None) -> dict[str, str]:
     """Home plus one Executions page per tally, so every link on Home opens.
 
     The filtered pages are rendered by the viewer's own `render_executions` over exactly the
@@ -3095,6 +3120,10 @@ def render_all(store: Store, *, generated_at: str, marked: tuple[str, frozenset]
         from onetrace_console import authorization_list
 
         pages[authorization_list.PAGE] = drawn(lambda: authorization_list.render(store, generated_at=generated_at))
+        #: The chip glossary: what each chip means, from the one table (`chips`); the same on every console.
+        from onetrace_console import glossary_page
+
+        pages[glossary_page.PAGE] = drawn(lambda: glossary_page.render(store, generated_at=generated_at))
     #: Choose two runs: a page per pipeline, and one per run as run A.
     from onetrace_console.choose_pages import choose_href, held_comparisons, pair_href, render_choose, render_pair
     from onetrace_console.overview import pipelines

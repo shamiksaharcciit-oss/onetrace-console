@@ -90,11 +90,21 @@ def test_the_golden_warranty_pair_renders_twelve_to_six(golden, examined):
     answer = _node(html, "answer")
     assert '<mark class="del">twelve</mark>' in answer and '<mark class="ins">six</mark>' in answer
     #: In the page's own words for the verdict, sentence case (0.1.1).
-    assert "answer · Changed after it" in unescape(answer)
+    assert "answer · Differs" in unescape(answer)
     #: Each output shown carries the badge, and every one of the three is verified.
     #: Three outputs shown, each said verified on both sides (0.1.1: one chip per side).
     assert html.count('data-badge="verified"') == 6
-    assert html.count('data-side="baseline">Baseline: verified') == 3
+    #: The side a plain label, its verified state the table's chip.
+    assert (
+        len(
+            re.findall(
+                r'<span class="plain-label">Baseline:</span> <span class="pill ok" data-badge="verified" '
+                r'data-side="baseline" data-chip="verified"[^>]*>Verified</span>',
+                html,
+            )
+        )
+        == 3
+    )
     assert unescape(re.search(r"<p data-first-line>(.*?)</p>", html).group(1)) == golden["first_line"]
 
 

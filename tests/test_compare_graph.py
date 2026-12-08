@@ -84,7 +84,7 @@ def test_two_first_differences_are_both_marked_and_the_links_are_the_recorded_on
     assert graph.count('class="link"') == 2
     titles = {t.split(" · ")[0]: t for _, t in boxes}
     assert "First difference" in titles["zeta"] and "First difference" in titles["alpha"]
-    assert "Changed after it" in titles["join"]
+    assert titles["join"].startswith("join · Differs"), titles["join"]
 
 
 def test_the_union_of_both_runs_nodes_and_links_with_the_sdk_s_own_words(dag_pages):

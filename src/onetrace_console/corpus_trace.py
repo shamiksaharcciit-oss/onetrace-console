@@ -34,9 +34,9 @@ import subprocess
 from html import escape as _html
 from pathlib import Path
 
+from onetrace_console import chips
 from onetrace_console.child import utf8_env
 from onetrace_console.textdiff_view import (
-    VERIFIED,
     TextDiffUnreadable,
     _decimal,
     _fail,
@@ -366,7 +366,7 @@ def _rows(run: str, nodes: list) -> list[str]:
             base, cand = _cells(out)
             rows.append(
                 f'<tr data-output data-verified="true">{head}<td>{base}</td><td>{cand}</td>'
-                f'<td><span class="pill ok" data-badge="verified">{VERIFIED}</span></td></tr>'
+                "<td>" + chips.pill("Verified", tone="ok", attrs=' data-badge="verified"') + "</td></tr>"
             )
     return rows
 

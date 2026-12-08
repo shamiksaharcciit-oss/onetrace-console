@@ -36,7 +36,8 @@ def test_the_rules_that_raised_nothing_share_one_card(shared_demo, examined):
     total = len(store.runs())
     for rule, (_k, row) in zip(quiet, rows, strict=True):
         assert f'href="{incident_pages.rule_href(rule.id)}"' in row and f"<code>{rule.id}</code>" in row, row
-        assert re.search(rf'<span class="pill neu" data-chip="quiet">0 of {total}</span>', row), row
+        #: A count, not a verdict: a plain label.
+        assert re.search(rf'<span class="plain-label" data-quiet="quiet">0 of {total}</span>', row), row
     for rule in quiet:
         assert f'<section data-group="{rule.id}">' not in page, rule.id
     for rule in loud:

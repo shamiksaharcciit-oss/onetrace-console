@@ -188,7 +188,7 @@ def test_a_check_that_held_without_output_files_required_is_not_said_to_agree(de
     from tests.test_one_reading import reread
 
     without = reread(replace(run, check_report=store.put(json.dumps(envelope).encode("utf-8"))), store)
-    assert _pills(without, store).startswith("Records agree: not checked (held without its output files required)")
+    assert _pills(without, store).startswith("Records agree: Not checked (held without its output files required)")
 
 
 def test_a_run_holding_its_outputs_and_passing_with_them_required_agrees(demo):  # noqa: F811
@@ -198,7 +198,7 @@ def test_a_run_holding_its_outputs_and_passing_with_them_required_agrees(demo): 
     run, store = demo
     envelope = json.loads(store.get(run.check_report).decode("utf-8"))
     assert envelope["outputs_required"]["exit_status"] == "0"
-    assert _pills(run, store).startswith("Records agree: yes ·")
+    assert _pills(run, store).startswith("Records agree: Yes ·")
 
 
 def test_records_agree_only_for_a_check_that_required_the_output_files(demo, monkeypatch):  # noqa: F811
@@ -207,7 +207,7 @@ def test_records_agree_only_for_a_check_that_required_the_output_files(demo, mon
 
     monkeypatch.setattr(home, "artifacts_required", lambda r, s: True)
     pills = _pills(run, store)
-    assert pills.startswith("Records agree: yes · "), pills
+    assert pills.startswith("Records agree: Yes · "), pills
 
 
 def test_view_json_is_the_manifest_as_delivered(demo):  # noqa: F811

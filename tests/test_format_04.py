@@ -134,9 +134,13 @@ def _the_record_or_the_check(line: str) -> bool:
     return (
         line.startswith(("{", "[PASS", "[NOT-RUN", "[FAIL"))
         or re.fullmatch(r"(· )?\d+( bytes)?", line) is not None
+        #: A time the record holds, as a size is: a step's, from its receipt's own clock (`timing_page`).
+        or re.fullmatch(r"\d+ ms(, from \d+ ms)?", line) is not None
         or "onetrace-verify's rows" in line
         or re.fullmatch(r"\d+ pass, \d+ fail, \d+ not-run\s+->\s+\w+", line) is not None
         or re.fullmatch(r"Records agree: \w+ · \d+ of \d+ checks", line) is not None
+        #: The same count where the rung's answer is a chip of its own, its count after it.
+        or re.fullmatch(r"· \d+ of \d+ checks", line) is not None
         or "onetrace-close.json" in line
         or "the close receipt" in line
     )
@@ -157,16 +161,18 @@ def _without_the_close_line(lines: list[str]) -> list[str]:
     return out
 
 
-def twin_problems(before: list[str], after: list[str]) -> list[str]:
-    """Each difference between a 0.3 run's page and its 0.4 twin's that is not the record's or the
-    check's own: a line of the console's that reads otherwise."""
+def twin_problems(before: list[str], after: list[str], formats: tuple[str, str] = ("0.3", "0.4")) -> list[str]:
+    """Each difference between a run's page and its twin's in the next format that is not the record's or the
+    check's own: a line of the console's that reads otherwise. `formats` names the two sides, the run's format first
+    and its twin's second, so each difference says which side drew it."""
+    old_format, new_format = formats
     out = []
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=before, b=after, autojunk=False).get_opcodes():
         if op == "equal":
             continue
         gone, came = before[i1:i2], _without_the_close_line(after[j1:j2])
-        out += [f"0.3 says {ln!r}" for ln in gone if not _the_record_or_the_check(ln)]
-        out += [f"0.4 says {ln!r}" for ln in came if not _the_record_or_the_check(ln)]
+        out += [f"{old_format} says {ln!r}" for ln in gone if not _the_record_or_the_check(ln)]
+        out += [f"{new_format} says {ln!r}" for ln in came if not _the_record_or_the_check(ln)]
     return out
 
 

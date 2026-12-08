@@ -93,7 +93,8 @@ def bar_problems(page: str, store) -> list[str]:
 
 def _cards(page: str) -> list[tuple[str, str, str]]:
     return re.findall(
-        r'<a class="pcard" data-pipeline-card="(P\d+)" href="([^"]+)">(.*?)</a>\s*(?=<a class="pcard"|</div>)',
+        r'<div class="pcell[^"]*"><a class="pcard" data-pipeline-card="(P\d+)" href="([^"]+)">(.*?)</a>'
+        r'(?:<p data-line="memory">.*?</p>)?</div>\s*(?=<div class="pcell|</div>)',
         page,
         re.S,
     )
@@ -215,7 +216,11 @@ def test_sabotage_a_mark_swapped_or_a_card_dropped_is_named(demo):
     assert any("marks" in p for p in card_problems(swapped, demo["store"]))
     first = _cards(page)[0]
     dropped = re.sub(
-        r'<a class="pcard" data-pipeline-card="P1".*?</a>\s*(?=<a class="pcard")', "", page, count=1, flags=re.S
+        r'<div class="pcell[^"]*"><a class="pcard" data-pipeline-card="P1".*?</a>.*?</div>\s*(?=<div class="pcell")',
+        "",
+        page,
+        count=1,
+        flags=re.S,
     )
     assert dropped != page and any(p.startswith("cards") for p in card_problems(dropped, demo["store"]))
     del first

@@ -61,7 +61,7 @@ def test_the_pills_are_the_run_s_own(demo, examined):
 
     examined(len(demo), "sealed run pages")
     for (run_id, view), page in demo.items():
-        pills = re.findall(r'<span class="pill [a-z]+" data-pill="record">([^<]+)</span>', _top(page))
+        pills = re.findall(r'<span class="pill [a-z]+" data-pill="record"[^>]*>([^<]+)</span>', _top(page))
         want = records.LABEL[records.NO] if run_id == P7_41 else records.LABEL[records.YES]
         assert pills == [want], (run_id, view, pills)
 

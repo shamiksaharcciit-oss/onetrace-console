@@ -272,11 +272,15 @@ def _places_diff(items: list[Part], red: bool) -> list[str]:
     out, localize = [], False
     #: The page's title, wherever it falls (after an incidents block, where the page has one).
     title = next((i for i, part in enumerate(items) if part.tag == "h1"), None)
+    #: Where the page draws the main tab's own lead ("Compare runs"), the pair's title heads the other tabs only.
+    lead = any(key(part) == "compare-title" for part in items)
     for i, part in enumerate(items):
         k = key(part)
         localize = localize or k == "localize-envelope"
-        if part.tag == "footer" or k in DIFF_BOTH or i == title:
+        if part.tag == "footer" or k in DIFF_BOTH:
             out.append("both")
+        elif i == title:
+            out.append("proof" if lead else "both")
         elif localize and k != "same-change":
             out.append("proof")
         elif k in DIFF_PROOF_PARTS or k.startswith("layer-") or (k in DIFF_STEPS and red):
@@ -428,8 +432,9 @@ def split(
         places = _places_diff(items, red)
         command = ""
     tone = "bad" if red else ("ok" if state == "yes" else "neu")
-    #: The tabs and the line go right after the page's own head: the run's head, or the pair line.
-    after = next((i for i, part in enumerate(items) if key(part) in ("run-head", "pair")), None)
+    #: The tabs and the line go right after the page's own head: the run's head, or the pair's header (with its runs
+    #: named, or a graph-shaped pair's, which names them in its own A/B line).
+    after = next((i for i, part in enumerate(items) if key(part) in ("run-head", "pair", "compare-head")), None)
     views = {}
     for view, keep in ((WHAT, ("what", "both")), (PROOF, ("proof", "both"))):
         head = _tabs(what_href, proof_href, view, more)

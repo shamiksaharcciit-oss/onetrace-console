@@ -7,6 +7,7 @@ nowhere.
 
 from __future__ import annotations
 
+from onetrace_console import chips
 from onetrace_console.words import escape
 
 PATH = "/settings.html"
@@ -29,7 +30,6 @@ CARDS = {
 }
 #: Where a card draws no button, its page is still a link away.
 OPEN_PAGE = "Open its page"
-STATE_TONE = {"on": "ok", "off": "neu", "broken": "cc"}
 #: A public console's rows: what each is, and that it isn't offered here.
 PUBLIC_ROWS = (
     ("explain", "Explain"),
@@ -54,7 +54,14 @@ def body(store, *, public: bool, export: bool = False) -> str:
         )
         lead = EXPORT_LEAD if export else PUBLIC_LEAD
     else:
-        items = "".join(_card(r) for r in settings_menu.rows(store))
+        from onetrace_console import decisions
+
+        cards = [_card(r) for r in settings_menu.rows(store)]
+        #: The signing key's card second, after Explain's, as the mockup orders them: the key that signs this
+        #: console's decisions (`decisions`).
+        if store is not None:
+            cards.insert(1, decisions.settings_card(store))
+        items = "".join(cards)
         lead = LEAD
     from onetrace_console import page_head
 
@@ -79,8 +86,8 @@ def _card(r) -> str:
         action = f'<a class="btn-primary" href="{href}">{escape(buttons[0] if r.state == "off" else buttons[1])}</a>'
     return (
         f'<li class="setting-card" data-setting="{r.feature}" data-state="{r.state}">'
-        f'<div class="card-top"><h2>{escape(title)}</h2><span class="pill {STATE_TONE.get(r.state, "neu")}" '
-        f'data-setting-state>{escape(state)}</span></div><p>{escape(line)}</p><p class="action">{action}</p></li>'
+        f'<div class="card-top"><h2>{escape(title)}</h2>{chips.label(state, attrs=" data-setting-state")}</div>'
+        f'<p>{escape(line)}</p><p class="action">{action}</p></li>'
     )
 
 

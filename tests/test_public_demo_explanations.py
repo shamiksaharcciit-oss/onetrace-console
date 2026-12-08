@@ -21,6 +21,9 @@ import pytest
 from tests.test_explain_kept import read_only_problems
 from tests.test_explain_panel import _fake, _panel, _text
 
+#: A comparison's own page, `<key>.html`, beside its `-proof`, `-authorization` and other pages.
+_HEX64_PAGE = re.compile(r"[0-9a-f]{64}\.html")
+
 
 @pytest.fixture(scope="module")
 def first_build(tmp_path_factory):
@@ -86,9 +89,16 @@ def test_without_the_folder_the_build_reads_as_in_0_3_0(first_build, tmp_path, e
     build_public(folder, runs_from=first_build)
     examined(1, "public build without explanations")
     assert not (folder / "store" / "store" / explain.FOLDER / explain.KEPT_FILE).exists()
-    pages = list((folder / "store" / "pages" / "diff").glob("*.html"))
-    one = next(p for p in pages if re.fullmatch(r"[0-9a-f]{64}\.html", p.name))
-    assert _text(_panel(one.read_text(encoding="utf-8"))) == f"{explain.TITLE} {explain.NOT_SET_UP_DEMO}"
+    #: Every comparison, in a fixed order, never the first the folder happens to list: a comparison whose page draws
+    #: a finding card draws its Explain panel on its Proof page, so the panel is read where the comparison draws it.
+    pages = sorted(p for p in (folder / "store" / "pages" / "diff").glob("*.html") if _HEX64_PAGE.fullmatch(p.name))
+    said = {}
+    for page in pages:
+        panel = _panel(page.read_text(encoding="utf-8")) or _panel(
+            page.with_name(page.stem + "-proof.html").read_text(encoding="utf-8")
+        )
+        said[page.name] = _text(panel)
+    assert pages and set(said.values()) == {f"{explain.TITLE} {explain.NOT_SET_UP_DEMO}"}, said
 
 
 def test_runs_from_a_folder_its_build_record_does_not_vouch_for_is_refused(first_build, tmp_path, examined):

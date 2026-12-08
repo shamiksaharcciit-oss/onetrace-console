@@ -2,8 +2,8 @@
 
 The demo's apps record each run inside a span of their own (`traceparent_for`), but they are small
 scripts with no tracer: nothing exported their spans. So that the public pages show a step's span
-tree and the spans at a first difference, the build writes, for P10's agent runs and P3's triage
-runs, an app export of the kind a tracer would give: the run's span (the trace id and span id each
+tree and the spans at a first difference, the build writes, for P10's agent runs, P3's triage
+runs and P12's invoice-agent runs, an app export of the kind a tracer would give: the run's span (the trace id and span id each
 receipt records), and under it, for each step, its model, tool and HTTP calls, placed within that
 step's recorded times. Every span is invented; the export's resource says so (`demo.note`), and
 the pages say what the file says.
@@ -25,6 +25,15 @@ SERVICE = "example-app"
 NOTE = "example data, written for the demo; no app was traced and nothing was observed"
 #: P10's agent and P3's triage runs, by their folders' prefixes; a sub-agent run records no calls.
 PLANS = ("pz-5", "p3-")
+#: P12's invoice-agent runs: their folders' prefix, and the words every one of their names holds.
+P12 = ("pzz-", "invoice-agent")
+#: The run's own span's name for P12's runs; any other plan's is "handle request".
+P12_ROOT = "invoice-agent.run"
+
+
+def planned(folder: str) -> bool:
+    """Whether the build writes app spans for the run in `folder`."""
+    return folder.startswith(PLANS) or (folder.startswith(P12[0]) and P12[1] in folder)
 
 
 def _id(*parts: str, n: int = 16) -> str:
@@ -157,6 +166,44 @@ def _calls(folder: str, stage: str, index: int, trace: str, root: str, start: in
                 {"code": 2, "message": "accounts service returned 503"} if failed else None,
             )
         ]
+    if stage == "recall_vendor":
+        #: P12's memory read: the step's own span, the store's get under it, then the cache's miss.
+        return [
+            _span(trace, sid("step"), root, "recall_vendor", start, start + 10 * u, [("code.function.name", stage)]),
+            _span(
+                trace,
+                sid("kv"),
+                sid("step"),
+                "kv.get vendor-notes",
+                start + u,
+                start + 6 * u,
+                [
+                    ("db.system.name", "example-kv"),
+                    ("db.operation.name", "get"),
+                    ("db.collection.name", "vendor-notes"),
+                ],
+            ),
+            _span(trace, sid("miss"), sid("step"), "cache.miss", start + 6 * u, start + 7 * u, [("cache.hit", 0)]),
+        ]
+    if stage == "propose_payment":
+        #: P12's proposal: the step's own span, and the hosted model's HTTP call under it.
+        return [
+            _span(trace, sid("step"), root, "propose_payment", start, start + 10 * u, [("code.function.name", stage)]),
+            _span(
+                trace,
+                sid("post"),
+                sid("step"),
+                "POST /v1/chat/completions",
+                start + u,
+                start + 9 * u,
+                [
+                    ("http.request.method", "POST"),
+                    ("server.address", "models.example"),
+                    ("url.path", "/v1/chat/completions"),
+                    ("http.response.status_code", 200),
+                ],
+            ),
+        ]
     if stage == "draft_reply":
         return [
             _span(
@@ -182,7 +229,7 @@ def spans_for(run_dir: Path) -> list[dict]:
     folder = run_dir.name
     manifest = load_json_bounded((run_dir / "MANIFEST.json").read_bytes(), "the run's manifest")
     tp = manifest.get("traceparent")
-    if not folder.startswith(PLANS) or not isinstance(tp, str) or tp.count("-") != 3:
+    if not planned(folder) or not isinstance(tp, str) or tp.count("-") != 3:
         return []
     _v, trace, root, _f = tp.split("-")
     receipts = [load_json_bounded((run_dir / e["file"]).read_bytes(), "a receipt") for e in manifest.get("chain") or []]
@@ -196,7 +243,8 @@ def spans_for(run_dir: Path) -> list[dict]:
         return []
     first = min(s for _, s, _ in steps)
     last = max([e for _, _, e in steps] + [int(c["endTimeUnixNano"]) for c in calls])
-    return [_span(trace, root, "", "handle request", first, last, [("server.address", "example-app.local")]), *calls]
+    name = P12_ROOT if folder.startswith(P12[0]) else "handle request"
+    return [_span(trace, root, "", name, first, last, [("server.address", "example-app.local")]), *calls]
 
 
 def write(runs: Path, folders) -> list[str]:

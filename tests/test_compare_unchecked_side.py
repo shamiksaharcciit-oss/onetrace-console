@@ -112,7 +112,7 @@ def test_an_unchecked_candidate_is_never_same_on_any_page(tmp_path, examined):
     drawn = render_execution(b, store, generated_at=GENERATED_AT).pages
     #: Both views: the comparison chip is on "Proof" only for a run that couldn't be checked.
     case = drawn[CASE] + drawn[RUN_PROOF]
-    assert "No difference found vs" not in _text(case)
+    assert "Same vs" not in _text(case)
     assert "Couldn't check the comparison with" in _text(case)
     assert not re.search(r'data-mark="first"', case)
     page = _diff_page(comparison, store)

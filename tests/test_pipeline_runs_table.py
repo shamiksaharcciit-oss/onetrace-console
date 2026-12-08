@@ -26,14 +26,25 @@ def demo(shared_demo):
 
 
 def _rows(page: str) -> list[tuple[str, str, str, str]]:
-    """(run key, chip tone, chip words, run id) for each row of the runs table."""
+    """(run key, chip tone, the chip's words and what stands beside it, run id) for each row of the runs table."""
     out = []
     for key, body in re.findall(r'<tr data-run="([0-9a-f]{64})" data-state="[\w-]+">(.*?)</tr>', page, re.S):
-        chip = re.search(r'<span class="pill ([a-z]+)" data-verdict="[\w-]+">([^<]*)</span>', body)
+        chip = re.search(
+            r'<span class="pill ([a-z]+)" data-verdict="[\w-]+"[^>]*>([^<]*)</span>(?: <span class="beside">([^<]*)</span>)?',
+            body,
+        )
         rid = re.search(r'data-words="record">([^<]+)</span>', body)
         assert chip and rid, body[:300]
-        out.append((key, chip.group(1), html.unescape(chip.group(2)), html.unescape(rid.group(1))))
+        words = " ".join(html.unescape(f"{chip.group(2)} {chip.group(3) or ''}").split())
+        out.append((key, chip.group(1), words, html.unescape(rid.group(1))))
     return out
+
+
+def _read(state: str, said: str) -> str:
+    """The record's reading as the row says it: the chip table's word for the state, then the rest of the words."""
+    from onetrace_console import records
+
+    return " ".join((records.CHIP_WORD[state] + said[len(records.LABEL[state]) :]).split())
 
 
 def test_p12_s_runs_a_table_with_a_verdict_chip_each(demo, examined):
@@ -64,10 +75,11 @@ def test_every_chip_is_its_run_s_own_reading_in_its_tone(demo, examined):
             run = runs[key]
             assert tone == tones.tone(tones.RUNG, records.state(run, store)), (p.label, key[:8])
             stop = declined(run)
+            state, said = records.state(run, store), records.said(run, store)
             if stop is None:
-                assert words == records.said(run, store) and "stopped" not in words, (p.label, words)
+                assert words == _read(state, said) and "stopped" not in words, (p.label, words)
             else:
-                assert words == f"{records.said(run, store)} · stopped at {stop['stage']}", words
+                assert words == _read(state, f"{said} · stopped at {stop['stage']}"), words
                 stopped += 1
             seen += 1
     examined(seen, "rows")

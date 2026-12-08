@@ -6,10 +6,11 @@ the comparison and the run's own record, never inferred:
 - "Noise only": the step differs only in fields its pipeline marks noise (`noise._noise_only`);
 - "First difference": where the first difference that matters is (`compare_view._noise_first`, the record's first
   where no field is marked);
-- "Changed after it", "Same", "Same again", "Couldn't check": the comparison's own verdict for the step; "Same" for
-  one it calls "same again" before the first difference that matters, noise set aside, as nothing but noise differs
-  before it;
-- "Refused": the step's own receipt records that outcome class, which it stopped at by its own rule;
+- "Differs", "Same", "Couldn't check": the comparison's own verdict for the step, in the chip table's words ("changed
+  after it" is "Differs", "same again" is "Same"); "Same" too for one it calls "same again" before the first
+  difference that matters, noise set aside, as nothing but noise differs before it;
+- "Stopped by policy": the step's own receipt records it refused, for a policy's or the plan's reason
+  (`overview.refused_by_policy`); any other refusal is "Couldn't check", with the reason its receipt records beside;
 - "Did not run": a declared step the run holds no receipt for.
 
 Where the page holds no pick, there is no strip.
@@ -17,6 +18,7 @@ Where the page holds no pick, there is no strip.
 
 from __future__ import annotations
 
+from onetrace_console import chips
 from onetrace_console.words import escape
 
 TITLE = "Follow the execution"
@@ -28,10 +30,11 @@ STATES = {
     "noise-only": ("Noise only", "neu"),
     "same": ("Same", "ok"),
     "first": ("First difference", "cc"),
-    "changed": ("Changed after it", "cc"),
-    "reconverged": ("Same again", "ok"),
+    "changed": ("Differs", "cc"),
+    "reconverged": ("Same", "ok"),
     "couldnt-check": ("Couldn't check", "neu"),
-    "refused": ("Refused", "neu"),
+    "refused": ("Stopped by policy", "neu"),
+    "refused-other": ("Couldn't check", "neu"),
     "not-run": ("Did not run", "neu"),
 }
 LEGEND = {
@@ -49,6 +52,7 @@ ICON_OF = {
     "reconverged": "tick",
     "couldnt-check": "question",
     "refused": "no-entry",
+    "refused-other": "question",
     "not-run": "empty",
 }
 _VERDICT = {"same": "same", "downstream": "changed", "reconverged": "reconverged", "COULD NOT CHECK": "couldnt-check"}
@@ -59,9 +63,11 @@ def _outcome(receipt: dict | None) -> str:
     return str(oc.get("class", "")) if isinstance(oc, dict) else ""
 
 
-def steps(run, store, comparison) -> list[tuple[str, str, str, str]]:
-    """[(number, step name, state, its page or "")] for `run`'s declared steps against `comparison`."""
+def steps(run, store, comparison) -> list[tuple[str, str, str, str, str]]:
+    """[(number, step name, state, its page or "", the reason a refusal records)] for `run`'s declared steps against
+    `comparison`."""
     from onetrace_console import compare_view, noise
+    from onetrace_console.overview import refused_by_policy
     from onetrace_console.render import read_diff
 
     got = read_diff(comparison, store)
@@ -71,13 +77,16 @@ def steps(run, store, comparison) -> list[tuple[str, str, str, str]]:
     marked = compare_view._noise_first(f, comparison, store)
     first = marked[2] if marked is not None else f.first
     fields = marked[1] if marked is not None else []
-    held: dict[str, tuple[str, str]] = {}
+    held: dict[str, tuple[str, str, str]] = {}
     for i, s in enumerate(f.steps):
         if s.b is None:
             continue
         paths = [x.path for x in fields if x.step == s.stage]
+        reason = ""
         if _outcome(s.b.get("receipt")) == "refused":
-            state = "refused"
+            state = "refused" if refused_by_policy(s.b.get("receipt")) else "refused-other"
+            oc = s.b["receipt"].get("outcome")
+            reason = str(oc.get("reason") or "") if state == "refused-other" else ""
         elif i == first:
             state = "first"
         elif (
@@ -96,10 +105,11 @@ def steps(run, store, comparison) -> list[tuple[str, str, str, str]]:
         held[s.stage] = (
             state,
             f"#step-panel-{escape(str(s.b.get('index', '')))}" if s.b.get("index") and s.a is not None else "",
+            reason,
         )
     order = [d for d in run.declared_stages if not d.startswith("onetrace.")] or list(held)
     order += [s for s in held if s not in order]
-    return [(str(n), name, *(held.get(name) or ("not-run", ""))) for n, name in enumerate(order, start=1)]
+    return [(str(n), name, *(held.get(name) or ("not-run", "", ""))) for n, name in enumerate(order, start=1)]
 
 
 def html(run, store, comparison) -> str:
@@ -127,8 +137,11 @@ def html(run, store, comparison) -> str:
         + dot(state)
         + f'<span class="step-n">{escape(STEP.format(n=n))}</span> '
         f'<code class="step-name">{named(name)}</code> '
-        f'<span class="pill {STATES[state][1]}">{escape(STATES[state][0])}</span>' + ("</a>" if href else "") + "</li>"
-        for n, name, state, href in got
+        + chips.pill(STATES[state][0], tone=STATES[state][1])
+        + chips.beside(reason, attrs=' data-words="record"')
+        + ("</a>" if href else "")
+        + "</li>"
+        for n, name, state, href, reason in got
     )
     legend = "".join(f'<li data-legend="{k}">{escape(w)}</li>' for k, w in LEGEND.items())
     note = escape(NOTE.format(run=other.run_id if other is not None else comparison.run_a[:12]))

@@ -5,9 +5,11 @@ demo builder breaks on purpose, each tagged and with its true reading, then all 
    code that breaks it: every planted run has a line, and every line names a planted run. A run is
    planted where the builder acts on it after it closed, signs it otherwise than with its trusted
    key, or makes one of its stages fail.
-2. On a public demo, the Overview opens on its four count cards and "How these counts work"; the
-   way in follows them: the pipeline with the most runs whose every run's records agree (ties by
-   id), with its marks and "n of n records agree", and a link to its page.
+2. On a public demo, the Overview opens on its four count cards and "How these counts work", then the sections every
+   console's Overview draws (the pipeline cards, what the evidence establishes, what needs attention, the recent runs
+   and the verdicts by day); the demo's guide blocks come after them all. The way in opens them: the pipeline with
+   the most runs whose every run's records agree (ties by id), with its marks and "n of n records agree", and a link
+   to its page.
 3. Then "Then see what onetrace catches": each planted run once, in a table of three columns: Run
    (the run's link), What was done to it (the builder's line), and What its page reads: one badge,
    the run's "Records agree" state (`records.state`) with its mark and its words
@@ -22,7 +24,8 @@ demo builder breaks on purpose, each tagged and with its true reading, then all 
    one. At 390 wide each row stacks and nothing scrolls sideways (tools/layout_check.py).
 4. Then, for each run a check flags with nothing planted (`demo_store.NOT_PLANTED`), a line of its own under
    "Flagged, and not planted": its link and why the flag is real (P16's: Hermes Agent 0.19.0 called one of the five
-   stages onetrace's Hermes plugin declares). Each such run is no planted run, and its page does flag it.
+   stages onetrace's Hermes plugin declares, then that it was recorded on Hermes Agent 0.19.0 and onetrace 0.11 needs
+   0.22.5 or later to record). Each such run is no planted run, and its page does flag it.
 5. Then a link to all pipelines. A local console's Overview has none of this.
 
 Each check is a function returning the problems it finds; each has its sabotage.
@@ -95,9 +98,13 @@ def first_problems(page: str, store) -> list[str]:
     return out
 
 
+#: The sections every console's Overview draws, which the demo's guide blocks follow.
+OVERVIEW_SECTIONS = ("pipeline-cards", "evidence", "needs-attention", "recent-runs", "by-day")
+
+
 def order_problems(page: str) -> list[str]:
-    """The four count cards and "How these counts work" come first; the two guide blocks follow them,
-    in their order."""
+    """The four count cards and "How these counts work" come first; then every section the Overview draws on any
+    console; the two guide blocks come after them all, in their order."""
     at = {k: page.find(f'data-section="{k}"') for k in ("how", "cards", "way-in", "planted")}
     missing = [k for k, i in at.items() if i < 0]
     if missing:
@@ -108,11 +115,10 @@ def order_problems(page: str) -> list[str]:
         out.append("a guide block comes before the counts")
     if not at["way-in"] < at["planted"]:
         out.append("the guide blocks are not in their order")
-    #: Directly after the four count cards: no other section between them and the way in.
-    between = page[at["cards"] : at["way-in"]]
-    others = [s for s in re.findall(r'<section data-section="([^"]+)"', between) if s != "cards"]
-    if others:
-        out.append(f"between the count cards and the guide blocks: {others}")
+    #: Every console's own sections first: none of them after the guide blocks begin.
+    after = [s for s in OVERVIEW_SECTIONS if page.find(f'data-section="{s}"') > first_guide]
+    if after:
+        out.append(f"after the guide blocks: {after}")
     tiles = re.findall(r'data-card="([^"]+)"', page[at["cards"] :])
     if tiles[:4] != ["pipelines", "runs", "records-agree", "need-attention"]:
         out.append(f"the four count cards are not first: {tiles[:4]}")
@@ -332,6 +338,9 @@ def test_then_each_real_flag_with_its_own_line(demo):
     from onetrace_console import demo_store
 
     assert "Hermes Agent 0.19.0 called one of the five stages" in demo_store.NOT_PLANTED["pzz-76-hermes-claim"]
+    assert demo_store.NOT_PLANTED["pzz-76-hermes-claim"].endswith(
+        " Recorded on Hermes Agent 0.19.0; onetrace 0.11 needs 0.22.5 or later to record."
+    )
     assert not_planted_problems(demo["home"], demo["store"]) == []
 
 
@@ -377,7 +386,7 @@ def test_sabotage_a_planted_line_dropped_or_an_orphan_line_is_named():
     assert any("no planted run" in p for p in planted_problems(demo_store.runs(), lines))
 
 
-def test_the_counts_come_before_the_guide_blocks(demo, examined):
+def test_the_counts_and_the_overview_s_own_sections_come_before_the_guide_blocks(demo, examined):
     examined(1, "Overview")
     assert order_problems(demo["home"]) == []
 
@@ -393,16 +402,16 @@ def test_sabotage_the_guide_blocks_moved_back_above_the_counts_are_named(demo):
     assert "a guide block comes before the counts" in order_problems(moved)
 
 
-def test_sabotage_the_pipeline_cards_between_the_counts_and_the_guide_blocks_are_named(demo):
+def test_sabotage_the_guide_blocks_moved_back_up_under_the_count_cards_are_named(demo):
     page = demo["home"]
-    grid = re.search(r'<section data-section="pipeline-cards".*?(?=<section data-section="way-in")', page, re.S)
-    assert grid is None, "the pipeline cards already sit between the counts and the guide blocks"
-    end = page.index("</section>", page.index('<section data-section="cards"')) + len("</section>")
-    planted = '<section data-section="pipeline-cards"><p>planted</p></section>'
-    assert any(
-        p.startswith("between the count cards and the guide blocks")
-        for p in order_problems(page[:end] + planted + page[end:])
-    )
+    start = page.index('<section data-section="way-in"')
+    end = page.index("</section>", page.index('<section data-section="planted"')) + len("</section>")
+    blocks = page[start:end]
+    moved = page[:start] + page[end:]
+    cards_end = moved.index("</section>", moved.index('<section data-section="cards"')) + len("</section>")
+    moved = moved[:cards_end] + blocks + moved[cards_end:]
+    problems = order_problems(moved)
+    assert any(p.startswith("after the guide blocks:") and "by-day" in p for p in problems), problems
 
 
 def test_sabotage_the_wrong_pipeline_first_is_named(demo):

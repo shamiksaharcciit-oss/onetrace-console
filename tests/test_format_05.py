@@ -44,6 +44,8 @@ _FORMAT_05_ONLY = re.compile(
     r'|<div data-section="run-agent".*?</div>|<div class="step" data-step-kind[^>]*>.*?</div>'
     r'|<span[^>]* data-kinds="[^"]*">.*?</span>'
     r'|<section data-section="store-state">.*?</section>|<p class="sub" data-section="state-at-open".*?</p>'
+    #: The step page's tab for that section, set aside only on a page that holds the section itself.
+    r'|<a href="#step-store">Store data</a>(?=.*<section data-section="store-state">)'
     r'|<div data-section="state-at-open".*?</div>'
     r'|<section data-section="code">.*?</section>|<p class="sub" data-section="rerun-parts".*?</p>'
     #: The code section's fold in the run's full record (`full_record`): its summary, the section's own heading.
@@ -83,7 +85,9 @@ def test_a_0_5_run_reads_as_its_0_4_twin(name, tmp_path, examined):
     assert (old.format, new.format) == ("stage-receipt-chain/0.4", "stage-receipt-chain/0.5")
     assert {k: getattr(new, k) for k in KEPT} == {k: getattr(old, k) for k in KEPT}
     assert sorted(new_pages) == sorted(old_pages)
-    assert {p: twin_problems(_text(old_pages[p]), _text(new_pages[p])) for p in old_pages} == {p: [] for p in old_pages}
+    assert {p: twin_problems(_text(old_pages[p]), _text(new_pages[p]), ("0.4", "0.5")) for p in old_pages} == {
+        p: [] for p in old_pages
+    }
 
 
 def test_sabotage_a_store_without_0_5_is_named(store, monkeypatch, examined):

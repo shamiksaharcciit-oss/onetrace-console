@@ -37,11 +37,12 @@ COUNTED = {
     "not-checked": "not checked",
     "no-verdict": "no verdict recorded",
 }
+#: The receipt page asks the rung's question as a label and answers it with the table's chip, sentence case.
 RECEIPT = {
-    "yes": "Records agree: yes",
-    "no": "Records agree: no",
-    "couldnt-check": "Records agree: couldn't check",
-    "not-checked": "Records agree: not checked",
+    "yes": "Records agree: Yes",
+    "no": "Records agree: No",
+    "couldnt-check": "Records agree: Couldn't check",
+    "not-checked": "Records agree: Not checked",
 }
 #: Needs attention first: the kind each state is listed under (a yes is not listed for it).
 ATTENTION = {
@@ -160,7 +161,7 @@ def receipt_problems(d: Demo) -> list[str]:
         page = re.sub(
             r'<nav class="trail" data-section="trail".*?</nav>', "", d.page(f"runs/{r.key}/receipt.html"), flags=re.S
         )
-        said = re.findall(r"Records agree(?:: [a-z']+(?: [a-z']+)*(?: \([a-z' ]+\))?)?", _text(page))
+        said = re.findall(r"Records agree(?:: [A-Za-z']+(?: [a-z']+)*(?: \([a-z' ]+\))?)?", _text(page))
         if said[:1] != [want]:
             out.append(f"{r.run_id}: the receipt page says {said[:1]}, the one function {want!r}")
     return out
@@ -502,7 +503,13 @@ def test_sabotage_the_start_up_list_s_own_word_is_named(demo, examined):
 
 def test_sabotage_the_receipt_page_s_own_words_are_named(demo, tmp_path, examined):
     rel = f"runs/{_p116(demo)}/receipt.html"
-    bad = _planted(demo, tmp_path, rel, "Records agree: not checked", "Records agree: held without")
+    bad = _planted(
+        demo,
+        tmp_path,
+        rel,
+        '<span class="plain-label">Records agree:</span> <span',
+        '<span class="plain-label">Records agree:</span> held without <span',
+    )
     examined(1, "planted receipt")
     assert any("receipt page says" in p for p in receipt_problems(bad))
 

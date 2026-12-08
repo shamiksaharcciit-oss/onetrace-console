@@ -150,10 +150,10 @@ def render(store, *, generated_at: str) -> str:
 
 def _chip(result: str) -> str:
     """The decision rows' word as a chip, in the one chip rule's tone (`tones`): held, failed, or couldn't be done."""
-    from onetrace_console import tones
+    from onetrace_console import chips, tones
 
     kind = {PASS: tones.HELD, FAIL: tones.FAILED}.get(result, tones.NOT_DONE)
-    return f'<span class="pill {tones.TONE[kind]}">{escape(result)}</span>'
+    return chips.verifier(result, tone=tones.TONE[kind])
 
 
 #: The page's look (its eyebrow and truth line are `page_head`'s): a short grey lead, the table in a card with a grey header band and

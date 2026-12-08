@@ -635,8 +635,10 @@ def test_public_over_a_demo_edited_after_its_build_is_refused(built, tmp_path, w
         _refused(code, out, f"{where} was changed", "--build")
 
 
-#: Planted ahead of the console's own code: the build record's check, slowed by `SLOW` seconds, marks that it began.
-_SLOW_CHECK = """
+#: Planted ahead of the console's own code: the build record's check marks that it began, then is held until the
+#: test lets it go (or, should the test be gone, for `guard` seconds), then gives `result`: the real check's answer,
+#: or, in the sabotage, none at all, as if the edited build were whole.
+_HELD_CHECK = """
 import time
 from pathlib import Path
 
@@ -645,19 +647,26 @@ import onetrace_console.demo_store as demo_store
 _real = demo_store.check_build_record
 
 
-def _slow(folder):
+def _held(folder):
     Path({mark!r}).write_text("began", encoding="utf-8")
-    time.sleep({slow})
-    return _real(folder)
+    end = time.monotonic() + {guard}
+    while not Path({release!r}).exists() and time.monotonic() < end:
+        time.sleep(0.05)
+    return {result}
 
 
-demo_store.check_build_record = _slow
+demo_store.check_build_record = _held
 
 #: This console's answer, told from any other process that takes the port after it was picked as free.
 import onetrace_console.serve as _serve
 
 _serve.Handler.server_version = "onetrace-console/0.1 " + {token!r}
 """
+#: The tries made while the check is held, before it is let go: a count, never a time, however slow each try is.
+HELD_TRIES = 10
+#: How long those tries may take before this run is too slow to tell anything. A guard on the test, not a budget of
+#: the console's: the check is held for as long as the tries take.
+TOO_SLOW_TO_TELL = 600.0
 
 
 def _ours(port: int, token: str) -> bool:
@@ -680,9 +689,11 @@ def _ours(port: int, token: str) -> bool:
     return any(line.lower().startswith("server:") and token in line for line in head.split("\r\n"))
 
 
-def test_public_over_an_edited_build_never_answers_however_long_its_check_takes(built, tmp_path, examined):
-    """The build record's check comes before the console listens: while it runs, however long, and after it refuses,
-    nothing answers on the console's port."""
+def _probe_while_held(built, tmp_path, result: str) -> tuple[list[int], int, int, bool, int | None, str]:
+    """A public console over a build with one byte of a page changed, its build record's check held (`_HELD_CHECK`,
+    giving `result`) while its port is tried `HELD_TRIES` times, then let go; the port is tried on until the console
+    ends, or answers. Gives (the try it answered at, if it did; the tries in all; those while the check was held;
+    whether the check began; the console's exit code, or None where it answered; its output)."""
     import socket
     import time
 
@@ -694,17 +705,39 @@ def test_public_over_an_edited_build_never_answers_however_long_its_check_takes(
     target.write_bytes(bytes(data))
     config = _config(tmp_path, copy)
     port = json.loads(config.read_text(encoding="utf-8"))["port"]
-    plant, mark = tmp_path / "plant", tmp_path / "check-began"
+    plant, mark, release = tmp_path / "plant", tmp_path / "check-began", tmp_path / "check-let-go"
     plant.mkdir()
     token = f"edited-build-{os.getpid()}-{time.monotonic_ns()}"
-    (plant / "sitecustomize.py").write_text(_SLOW_CHECK.format(mark=str(mark), slow=3, token=token), encoding="utf-8")
+    held = _HELD_CHECK.format(
+        mark=str(mark), release=str(release), guard=TOO_SLOW_TO_TELL + 60, result=result, token=token
+    )
+    (plant / "sitecustomize.py").write_text(held, encoding="utf-8")
     env = {"ONETRACE_CONSOLE_CONFIG": str(config), "PYTHONPATH": os.pathsep.join([str(plant), str(REPO / "src")])}
+    wait = _start_wait(copy)
     c = _Console(tmp_path, "serve", env=env)
-    answered, tries = [], 0
+    answered, tries, while_held, began, let_go = [], 0, 0, None, None
     try:
-        deadline = time.monotonic() + _start_wait(copy)
-        while c.proc.poll() is None and time.monotonic() < deadline:
+        started = time.monotonic()
+        while c.proc.poll() is None:
+            now = time.monotonic()
+            if began is None and mark.is_file():
+                began = now
+            if began is not None and let_go is None and while_held >= HELD_TRIES:
+                release.write_text("let go", encoding="utf-8")
+                let_go = now
+            if began is None and now - started > wait:
+                break
+            if began is not None and let_go is None and now - began > TOO_SLOW_TO_TELL:
+                pytest.fail(
+                    f"too slow to tell: {while_held} of {HELD_TRIES} tries in {TOO_SLOW_TO_TELL:.0f} s while the "
+                    f"check was held (this runner, not the console)",
+                    pytrace=False,
+                )
+            if let_go is not None and now - let_go > wait:
+                break
             tries += 1
+            if began is not None and let_go is None:
+                while_held += 1
             try:
                 socket.create_connection(("127.0.0.1", port), timeout=1).close()
             except OSError:
@@ -715,14 +748,31 @@ def test_public_over_an_edited_build_never_answers_however_long_its_check_takes(
                 answered.append(tries)
                 break
             time.sleep(0.1)
-        assert answered == [], f"the console's port answered, at try {answered[0]}: it listened over an edited build"
-        code, out = c.exited(timeout=_start_wait(copy))
+        code, out = (None, "".join(c.lines)) if answered else c.exited(timeout=wait)
     finally:
         c.stop()
+    return answered, tries, while_held, mark.is_file(), code, out
+
+
+def test_public_over_an_edited_build_never_answers_however_long_its_check_takes(built, tmp_path, examined):
+    """The build record's check comes before the console listens: while it runs, however long, and after it refuses,
+    nothing answers on the console's port. The check is held for a count of tries, not a time, so a slow machine,
+    whose every try is slow, tries as often as a fast one."""
+    answered, tries, while_held, began, code, out = _probe_while_held(built, tmp_path, "_real(folder)")
     examined(tries, "connections tried while it started")
-    assert mark.is_file(), "the slowed check never ran: " + out
-    assert tries >= 10, f"only {tries} tries in the check's 3 s"
+    assert answered == [], f"the console's port answered, at try {answered[0]}: it listened over an edited build"
+    assert began, "the held check never ran: " + out
+    assert while_held == HELD_TRIES, f"the console ended after {while_held} tries, while its check was held: " + out
     _refused(code, out, "store/pages/home.html was changed", "--build")
+
+
+def test_sabotage_a_console_that_answers_over_an_edited_build_is_caught(built, tmp_path, examined):
+    """The same probe, with the check planted to find nothing wrong with the edited build: the console listens once
+    the check is let go, and the probe sees this console answer."""
+    answered, tries, while_held, began, code, out = _probe_while_held(built, tmp_path, "[]")
+    examined(tries, "connections tried while it started")
+    assert began and while_held == HELD_TRIES, out
+    assert answered != [], f"a console that served an edited build was not seen to answer ({tries} tries): " + out
 
 
 def test_sabotage_a_listener_that_is_not_this_console_is_not_counted(examined):

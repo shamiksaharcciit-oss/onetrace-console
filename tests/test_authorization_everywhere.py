@@ -101,9 +101,9 @@ def test_the_console_s_page_lists_each_run_with_a_gated_step_and_its_result(shar
     }
     assert "p8-50-invoice-permit-other-amount" in by_id and "p1-01-baseline-set1" not in by_id
     cells = by_id["p8-50-invoice-permit-other-amount"]
-    assert cells[2] == "1" and cells[4] == "FAIL", cells
-    #: 1.0.1: "Couldn't check" capitalised, as the console's other states are.
-    assert all(c[4] in ("PASS", "FAIL", "Couldn&#x27;t check") for c in by_id.values()), by_id
+    assert cells[2] == "1" and cells[4] == "Fail", cells
+    #: The verifier's words, in sentence case: Pass, Fail, Couldn't check.
+    assert all(c[4] in ("Pass", "Fail", "Couldn&#x27;t check") for c in by_id.values()), by_id
 
 
 def test_with_no_gated_step_the_page_says_so(tmp_path, examined):
@@ -131,9 +131,15 @@ def test_the_sidebar_holds_authorization_after_incidents_on_every_page(examined)
 
     labels = [label for label, _h, _r in frame.items(False)]
     examined(2, "sidebars")
-    assert labels[labels.index("Incidents") + 1] == "Authorization"
-    #: Policy beside Authorization where the extension is on, then Settings, last.
-    assert [label for label, _h, _r in frame.items(True)][-3:] == ["Authorization", "Policy", "Settings"]
+    #: Follow-ups between them, as the screens draw it.
+    assert labels[labels.index("Incidents") + 1 : labels.index("Incidents") + 3] == ["Follow-ups", "Authorization"]
+    #: Policy beside Authorization where the extension is on, then Settings, then the chip glossary, last.
+    assert [label for label, _h, _r in frame.items(True)][-4:] == [
+        "Authorization",
+        "Policy",
+        "Settings",
+        "Chip glossary",
+    ]
 
 
 def test_the_runs_list_marks_a_run_with_a_gated_step(shared_demo, examined):
@@ -145,8 +151,10 @@ def test_the_runs_list_marks_a_run_with_a_gated_step(shared_demo, examined):
     assert entry["list"]["gated"] == 1
     page = runs_page(index, {"q": "pipeline:P8"}, public=True)
     assert 'data-gated="1"' in page and "1 gated step</a>" in page
-    #: On a line of its own under the run's link, so neither crowds the other's target.
-    assert '</a><br><a class="pill neu" data-gated="1"' in page
+    #: On a line of its own under the run's link, so neither crowds the other's target; a plain label, not a verdict.
+    assert re.search(
+        r'</a><br><a class="plain-label" href="runs/[0-9a-f]{64}/authorization\.html" data-gated="1">', page
+    )
 
 
 def test_the_overview_names_the_run_to_open(shared_demo, examined):

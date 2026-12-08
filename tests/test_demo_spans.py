@@ -1,6 +1,7 @@
 """The public demo's bundled app traces: example data, labelled as such, shown on the pages.
 
-1. The build writes an app export for P10's agent runs and P3's triage runs, beside onetrace's own
+1. The build writes an app export for P10's agent runs, P3's triage runs and P12's invoice-agent runs (their own
+   test: `test_demo_spans_p12`), beside onetrace's own
    export of each, its resource saying it is example data; a sub-agent run, which records no calls,
    gets none, and the onetrace export in each file is as it was.
 2. P10's candidate step page shows its spans joined by the recorded trace context, a tool call's two
@@ -46,13 +47,19 @@ def _app(doc: dict) -> list[dict]:
     ]
 
 
-def test_the_build_bundles_labelled_app_traces_for_p10_and_p3(demo, examined):
+def test_the_build_bundles_labelled_app_traces_for_p10_p3_and_p12(demo, examined):
     folder, _store, runs = demo
     traces = folder / "runs" / "traces"
     docs = {p.stem: json.loads(p.read_bytes()) for p in sorted(traces.glob("*.json"))}
     bundled = sorted(n for n, d in docs.items() if _app(d))
     examined(len(bundled), "bundled app traces")
-    assert bundled == sorted(n for n in docs if n.startswith("p3-") or (n.startswith("pz-5") and "subagent" not in n))
+    assert bundled == sorted(
+        n
+        for n in docs
+        if n.startswith("p3-")
+        or (n.startswith("pz-5") and "subagent" not in n)
+        or (n.startswith("pzz-") and "invoice-agent" in n)
+    )
     assert any(n.startswith("p3-") for n in bundled) and any(n.startswith("pz-5") for n in bundled)
     for name in bundled:
         (res,) = _app(docs[name])

@@ -1,6 +1,6 @@
 name: onetrace-recorder
-version: "0.10.0"
-description: Records each Hermes turn as a onetrace run, by digest, from Hermes' observer hooks; it only observes.
+version: "0.11.0"
+description: Records each Hermes turn as a onetrace run, by digest, from Hermes' observer hooks; it only observes. Needs Hermes Agent 0.22.5 or later (pip install onetrace "hermes-agent>=0.22.5").
 provides_hooks:
   - pre_api_request
   - post_api_request

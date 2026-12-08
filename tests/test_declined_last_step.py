@@ -58,12 +58,17 @@ def test_every_declined_run_is_listed_as_stopped(demo, examined):  # noqa: F811
 
 
 def test_the_needs_attention_list_holds_it_declined(demo, examined):  # noqa: F811
-    folder, _store = demo
+    from onetrace_console.overview import declined
+
+    folder, store = demo
     page = (folder / "store" / "pages" / "executions-needs-attention.html").read_text(encoding="utf-8")
     examined(1, "needs-attention list")
     row = next((r for r in re.findall(r"<tr[^>]*>.*?</tr>", page, re.S) if LAST in r), None)
     assert row is not None, "not listed"
-    assert "Refused at work_order" in _text(row), _text(row)
+    #: The step declined by its own reason, not a policy's or the plan's: "Couldn't check", the step and the reason
+    #: beside the chip.
+    reason = declined(_runs(store)[LAST])["reason"]
+    assert f"Couldn't check at work_order {reason}" in _text(row), _text(row)
 
 
 def test_the_evidence_row_still_counts_each_run_once(demo, examined):  # noqa: F811

@@ -53,6 +53,7 @@ def test_the_contrast_rule_is_wcag_2_2_aa():
     assert "0.2126 * r + 0.7152 * g + 0.0722 * b" in PROBE
 
 
+@pytest.mark.browser
 @pytest.mark.skipif(
     not BROWSER_PYTHON, reason="ONETRACE_BROWSER_PYTHON names no Python with Playwright's Chromium (the gate sets it)"
 )

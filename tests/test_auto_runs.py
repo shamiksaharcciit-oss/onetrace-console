@@ -97,8 +97,10 @@ def test_the_verifier_s_auto_rows_are_listed_and_records_agree_is_checked(name, 
     examined(len(rows), f"onetrace-verify's auto rows on {name}")
     assert rows and all(r["result"] == "PASS" for r in rows), rows
     text = _text(next(_section(p) for p in pages.values() if _section(p)))
+    from onetrace_console.chips import VERIFIER_WORD
+
     for r in rows:
-        assert f"{r['result']} {r['name']}" in text, (r, text)
+        assert f"{VERIFIER_WORD[r['result']]} {r['name']}" in text, (r, text)
     assert not any("not in this run" in _text(p) for p in pages.values())
     if name == "auto-orders":
         assert run.agree == "yes", (run.agree, run.agree_why)

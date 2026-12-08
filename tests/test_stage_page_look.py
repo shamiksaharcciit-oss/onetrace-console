@@ -76,7 +76,7 @@ def stage_problems(page: str, receipt: dict, run_id: str) -> list[str]:
         if item.get("digest") and item["digest"] not in cells[1]:
             out.append(f"{item['name']}: fingerprint not whole")
     inst = receipt.get("instrument") or {}
-    line = re.search(r'<div data-section="instrument">(.*?)</div>', page, re.S)
+    line = re.search(r'<table data-section="step-facts">(.*?)</table>', page, re.S)
     if isinstance(inst.get("id"), str):
         said = _text(line.group(1)) if line else ""
         for field in ("id", "kind", "version", "config_digest"):

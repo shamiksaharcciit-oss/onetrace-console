@@ -323,12 +323,10 @@ class Config:
     #: of thousands of page-view entries (each well under 300 bytes) before rotating.
     access_log_max_segment_bytes: int = 5 * 1024 * 1024
 
-    #: Off by default -- step 1 added the key and the access log; step 2 adds
-    #: local accounts, TLS, sessions and CSRF, still off by default; no request is
-    #: refused for lacking a principal until step 3 flips this default and role
-    #: enforcement lands. A name not in `_KNOWN_SIGN_IN_KEYS`, or a wrongly-typed
-    #: value, is refused the same way an unknown `extensions` name is -- see
-    #: `_SIGN_IN_SCHEMA` for every key, its type and its default.
+    #: On by default: a configuration file that leaves `sign_in` out gets sign-in. Only local mode,
+    #: with no file named at all, turns it off (`serve._local_config`). A name not in
+    #: `_KNOWN_SIGN_IN_KEYS`, or a wrongly-typed value, is refused the same way an unknown
+    #: `extensions` name is -- see `_SIGN_IN_SCHEMA` for every key, its type and its default.
     sign_in: dict = field(default_factory=lambda: _sign_in_defaults())
     #: The signing keys this console's operator trusts, a path to an
     #: `onetrace-trust/0.1` file, or absent (the default). Set, every check runs the verifier with

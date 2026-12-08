@@ -675,6 +675,8 @@ NO_TREE_WORDS = {
 }
 #: A time differs where one side took at least this many times the other.
 TIMES = 2
+#: The rule in words, stated wherever it is used (`difference_section`).
+TIMES_RULE = "A time differs where one side took at least {times} times as long as the other."
 #: Each kind of difference, by rank; and the order a line says them in.
 RANK = ("status", "retries", "model", "only", "tokens", "time")
 LINE_ORDER = ("retries", "status", "model", "tokens")
@@ -763,7 +765,7 @@ def difference_section(found: tuple, roles=("baseline", "candidate")) -> str:
         return ""
     head = (
         f'<section data-section="span-differences" class="span-tree"><h2>{escape(DIFF_HEADING)}</h2>'
-        f'<p class="reported">{escape(DIFF_LEAD)}</p>'
+        f'<p class="reported">{escape(DIFF_LEAD)} {escape(TIMES_RULE.format(times=TIMES))}</p>'
     )
     notes = "".join(
         f'<p data-span-no-tree="{escape(f)}">{escape(DIFF_NO_TREE.format(role=r, said=NO_TREE_WORDS[f]))}</p>'

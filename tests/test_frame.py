@@ -101,8 +101,10 @@ def test_the_navigation_lists_overview_runs_comparisons_incidents_and_authorizat
         ("Pipelines", "/pipelines.html"),
         ("Comparisons", "/comparisons.html"),
         ("Incidents", "/incidents.html"),
+        ("Follow-ups", "/followups.html"),
         ("Authorization", "/authorization.html"),
         ("Settings", "/settings.html"),
+        ("Chip glossary", "/glossary.html"),
     ]
 
 
@@ -117,9 +119,11 @@ def test_the_navigation_adds_policy_with_onedoor(onedoor, examined):
         "Pipelines",
         "Comparisons",
         "Incidents",
+        "Follow-ups",
         "Authorization",
         "Policy",
         "Settings",
+        "Chip glossary",
     ]
 
 
@@ -156,6 +160,11 @@ def test_every_item_is_a_page_that_exists(onedoor, examined):
             #: Settings is drawn as asked, with the gear's rows read now (`settings_page`).
             status, page, _, _ = _get(base, href)
             assert status == 200 and b"<h1>Settings</h1>" in page, (label, status)
+            continue
+        if href == "/followups.html":
+            #: Follow-ups is drawn as asked, with the open flags read now (`followups_page`).
+            status, page, _, _ = _get(base, href)
+            assert status == 200 and b"<h1>Follow-ups</h1>" in page, (label, status)
             continue
         rel = "home.html" if href == "/" else href.lstrip("/")
         assert (pages / rel).is_file(), (label, rel)

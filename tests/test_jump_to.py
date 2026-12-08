@@ -237,7 +237,28 @@ def test_a_signed_in_viewer_may_open_both_pages_and_jump_to_is_scoped_by_run(exa
 #: 1.0.1, on purpose: the frame's line "Sealed …; menu and footer as they were then" sits in the foot, under the mode's
 #: box (`frame.fill_sealed`); moved back before the foot, each page is byte for byte the one pinned in
 #: SEALED_BEFORE_FOOT.
+#: 1.1, on purpose: the sidebar's Chip glossary item (`glossary_page`) follows Settings in a page sealed from now on;
+#: taken out, each page is byte for byte the one pinned in SEALED_BEFORE_GLOSSARY.
+#: 1.1, on purpose: the sidebar's Follow-ups item (`followups_page`) sits between Incidents and Authorization in a page
+#: sealed from now on, with no count (a sealed page reads no store); taken out, each page is byte for byte the one
+#: pinned in SEALED_BEFORE_FOLLOWUPS.
 SEALED_BEFORE = {
+    "local": "2afa8d3c64e1bd9fb097abe543247c91e779f2d5d2817d01a2e2a438dd656810",
+    "signed-in": "5295f9d9e7a949c055f36b8d45201c561c2925e6b4e26cad876edbf15805a639",
+    "public": "02871bd304d4eedc1b26285ba7b1cdc3993fea61c0aebe2ad125d41d4bc71743",
+    "team": "5d4e2ba9071f90b92e7972288cfaf9c3d685edfa7a813ba4264c587b624a217f",
+}
+FOLLOWUPS_ITEM = '<a href="/followups.html">Follow-ups</a>'
+#: Before the Follow-ups item.
+SEALED_BEFORE_FOLLOWUPS = {
+    "local": "afead8af831ddff264609f1c8cc463f1a9a00a41b91936b9785efc594318ecb9",
+    "signed-in": "f67abc308066522aff799eff56e0470c0f3b01e5e076c8a81bf203eaac882516",
+    "public": "497d9151d0cb913405ad95534e10ce1f1910cb0906784656371d12c8713f336b",
+    "team": "8c82862fd4cba3051aceac094b401ba14796f8bc35126ed829a585bf45ab23d3",
+}
+GLOSSARY_ITEM = '<a href="/glossary.html">Chip glossary</a>'
+#: Before the Chip glossary item.
+SEALED_BEFORE_GLOSSARY = {
     "local": "cf4b49dbf3c0b884a5da00de4a6dea9a375467e2842d1af0d80e1017a3e3567a",
     "signed-in": "b3dbbddeebe52417a05783f9eead6caa4cd36dc9f78cb0e41da3c7a9c12156ab",
     "public": "16107ea88fddbed64acd23abf170243b57bf21b208c14d659d9e94d1b4d5bbb8",
@@ -280,6 +301,12 @@ def test_a_page_sealed_from_the_same_input_is_byte_for_byte_as_before_jump_to(wh
     examined(1, f"a page sealed, {which}")
     assert "data-jump-to" not in sealed and "frame-keys" not in sealed and "data-copy-view" not in sealed
     assert hashlib.sha256(sealed.encode("utf-8")).hexdigest() == SEALED_BEFORE[which]
+    assert sealed.count(FOLLOWUPS_ITEM) == 1
+    sealed = sealed.replace(FOLLOWUPS_ITEM, "", 1)
+    assert hashlib.sha256(sealed.encode("utf-8")).hexdigest() == SEALED_BEFORE_FOLLOWUPS[which]
+    assert sealed.count(GLOSSARY_ITEM) == 1
+    sealed = sealed.replace(GLOSSARY_ITEM, "", 1)
+    assert hashlib.sha256(sealed.encode("utf-8")).hexdigest() == SEALED_BEFORE_GLOSSARY[which]
     line = re.search(r'<p data-sealed-frame="">.*?</p>', sealed, re.S)
     assert line and sealed.index("<footer>") < line.start()
     back = sealed.replace(line.group(0), "", 1).replace("<footer>", line.group(0) + "<footer>", 1)

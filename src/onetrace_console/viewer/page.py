@@ -142,6 +142,7 @@ svg.graph text.name{font-size:14px;font-weight:500}
 svg.graph text.state{fill:var(--ink-muted)}
 svg.graph rect.chip{fill:var(--neu-bg)}
 svg.graph text.chip{fill:var(--neu-ink);font-family:var(--font-sans);font-weight:600}
+svg.graph text.tag{fill:var(--neu-ink);font-family:var(--font-sans)}
 @media print{details>summary{display:none}}
 """
 

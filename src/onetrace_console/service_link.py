@@ -588,6 +588,7 @@ def origin_pages(index: dict, generated_at: str, written: str = "", store=None) 
             f"{escape(ORIGIN_TITLE)}</p><h1>{escape(ORIGIN_TITLE)}</h1>"
             f'<p data-section="what">{escape(ORIGIN_WHAT.format(origin=origin))}</p>'
             f'<ul class="plain" data-section="origin-runs">{items}</ul>'
+            f"{call_tree(store, origin, by_origin[origin]) if store is not None else ''}"
             f"{across_services(store, by_origin[origin]) if store is not None else ''}"
             f'<p class="note" data-section="origin-non-claims">{prose(NON_CLAIMS)}</p>'
             f'<p class="note" data-section="from-index">{from_index_html(index, written)}</p>'
@@ -612,3 +613,146 @@ def index_origin(run, store) -> str | None:
         if any(ln.startswith("[FAIL") for ln in kept_rows(store, picked[0], run.key, "from_callee") or []):
             return None
     return origin
+
+
+# ------------------------------------------------------------------------------------------------- the call tree
+
+CALL_TREE = "The request as a call tree"
+CALL_TREE_WHAT = (
+    "The request's first run at the root; under each step that called another service, the run it called, where it "
+    "was called. Each run's time is by its own clock and is not compared across services. Each link's check is quoted "
+    "as onetrace-verify wrote it, from both sides. A gap the record shows is drawn as a gap."
+)
+TOOK = "took {ms} ms by its own clock"
+NO_TOOK = "no recorded times"
+NO_CHECK = "No check of this link is kept here."
+DRAWN_ABOVE = "drawn above"
+UNREACHED = "Runs of this request that no call drawn here reaches"
+#: Each gap, as the tree says it: where the record shows one, drawn as one.
+GAPS = {
+    "head-not-returned": "a gap: no run of the service called is in the record. A service that does not record, or "
+    "a proxy that strips the header, shows so",
+    "not-held": "a gap: not held in this store",
+    "call-status": "a gap: the call's status is not one that names a run",
+    "origin-not-held": "The request's first run, {origin}, is not held in this store: a gap at the root.",
+    "shared": "several runs held here have this id, and the link names none of them alone",
+}
+RETURNED = "head returned"
+
+CALL_TREE_CSS = """
+.cp .call-tree ul.tree,.cp .call-tree ul.calls{list-style:none;margin:0;padding:0}
+.cp .call-tree ul.calls{margin:6px 0 0 8px;padding-left:14px;border-left:2px solid var(--line)}
+.cp .call-tree li{margin:6px 0;min-width:0;overflow-wrap:anywhere}
+.cp .call-tree [data-took]{color:var(--ink-muted);font-size:var(--fs-small)}
+.cp .call-tree li[data-gap]{border:1px dashed var(--line-strong);border-radius:var(--r-ctl);padding:6px 10px}
+.cp .call-tree [data-section=link-check]{font-size:var(--fs-small)}
+"""
+
+
+def _took(run, store) -> str:
+    from onetrace_console.stage_pages import _steps
+    from onetrace_console.timing_page import _at, _ms
+
+    spans = []
+    for s in _steps(run, store):
+        t = s["receipt"].get("time") if isinstance(s["receipt"].get("time"), dict) else {}
+        a, b = _at(t.get("started")), _at(t.get("ended"))
+        if a is not None and b is not None and b >= a:
+            spans.append((a, b))
+    if not spans:
+        return f"<span>{escape(NO_TOOK)}</span>"
+    ms = _ms(min(a for a, _ in spans), max(b for _, b in spans))
+    return f'<span data-took="{ms}">{escape(TOOK.format(ms=ms))}</span>'
+
+
+def _quoted_at(lines: list[str], at: str) -> str:
+    """`_quoted`, its lead's time drawn as every page draws a time (`words.time_html`)."""
+    from onetrace_console.words import time_html
+
+    lead = escape(CHECK_AT).replace("{at}", time_html(at) if at else "")
+    items = "".join(f'<li><span class="mono" data-check-row="quoted">{escape(ln)}</span></li>' for ln in lines)
+    return f'<div data-section="link-check"><p>{lead}:</p><ul class="plain">{items}</ul></div>'
+
+
+def _gap(kind: str, said: str) -> str:
+    return f'<li data-gap="{kind}">{said}</li>'
+
+
+def call_tree(store, origin: str, members: list[dict] | None = None) -> str:
+    """The request from `origin` as a call tree: its first run at the root; under each step that called another
+    service, the run it called, nested where it was called, with that link's check quoted from both sides; each run's
+    time by its own clock; the gaps the record shows drawn as gaps; and `members` (the index's runs of this request)
+    that no call here reaches, named apart."""
+    from onetrace_console.stage_pages import _stage_name, _steps
+
+    runs = list(store.runs())
+    held: dict[str, list[str]] = {}
+    for r in runs:
+        held.setdefault(r.run_id, []).append(r.key)
+    drawn: set[str] = set()
+
+    def one(run) -> str:
+        return link_to(run.run_id, {run.run_id: [run.key]}, "")
+
+    def node(run) -> str:
+        drawn.add(run.key)
+        calls = []
+        for step in _steps(run, store):
+            receipt = step["receipt"]
+            if not holds_members(receipt) or not isinstance(receipt.get("calls"), list):
+                continue
+            at = f"at step <code>{escape(_stage_name(receipt))}</code>"
+            for c in receipt["calls"]:
+                if not isinstance(c, dict):
+                    continue
+                status, child = str(c.get("status", "")), c.get("child_run")
+                quoted = f'<q data-words="record">{escape(status)}</q>'
+                if status != RETURNED or not isinstance(child, str):
+                    kind = "head-not-returned" if "not returned" in status else "call-status"
+                    calls.append(_gap(kind, f"{at}: {quoted}: {escape(GAPS[kind])}"))
+                    continue
+                keys = pick(child, held, c.get("child_head"), store)
+                if not keys:
+                    named = f'<span class="mono" data-words="record">{escape(child)}</span>'
+                    calls.append(_gap("not-held", f"{at}: calls {named}: {escape(GAPS['not-held'])}"))
+                    continue
+                if len(keys) > 1:
+                    said = link_to(child, held, "", head=c.get("child_head"), store=store)
+                    calls.append(f"<li data-call>{at}: {said}: {escape(GAPS['shared'])}</li>")
+                    continue
+                callee = store.get_run(keys[0])
+                if callee is None or callee.key in drawn:
+                    calls.append(f"<li data-call>{at}: {one(callee) if callee else escape(child)}, {DRAWN_ABOVE}</li>")
+                    continue
+                lines = [
+                    *(kept_rows(store, run.key, callee.key, "from_caller") or []),
+                    *(kept_rows(store, run.key, callee.key, "from_callee") or []),
+                ]
+                check = (
+                    _quoted_at(lines, kept_at(store, run.key, callee.key)) if lines else f"<p>{escape(NO_CHECK)}</p>"
+                )
+                calls.append(f'<li data-call>{at}{check}<ul class="calls">{node(callee)}</ul></li>')
+        inner = f'<ul class="calls">{"".join(calls)}</ul>' if calls else ""
+        return f'<li data-node="{escape(run.key, quote=True)}">{one(run)} {_took(run, store)}{inner}</li>'
+
+    roots = pick(origin, held)
+    if not roots:
+        tree = _gap("origin-not-held", escape(GAPS["origin-not-held"].format(origin=origin)))
+    elif len(roots) > 1:
+        tree = f"<li data-call>{link_to(origin, held, '')}: {escape(GAPS['shared'])}</li>"
+    else:
+        tree = node(store.get_run(roots[0]))
+    if members is None:
+        members = [{"run_id": r.run_id, "key": r.key} for r in runs if index_origin(r, store) == origin]
+    left = [m for m in members if str(m.get("key")) not in drawn]
+    unreached = (
+        f'<div data-section="unreached"><p>{escape(UNREACHED)}:</p><ul class="plain">'
+        + "".join(f"<li>{link_to(str(m['run_id']), {str(m['run_id']): [str(m['key'])]}, '')}</li>" for m in left)
+        + "</ul></div>"
+        if left
+        else ""
+    )
+    return (
+        f'<section data-section="call-tree" class="call-tree"><h2>{escape(CALL_TREE)}</h2>'
+        f'<p>{escape(CALL_TREE_WHAT)}</p><ul class="tree">{tree}</ul>{unreached}</section><!--call-tree-->'
+    )

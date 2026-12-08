@@ -98,7 +98,7 @@ def test_the_rows_are_shown_apart_and_labelled_declared_after_the_run(store, exa
     assert "1 of 3 expectations held." in after
     assert expectations_after.SAYS_NOTHING in after
     assert (
-        f"FAIL expect missing.after-missing-step (declared after the run, {SEAL}) — the run records no step 'missing'"
+        f"Fail expect missing.after-missing-step (declared after the run, {SEAL}) — the run records no step 'missing'"
         in after
     )
     assert re.findall(r'<p data-expectations="count">(.*?)</p>', secs["expectations"]) == ["4 of 5 expectations held."]

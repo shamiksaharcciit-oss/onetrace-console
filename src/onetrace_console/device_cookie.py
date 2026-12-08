@@ -36,6 +36,43 @@ def _write_key(accounts: Path) -> None:
     os.replace(tmp, path)
 
 
+def create_key(accounts: Path) -> bool:
+    """Make the device key where there is none, in one step that can't replace one: True when this call made it,
+    False when a key file was already there (then it is left as it is). Two calls at once: one makes it, the other
+    gets False. The finished key is linked onto its name, which fails where the name exists; where the file system
+    makes no links, the name is created exclusively instead."""
+    accounts = Path(accounts)
+    accounts.mkdir(parents=True, exist_ok=True)
+    path = accounts / KEY_NAME
+    text = (secrets.token_hex(32) + "\n").encode("ascii")
+    tmp = accounts / f"{KEY_NAME}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, text)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.chmod(tmp, 0o600)
+    try:
+        os.link(tmp, path)
+    except FileExistsError:
+        return False
+    except OSError:
+        #: No links here: create the name exclusively and write the key into it.
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            return False
+        try:
+            os.write(fd, text)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return True
+
+
 def ensure_key(accounts: Path) -> None:
     """Make the device key where there is none; leave one that exists as it is."""
     if not (Path(accounts) / KEY_NAME).is_file():

@@ -115,7 +115,7 @@ def test_the_badge_says_benchmark_never_correct_wherever_a_run_is_listed(demo, e
     examined(len(listing), "lists of runs")
     p1 = runs["p1-02-baseline-set2"]
     for name, page in listing.items():
-        badges = re.findall(r'<span class="pill neu" data-benchmark title="([^"]*)">([^<]*)</span>', page)
+        badges = re.findall(r'<span class="plain-label" data-benchmark title="([^"]*)">([^<]*)</span>', page)
         assert badges, name
         assert {b for _t, b in badges} == {"benchmark"}, name
         assert all("The baseline this demo compares" in t for t, _b in badges), name
@@ -153,7 +153,7 @@ def test_no_verdict_rung_or_count_reads_differently_for_a_marked_run(demo, exami
         case = re.sub(r"<!--fingerprint-->[0-9a-f]{64}<!--/fingerprint-->", "", case)
         home = (pages / "home.html").read_text(encoding="utf-8")
         return (
-            _text(re.sub(r'<span class="pill neu" data-benchmark.*?</span>', "", case)),
+            _text(re.sub(r'<span class="plain-label" data-benchmark.*?</span>', "", case)),
             re.findall(r'data-count="[^"]*"[^>]*>[^<]*', home),
             records.state(store.get_run(run.key), store),
             store.get_run(run.key).check_verdict,
@@ -179,7 +179,7 @@ def test_sabotage_a_badge_that_said_correct_is_caught(examined):
 
     examined(1, "badge word")
     assert benchmarks.BADGE == "benchmark"
-    planted = '<span class="pill neu" data-benchmark title="x">correct</span>'
+    planted = '<span class="plain-label" data-benchmark title="x">correct</span>'
     assert {b for _t, b in re.findall(r'data-benchmark title="([^"]*)">([^<]*)</span>', planted)} != {"benchmark"}
 
 

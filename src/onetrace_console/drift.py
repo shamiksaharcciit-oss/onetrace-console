@@ -32,6 +32,8 @@ from pathlib import Path
 from onetrace_console.store import Store, StoreError
 
 DRIFT_FORMAT = "onetrace-console/drift/0.1"
+#: What the pipeline's noise marks make of each pair the report compares, kept beside the report (`noise_record`).
+NOISE_FORMAT = "onetrace-console/drift-noise/0.1"
 REPORT_FORMAT = "onetrace-drift/0.1"
 AGAINST = ("first", "previous")
 #: How each mode is said, as the command's own text report says it.
@@ -44,6 +46,9 @@ ONE_RUN = "One run: nothing to compare it with."
 SLOWER_HEAD = "Slower than the run it was compared with"
 TIMING_NOTE = "Timing is shown apart from the verdicts and never changes one."
 NULL_CELL = "-"
+#: A run's line where the pipeline marks noise and setting it aside changes the report's answer (screen 23).
+NOISE_SAME = "Same, noise aside"
+NOISE_AT = "Diverged at {step}, noise aside"
 #: The space each cell of the runs table but a row's last keeps after its text, so the longest run
 #: name never meets the next column.
 GAP = ' style="padding-right:18px"'
@@ -141,6 +146,59 @@ def drift_record(store: Store, pipeline, against: str, *, compute: bool) -> dict
     return run_drift(store, pipeline.runs, against)
 
 
+def noise_key(key: str) -> str:
+    """The key of the noise record kept beside the drift report kept under `key`."""
+    return hashlib.sha256(f"noise:{key}".encode()).hexdigest()
+
+
+def make_noise(store: Store, pipeline, record: dict, rep: dict) -> dict:
+    """Where the pipeline's noise marks move each pair's first difference, and keep it.
+
+    Each pair the report says differs is diffed by the SDK, as a comparison is (`compare(keep=False)`: the diff verb
+    alone, nothing added to the comparisons), and read as a stored comparison reads it (`noise.moved`). A pair is
+    named under `moved` by its candidate's index only where noise moves its first difference: `raw`, the report's
+    first difference; `fields`, the noise under which it differs there; `at`, the first difference that matters, or
+    None where every difference is noise. A pair that can't be diffed is left out, so its line reads as the report's.
+    """
+    from onetrace_console import noise
+    from onetrace_console.compare import DIFF, ComparisonError, compare
+
+    out = {"format": NOISE_FORMAT, "key": record["key"], "runs": list(record["runs"]), "moved": {}}
+    runs = list(pipeline.runs)
+    if [r.key for r in runs] == list(record["runs"]) and noise.read(store, runs[0].declared_digest):
+        for c in rep["comparisons"]:
+            if not c.get("first_difference"):
+                continue
+            try:
+                a, b = runs[int(c["baseline"]) - 1], runs[int(c["candidate"]) - 1]
+                moved = noise.moved(compare(a, b, store, verbs=(DIFF,), text_diff=False, keep=False), store)
+            except (ComparisonError, StoreError, ValueError, IndexError, OSError):
+                continue
+            if moved is not None:
+                raw, fields, at = moved
+                out["moved"][c["candidate"]] = {"raw": raw, "fields": list(fields), "at": at}
+    store.put_drift(noise_key(record["key"]), out)
+    return out
+
+
+def noise_record(store: Store, pipeline, record: dict, rep: dict, *, compute: bool) -> dict | None:
+    """The kept noise record beside `record`, made now if `compute` and none is kept."""
+    held = store.get_drift(noise_key(record["key"]))
+    if held is not None or not compute:
+        return held
+    return make_noise(store, pipeline, record, rep)
+
+
+def noise_line(c: dict, moved: dict) -> tuple[str, str]:
+    """(the answer with the noise set aside, what the report said and the noise it differs on) for a moved pair."""
+    fields = moved["fields"]
+    lead = NOISE_SAME if moved["at"] is None else NOISE_AT.format(step=moved["at"])
+    said = _line(c)
+    if fields:
+        said += f" · on {', '.join(fields)}, {'a field' if len(fields) == 1 else 'fields'} marked as noise"
+    return lead, said
+
+
 def report_of(record: dict, store: Store) -> dict | None:
     """drift.json as the command wrote it, read strictly; None where it wrote none."""
     from onetrace_console.bounded_json import load_json_bounded
@@ -159,7 +217,12 @@ def ensure_all(store: Store) -> None:
 
     for p in pipelines(store):
         for against in AGAINST:
-            drift_record(store, p, against, compute=True)
+            record = drift_record(store, p, against, compute=True)
+            if record is None:
+                continue
+            rep = report_of(record, store)
+            if rep is not None:
+                noise_record(store, p, record, rep, compute=True)
 
 
 def _line(c: dict | None) -> str:
@@ -251,6 +314,21 @@ def render_drift(
         #: The runs where the model identity their model-call records state changed, marked with the day
         #: (`fingerprint_change`).
         changed = fingerprint_change.changed_on(runs, store)
+        try:
+            kept_noise = noise_record(store, pipeline, record, rep, compute=compute)  # type: ignore[arg-type]  # a record is read wherever rep is
+        except (StoreError, ValueError, UnicodeDecodeError):
+            kept_noise = None
+        moved = (kept_noise or {}).get("moved") or {}
+
+        def said(c: dict | None) -> str:
+            """A run's line: the report's, led by the answer with the noise set aside where that changes it."""
+            if c is None:
+                return escape(_line(c))
+            if c["candidate"] not in moved:
+                return pair_link(c, _line(c))
+            lead, raw = noise_line(c, moved[c["candidate"]])
+            return f"<strong data-noise-aside>{escape(lead)}</strong><br>" + pair_link(c, raw)
+
         rows = []
         for r in rep["runs"]:
             run = by_index.get(r["index"])
@@ -262,7 +340,7 @@ def render_drift(
             )
             rows.append(
                 f'<tr data-run="{_tag(r["index"])}"><td{GAP}>{escape(r["index"])}</td><td{GAP}>{name}</td>'
-                f"<td data-line>{pair_link(c, _line(c)) if c else escape(_line(c))}"
+                f"<td data-line>{said(c)}"
                 + (fingerprint_change.mark(changed[run.key]) if run is not None and run.key in changed else "")
                 + "</td></tr>"
             )

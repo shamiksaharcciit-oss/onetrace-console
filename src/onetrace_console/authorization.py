@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import re
 
+from onetrace_console import chips
 from onetrace_console.store import StoredRun
 from onetrace_console.words import escape, generated_footer, named, record_href, scroll_region, shown_name
 
@@ -341,7 +342,7 @@ def render_pair_authorization(
         rows = "".join(
             f'<tr data-step="{escape(step, quote=True)}"><td><code data-words="record">{escape(step)}</code>'
             + (
-                f' <span class="pill neu" data-first-difference>{escape(FIRST_DIFFERENCE)}</span>'
+                " " + chips.pill("First difference", tone="neu", attrs=" data-first-difference")
                 if step in first
                 else ""
             )

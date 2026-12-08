@@ -437,6 +437,11 @@ def _list_entry(run, store) -> dict:
         "stages": run.stage_count,
         "retries": run.retries,
         "declined": str(declined["stage"]) if declined else "",
+        #: The step's refusal, as its chip says it (`run_head.declined_pill`): the record's reason, and whether it is a
+        #: policy's or the plan's. An index written before these fields reads as no reason, and no policy, until it is
+        #: built again, as a console does when it next draws its pages.
+        "declined_reason": str(declined["reason"]) if declined else "",
+        "declined_policy": declined is not None and overview.declined_by_policy(run, store, str(declined["stage"])),
         "ending": run.ending,
         "kinds": run.kinds,
         #: How many gated steps the record names (`authorization_list`): the runs list's mark. An index written before

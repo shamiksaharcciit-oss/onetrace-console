@@ -85,14 +85,14 @@ def _unlabelled(html: str) -> str:
 
 def test_the_first_difference_is_marked_in_the_table(diverging, examined):
     """The Compare page's design: the first differing stage is marked in the table itself, not only in a
-    sentence under it. Later rows say they changed AFTER it -- the ladder establishes the
-    order, not that the first difference caused them."""
+    sentence under it. Later rows that changed say Differs -- the ladder establishes the order,
+    not that the first difference caused them."""
     comparison, store = diverging
     page = _unlabelled(render_diff(comparison, store, generated_at=GENERATED_AT))
     rows = _diff_rows(page)
     examined(len(rows), "rows of the diverging pair's changes table")
     words = [re.findall(r'<td data-result="[^"]*">([^<·]*)', cells)[0].strip() for _, cells in rows]
-    assert words == ["Same"] * 3 + ["First difference"] + ["Changed after it"] * 5, words
+    assert words == ["Same"] * 3 + ["First difference"] + ["Differs"] * 5, words
     #: Each changes table (diff's, and localize's own ladder) marks exactly one row, and it
     #: is the row the SDK called the first difference.
     tables = re.findall(r'<table data-section="changes".*?</table>', page, re.S)

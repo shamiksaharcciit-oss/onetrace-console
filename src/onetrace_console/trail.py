@@ -1,5 +1,5 @@
-"""The trail: three steps on every page of a run, in this order -- locate the change, inspect the model, check the
-record. A bar of three numbered steps, not a wizard: every step is open from the start, none is marked done by a visit,
+"""The trail: four steps on every page of a run, in this order -- locate the change, inspect the model, check the
+record, decide. A bar of four numbered steps, not a wizard: every step is open from the start, none is marked done by a visit,
 and the step the reader is on is shown as current. Its rules in the stylesheet aren't under the content block (`.cp`):
 on a sealed page the trail sits outside it.
 
@@ -13,6 +13,8 @@ Each step's status is one short line, linked to the section that holds it, in wo
 2. **Inspect the model.** "Model calls recorded at <step>, <step>", each linking to its first call; or "This run
    records no model call".
 3. **Check the record.** The integrity line's own words (`records.LABEL`), linking to it.
+4. **Decide.** The way to the run's Decide page (`decisions`); on a page that isn't sealed, where the run has a decision
+   record, first the last decision in force, as its Signed panel reads it (`signed.step_4`), linking to the panel.
 
 A run whose record contradicts itself starts at step 3: its pages that count as step 1 mark step 3, whose line ends
 "Start here".
@@ -24,7 +26,10 @@ from __future__ import annotations
 
 from onetrace_console.words import escape
 
-STEPS = ("Locate the change", "Inspect the model", "Check the record")
+STEPS = ("Locate the change", "Inspect the model", "Check the record", "Decide")
+#: Each step's short fixed line, in the mockup's words (screen 03), under its name and above its own status line, which
+#: still says what the record holds: the fixed line says what the step is for, the status what this run's record says.
+LINES = ("Where runs first differ", "What the call recorded", "What it can prove", "A signed decision")
 #: Which pages count as each step, by file name: step 2's are the call pages, step 3's the record's.
 STEP_3_PAGES = ("proof.html", "receipt.html", "authorization.html", "answer.html")
 STEP_BY_STEP = "The run step by step"
@@ -36,6 +41,7 @@ COMPARED_WITH = "Compared with {run}: {headline}"
 WITHHELD = "Compared with {run}: {said}; no verdict is shown"
 ONE_OF = "1 of {n} comparisons"
 ONE = "1 comparison"
+DECIDE = "Decide what happens next"
 #: A run whose record contradicts itself starts at step 3: its pages that count as step 1 mark step 3 instead.
 START_HERE = "Start here"
 
@@ -120,6 +126,13 @@ def step_3(run, store) -> str:
     return f'<a href="case.html#integrity">{escape(records.LABEL[state])}</a>{start}'
 
 
+def step_4(run, store, *, sealed: bool) -> str:
+    """Step 4's line: the way to the run's Decide page, after the decision in force where there is one."""
+    from onetrace_console import signed
+
+    return signed.step_4(run, store, sealed=sealed)
+
+
 def html(run, store, page: str, *, sealed: bool) -> str:
     """The trail for one page of a run: `page` its file name, `sealed` whether that page is sealed."""
     from onetrace_console import records
@@ -127,14 +140,20 @@ def html(run, store, page: str, *, sealed: bool) -> str:
     current = current_step(page)
     if current == 1 and records.state(run, store) == records.NO:
         current = 3
-    lines = (step_1(run, store, sealed=sealed), step_2(run, store), step_3(run, store))
+    lines = (
+        step_1(run, store, sealed=sealed),
+        step_2(run, store),
+        step_3(run, store),
+        step_4(run, store, sealed=sealed),
+    )
     items = "".join(
         f'<li data-trail-step="{n}"{" aria-current=step" if n == current else ""}><span class="trail-num">{n}</span> '
-        f'<span class="trail-txt"><span class="trail-name">{escape(name)}</span> <span class="trail-status">{line}</span>'
+        f'<span class="trail-txt"><span class="trail-name">{escape(name)}</span> '
+        f'<span class="trail-line">{escape(fixed)}</span> <span class="trail-status">{line}</span>'
         "</span></li>"
-        for n, (name, line) in enumerate(zip(STEPS, lines, strict=True), start=1)
+        for n, (name, fixed, line) in enumerate(zip(STEPS, LINES, lines, strict=True), start=1)
     )
-    return f'<nav class="trail" data-section="trail" aria-label="This run, in three steps"><ol>{items}</ol></nav>'
+    return f'<nav class="trail" data-section="trail" aria-label="This run, in four steps"><ol>{items}</ol></nav>'
 
 
 def insert(page: str, drawn: str) -> str:

@@ -4,7 +4,7 @@ graph's line, "What changed?" and the trail's first step name the same run, the 
 The rules' own pick, where it differs and isn't held, stays offered beneath as a comparison to make.
 
 1. On every run's sealed page, as a public console draws it (the shared demo) and as a local one does: the header's
-   "Changed vs <run>" names the same run as "What changed?".
+   chip ("vs <run>" beside it) names the same run as "What changed?".
 2. p9-48: both name p9-46-torque-baseline, the run its stored comparison compares.
 """
 
@@ -29,7 +29,8 @@ def demo(shared_demo):
 
 def _names(page: str) -> tuple[str | None, str | None]:
     """(the run the header's chip names, the run "What changed?" names) on a run's page."""
-    chip = re.search(r">(?:Changed vs|No difference found vs|Couldn&#x27;t check the comparison with) ([^ <]+)", page)
+    #: The chip's word is the table's; the run it compares with is beside it ("vs <run>", "the comparison with <run>").
+    chip = re.search(r'<span class="beside">(?:vs|the comparison with) ([^ <]+)', page)
     section = re.search(r'<section data-section="what-changed".*?</section>', page, re.S)
     said = (
         re.search(r'data-what-changed="(?:rule|named)"[^>]*>Compared with ([^ ,<]+)', section.group(0))

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
+from onetrace_console import chips
 from onetrace_console.authorization_list import gated_words
 from onetrace_console.words import escape
 
@@ -181,12 +182,14 @@ def _verdict(entry: dict) -> str:
     from onetrace_console import verdicts
 
     if entry.get("unchecked"):
-        return f'<span class="pill neu" data-verdict-word="unchecked">{escape(verdicts.UNCHECKED)}</span>'
+        return chips.pill("Not checked", tone="neu", attrs=' data-verdict-word="unchecked"') + (
+            f' <span class="note">{escape(verdicts.UNCHECKED)}</span>'
+        )
     if not entry.get("word"):
         return f'<span class="note">{escape(NO_VERDICT)}</span>'
-    said = f"verdict: {entry['word']}" + (f" {entry['word_at']}" if entry.get("word_at") else "")
     seal = entry.get("seal") or ""
-    return f'<span class="pill neu" data-verdict-word="{escape(entry["word"])}">{escape(said)}</span>' + (
+    attrs = f' data-verdict-word="{escape(entry["word"])}"'
+    return chips.reference(entry["word"], entry.get("word_at") or "", attrs=attrs, tone="neu") + (
         f" {verdicts.against_html(seal)}" if seal else ""
     )
 
@@ -232,7 +235,7 @@ def _row(r: dict, columns: int, kinds: bool, scale: float, chosen: str, first: s
     label = r.get("pipeline_label") or ""
     folder = r.get("folder") or ""
     badge = (
-        f' <span class="pill neu" data-benchmark title="{escape(r["benchmark"]["note"])}">{BADGE}</span>'
+        " " + chips.label(BADGE, attrs=f' data-benchmark title="{escape(r["benchmark"]["note"])}"')
         if r.get("benchmark")
         else ""
     )
@@ -241,7 +244,11 @@ def _row(r: dict, columns: int, kinds: bool, scale: float, chosen: str, first: s
     )
     more = (
         f"<dt>How far it got</dt><dd>{escape(got)}"
-        + (f" {declined_pill(e['declined'])}" if e.get("declined") else "")
+        + (
+            " " + declined_pill(e["declined"], e.get("declined_reason") or "", policy=e.get("declined_policy") is True)
+            if e.get("declined")
+            else ""
+        )
         + "</dd>"
         f'<dt>Received by this console</dt><dd class="value">{time_html(e["received"])}</dd>'
         f'<dt>Signed by a known recorder</dt><dd data-answer="signed">{_chip(e["signed"])}</dd>'
@@ -262,8 +269,13 @@ def _row(r: dict, columns: int, kinds: bool, scale: float, chosen: str, first: s
         )
         #: A run whose record names a gated step: marked, leading to its Authorization page.
         + (
-            f'<br><a class="pill neu" data-gated="{int(e["gated"])}" href="runs/{escape(r["key"])}/authorization.html">'
-            f"{escape(gated_words(int(e['gated'])))}</a>"
+            "<br>"
+            + chips.label(
+                gated_words(int(e["gated"])),
+                tag="a",
+                href=f"runs/{r['key']}/authorization.html",
+                attrs=f' data-gated="{int(e["gated"])}"',
+            )
             if isinstance(e.get("gated"), int) and e["gated"] > 0
             else ""
         )

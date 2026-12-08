@@ -8,7 +8,7 @@
 # `pg_auth`); the rest is what they ask for in their own metadata. The folder console never imports any of it
 # (tests/test_folder_console_unchanged.py).
 #
-# For Linux: the [azure] extra is supported on Linux only in 1.0, as the image runs it. msal-extensions asks for
+# For Linux: the [azure] extra is supported on Linux only in 1.1, as the image runs it. msal-extensions asks for
 # portalocker only under its own extra "portalocker", which nothing here asks for, so portalocker isn't installed;
 # portalocker asks for pywin32 only under its extra "win32" with the marker sys_platform == "win32", so neither is in
 # this lock, and Linux installs neither.

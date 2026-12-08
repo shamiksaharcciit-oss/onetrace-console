@@ -119,13 +119,14 @@ _OS_ERRORS = {
     "FileExistsError",
     "SSLError",
 }
-#: (file relative to src/onetrace_console/, line) -> why the error is quoted whole there.
-ALLOWED: dict[tuple[str, int], str] = {
-    ("serve.py", 4503): "the TLS files: `load_cert_chain` raises with no file name, and an "
-    "SSLError's own words are the only reason it gives",
-    ("serve.py", 4293): "the store at start: quoted whole only where the error has no reason of "
-    "the system's (the ValueError, KeyError or TypeError it also catches); "
-    "an OSError's reason and file name are quoted apart, as written",
+#: (file relative to src/onetrace_console/, the function it is in, text on its line) -> why the error is quoted whole
+#: there. A site is found by what it is, never by its line number, so lines added above it move nothing.
+ALLOWED: dict[tuple[str, str, str], str] = {
+    ("serve.py", "main", "sign_in.tls_key_path: {e}"): "the TLS files: `load_cert_chain` raises with no file name, "
+    "and an SSLError's own words are the only reason it gives",
+    ("serve.py", "main", "{type(e).__name__}: {e}"): "the store at start: quoted whole only where the error has no "
+    "reason of the system's (the ValueError, KeyError or TypeError it also catches); an OSError's reason and file "
+    "name are quoted apart, as written",
 }
 
 
@@ -151,13 +152,35 @@ def _bare_errors(tree) -> list[int]:
     return out
 
 
+def _function_at(tree, line: int) -> str:
+    """The innermost function holding `line`; "" at module level."""
+    import ast
+
+    spans = [
+        (n.end_lineno - n.lineno, n.name)
+        for n in ast.walk(tree)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.lineno <= line <= (n.end_lineno or n.lineno)
+    ]
+    return min(spans)[1] if spans else ""
+
+
 def bare_problems(sources: dict[str, str]) -> list[str]:
     import ast
 
-    found = {(rel, line) for rel, text in sources.items() for line in _bare_errors(ast.parse(text))}
-    return [f"{rel}:{line} quotes an OSError whole" for rel, line in sorted(found - set(ALLOWED))] + [
-        f"allowance {a} outlived its line" for a in sorted(set(ALLOWED) - found)
-    ]
+    found: list[tuple[str, int, str, str]] = []
+    for rel, text in sources.items():
+        tree = ast.parse(text)
+        lines = text.splitlines()
+        found += [(rel, n, _function_at(tree, n), lines[n - 1]) for n in sorted(set(_bare_errors(tree)))]
+    problems = []
+    for rel, n, function, line in found:
+        if not any(a[0] == rel and a[1] == function and a[2] in line for a in ALLOWED):
+            problems.append(f"{rel}:{n} quotes an OSError whole")
+    for a in sorted(ALLOWED):
+        hits = [f for f in found if f[0] == a[0] and f[2] == a[1] and a[2] in f[3]]
+        if len(hits) != 1:
+            problems.append(f"allowance {a} {'outlived its site' if not hits else f'matches {len(hits)} sites'}")
+    return problems
 
 
 def _sources() -> dict[str, str]:
@@ -269,3 +292,24 @@ def test_the_viewers_own_output_shows_the_path_escaped(tmp_path, monkeypatch, ca
     examined(1, "viewer output")
     assert viewer_main.main(["render", str(tmp_path / "run"), "--out", str(tmp_path / "out")]) == 2
     assert shown_problems(capsys.readouterr().err) == []
+
+
+#: A route-sized block, as a new POST handler would add, planted high in serve.py's copy.
+_ROUTE = "".join(f"def _planted_route_{i}(self):\n    return {i}\n\n\n" for i in range(12))
+
+
+def test_a_route_added_above_the_allowed_sites_keeps_them_found(examined):
+    """Each allowance names its site by what it is, so lines added above it move nothing."""
+    sources = _sources()
+    lines = sources["serve.py"].splitlines(keepends=True)
+    at = next(i for i, line in enumerate(lines) if line.startswith("class Handler"))
+    sources["serve.py"] = "".join(lines[:at] + [_ROUTE] + lines[at:])
+    examined(1, "serve.py with a route planted above its allowed sites")
+    assert bare_problems(sources) == []
+
+
+def test_sabotage_an_allowed_site_taken_out_is_named(examined):
+    sources = _sources()
+    sources["serve.py"] = sources["serve.py"].replace("sign_in.tls_key_path: {e}", "sign_in.tls_key_path: {e.strerror}")
+    examined(1, "serve.py with the TLS site taken out")
+    assert [p for p in bare_problems(sources) if "outlived" in p and "tls_key_path" in p], bare_problems(sources)

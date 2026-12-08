@@ -4,7 +4,9 @@ names break onto a new line only after a hyphen.
 Each scrolled inside its named box at 1280 px: the runs list by a run name with no hyphen to break at (a Hermes run's
 own id) and its "Declined at <step>" chips, the Runs page by the same name and the started bar's floor, the pipelines
 list by a pipeline's declared stage names (an SDK's dotted names, such as openai.chat.completions.create). Each now
-breaks where it must, so the table fits. Measured in a browser (Playwright's Chromium, named by ONETRACE_BROWSER_PYTHON;
+breaks where it must, so the table fits. The runs list did again when the step a run stopped at moved out of its chip
+to stand beside it ("at approve_payment"), with the reason its record gives: beside the chip, they break where they
+must too, as the step did inside it. Measured in a browser (Playwright's Chromium, named by ONETRACE_BROWSER_PYTHON;
 skipped elsewhere) on the demo's pages, framed as a public console serves them.
 """
 
@@ -12,7 +14,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
+from html.parser import HTMLParser
 
 import pytest
 
@@ -90,6 +94,12 @@ def test_the_runs_tables_and_the_pipelines_list_fit_their_boxes_at_1280_and_wide
     assert done.returncode == 0, done.stderr[-3000:]
     got = json.loads(done.stdout)
     examined(len(got), "tables at each width")
+    #: Each reading said in the run's account, passed or failed: the box, the width, its scroll width in its client
+    #: width, and each column's least width.
+    for name, width, r in got:
+        if r is not None:
+            least = " ".join(str(n) for n in r["least"])
+            examined(1, f"reading: {name} at {width}: scroll {r['scroll']} in client {r['client']}; least {least}")
     for name, width, r in got:
         assert r is not None, (name, width)
         if width in WIDE:
@@ -101,3 +111,56 @@ def test_the_runs_tables_and_the_pipelines_list_fit_their_boxes_at_1280_and_wide
                 r["least"],
             )
         assert r["broken"] == [], (name, width, r["broken"][:3])
+
+
+#: The runs list's rule for what stands beside a declined chip: the step's name and the record's reason break where
+#: they must.
+BESIDE_DECLINED = ".shell .page table.timeline[data-section=runs-table] td .pill[data-declined]~.beside"
+
+
+class _Top(HTMLParser):
+    """The top-level elements of a cell's markup: [tag, attrs, text], and any text that stands outside them."""
+
+    def __init__(self):
+        super().__init__()
+        self.top, self.loose, self.depth = [], [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if self.depth == 0:
+            self.top.append([tag, dict(attrs), ""])
+        self.depth += 1
+
+    def handle_endtag(self, tag):
+        self.depth -= 1
+
+    def handle_data(self, data):
+        if self.depth:
+            self.top[-1][2] += data
+        elif data.strip():
+            self.loose.append(data)
+
+
+def test_what_stands_beside_a_declined_chip_in_the_runs_list_breaks_where_it_must():
+    """Without a browser: in the runs list, the step a run stopped at ("at approve_payment", a name with no space or
+    hyphen in it) and the reason its record gives stand beside the declined chip, each a sibling of the chip, and the
+    stylesheet lets each break where it must. Unbroken, the step's whole name was the least width of "How far it got"
+    and took the table past its box at 1280 (1009 pixels in 938)."""
+    from onetrace_console import frame
+    from onetrace_console.run_head import declined_pill
+
+    css = frame.stylesheet().decode("utf-8")
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+    bodies = [b for sel, b in rules if BESIDE_DECLINED in [s.strip() for s in sel.split(",")]]
+    assert any("overflow-wrap:anywhere" in b for b in bodies), (BESIDE_DECLINED, bodies)
+    step, reason = "approve_payment", "the slot at 14:00 is outside the maintenance window 02:00 to 04:00"
+    cells = {policy: declined_pill(step, reason, policy=policy) for policy in (True, False)}
+    for policy, cell in cells.items():
+        top = _Top()
+        top.feed(cell)
+        chip, *beside = top.top
+        assert chip[0] == "span" and "pill" in chip[1]["class"].split() and chip[1].get("data-declined") == "true"
+        assert step not in chip[2] and reason not in chip[2], chip
+        assert top.loose == [] and beside, (policy, cell)
+        assert all(t == "span" and a.get("class") == "beside" for t, a, _ in beside), (policy, beside)
+        said = [text for _, _, text in beside]
+        assert said == ([f"at {step}"] if policy else [f"at {step}", reason]), (policy, said)

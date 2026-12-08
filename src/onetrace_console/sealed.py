@@ -262,12 +262,14 @@ def _found(page: str) -> list[tuple[str, int, int]]:
     return out
 
 
-def as_at(page: str, sealed_at: str) -> str:
-    """The page with each `AS_AT` section it draws labelled "As at sealing", linked to its current state."""
+def as_at(page: str, sealed_at: str, *, once: bool = False) -> str:
+    """The page with each `AS_AT` section it draws labelled "As at sealing", linked to its current state. `once`: the
+    first section alone, for a view that draws one open card and folds the rest (a record that does not hold up)."""
     from onetrace_console.words import time_html
 
     line = escape(AS_AT_LINE).replace("{at}", time_html(sealed_at), 1)
-    for name, start, _end in reversed(_found(page)):
+    found = _found(page)
+    for name, start, _end in reversed(found[:1] if once else found):
         label = (
             f'<p class="as-at" data-as-at="{name}">{line} '
             f'<a href="{COMPARED}#as-at-{name}">{escape(AS_AT_LINK)}</a></p>'

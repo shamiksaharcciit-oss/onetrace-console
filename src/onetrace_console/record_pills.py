@@ -10,27 +10,27 @@ from __future__ import annotations
 
 import re
 
-from onetrace_console.words import escape
-
 DEMO_KEY = "Demo key"
 NOT_ANCHORED = "Not anchored"
 _RUN_PAGE = re.compile(r"runs/([0-9a-f]{64})/[^/]+")
 
 
 def _pill(tone: str, kind: str, words: str) -> str:
-    return f'<span class="pill {tone}" data-pill="{kind}">{escape(words)}</span>'
+    from onetrace_console import chips
+
+    return chips.pill(words, tone=tone, attrs=f' data-pill="{kind}"')
 
 
 def record_chip(run, store, kind: str = "pill") -> str:
     """The record's state (`records.LABEL`), in its tone: the top bar's first pill (`kind` "pill") and the chip beside
     a run's title (`kind` "chip", `run_head`), one function, so the two can't disagree. It says whether the record
     holds together, not onetrace's verdict on the run."""
-    from onetrace_console import records, tones
+    from onetrace_console import chips, records, tones
 
     state = records.state(run, store)
-    return (
-        f'<span class="pill {tones.tone(tones.RUNG, state)}" data-{kind}="record">{escape(records.LABEL[state])}</span>'
-    )
+    #: The chip beside the title is marked `data-title-chip`: `data-chip` is the table's slug, which every chip carries.
+    mark = ' data-pill="record"' if kind == "pill" else ' data-title-chip="record"'
+    return chips.pill(records.CHIP_WORD[state], tone=tones.tone(tones.RUNG, state), attrs=mark)
 
 
 def html(run, store) -> str:

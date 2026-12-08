@@ -59,7 +59,9 @@ def test_one_positive_among_negatives_is_the_one_marked(drawn):
     assert largest_drop(rungs) == 1
     html = drawn(rungs)
     assert _marked(html) == ["b"] and "no-drop" not in html
-    assert '<td data-label="Drop" class="value">0.400 <span class="pill neu" data-largest>largest drop</span>' in html
+    assert (
+        '<td data-label="Drop" class="value">0.400 <span class="plain-label" data-largest>largest drop</span>' in html
+    )
 
 
 def test_a_tie_between_positive_drops_keeps_the_first(drawn):

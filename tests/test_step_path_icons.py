@@ -1,8 +1,8 @@
 """Each step's mark on the step path carries its state's icon, and a line joins the marks, coloured by each state.
 
 1. On a run's page ("Follow the execution"), each step's round mark holds an icon for its state, as the mockups draw
-   it: a page for "Noise only", a tick for "Same", a bolt for "First difference" and "Changed after it", a no-entry
-   sign for "Refused", an empty ring for "Did not run", a question mark for "Couldn't check". The words beside the
+   it: a page for "Noise only", a tick for "Same", a bolt for "First difference" and "Differs", a no-entry sign for
+   "Stopped by policy", an empty ring for "Did not run", a question mark for "Couldn't check". The words beside the
    mark stay; the icon is drawn for the eye only (aria-hidden).
 2. A line joins each mark to the next, coloured by the state of the step it leaves: green from a step that is the
    baseline's (or differs in noise alone), amber from a step that differs, grey from one that refused or didn't run.
@@ -68,11 +68,11 @@ def test_each_step_s_mark_carries_its_state_s_icon(demo, examined):
         assert 'aria-hidden="true"' in svg and 'focusable="false"' in svg, svg
         assert ICONS[icon] in svg, icon
     #: The words stay beside each mark.
-    assert re.findall(r'<span class="pill [a-z]+">([^<]*)</span>', strip) == [
+    assert re.findall(r'<span class="pill [a-z]+" data-chip="[^"]+"[^>]*>([^<]*)</span>', strip) == [
         "Noise only",
         "Same",
         "First difference",
-        "Refused",
+        "Stopped by policy",
         "Did not run",
     ]
 
@@ -86,7 +86,8 @@ def test_every_state_has_its_icon_and_the_graph_s_words_take_the_same(examined):
         assert run_strip.ICON_OF[state] in ICONS, state
         if words in STATE_ICONS:
             assert STATE_ICONS[words] == run_strip.ICON_OF[state], words
-    assert STATE_ICONS["Changed after it"] == STATE_ICONS["First difference"] == "bolt"
+    assert STATE_ICONS["Differs"] == STATE_ICONS["First difference"] == "bolt"
+    assert STATE_ICONS["Stopped by policy"] == "no-entry"
     assert STATE_ICONS["Same again"] == STATE_ICONS["Same"] == "tick"
     assert STATE_ICONS["Couldn't check"] == "question"
 

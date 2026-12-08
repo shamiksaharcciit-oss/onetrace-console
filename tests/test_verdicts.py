@@ -135,16 +135,18 @@ def test_a_run_s_verdict_is_onetrace_s_line_for_line(local, examined):
 def test_the_runs_list_shows_each_run_s_word(local, examined):
     page = next(v for k, v in local["all"].items() if k.startswith("executions") and 'data-section="runs-stored"' in v)
     keys = {r.key: r.run_id for r in local["runs"].values()}
+    #: The reference's word as the table's mark, the step it parts at beside the chip.
     pills = {
-        keys[k]: w
-        for k, w in re.findall(
+        keys[k]: f"{w} {at}".strip()
+        for k, w, at in re.findall(
             r'<tr class="verdict-row" data-verdict-of="([0-9a-f]+)"><td colspan="\d+" '
-            r'data-answer="verdict"><span class="pill neu" data-verdict-word="[^"]+">([^<]+)</span>',
+            r'data-answer="verdict"><span class="pill neu" data-verdict-word="[^"]+"[^>]*>([^<]+)</span>'
+            r'(?: <span class="at" data-verdict-at>([^<]*)</span>)?',
             page,
         )
     }
     examined(len(pills), "runs listed with a verdict")
-    assert pills == {"v-a": "verdict: identical", "v-c": "verdict: identical", "v-b": "verdict: diverged at call"}
+    assert pills == {"v-a": "Same", "v-c": "Same", "v-b": "Differs at call"}
     #: Each word with the seal of the reference it was read against, its whole value one fold away.
     from onetrace_console import verdicts
 

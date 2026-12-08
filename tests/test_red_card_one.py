@@ -4,9 +4,8 @@
    under its headline, its words and its link to Proof kept; nothing red is left above the card.
 2. Inside the card it reads as the card's own line, not as a second banner.
 3. A run whose record holds keeps its line above the page, as before.
-4. The sealed page's "As at sealing" lines stay before each section drawn from more than the run's own record: they are
-   what says which parts were the state at sealing and which are the run's fixed record. The banner, now in the card,
-   is labelled with it once, not on a line of its own.
+4. The sealed page's "As at sealing" line is said once, above the card, the banner now in it: every other section of
+   the view is folded under the run's full record (`test_red_card_trim`). Never on a line of its own for the banner.
 """
 
 from __future__ import annotations
@@ -83,13 +82,12 @@ def test_a_record_that_holds_keeps_its_line_above(demo, examined):
     assert '<p class="as-at" data-as-at="integrity">' in page
 
 
-def test_the_seal_lines_stay_and_the_banner_is_labelled_with_its_card(demo, examined):
+def test_the_seal_line_is_said_once_and_the_banner_is_labelled_with_its_card(demo, examined):
     from onetrace_console.sealed import _found
 
     page = _page(demo, TAMPERED)
     found = _found(page)
     examined(len(found), "sections drawn from more than the run's record")
     assert '<p class="as-at" data-as-at="integrity">' not in page
-    assert '<p class="as-at" data-as-at="red-finding">' in page
     labels = re.findall(r'<p class="as-at" data-as-at="([a-z-]+)">', page)
-    assert labels == [name for name, _s, _e in found], labels
+    assert labels == ["red-finding"] == [name for name, _s, _e in found][:1], labels

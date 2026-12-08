@@ -78,7 +78,8 @@ def test_incidents_carries_the_count_its_page_lists(shared_demo, examined):
     examined(1, "served frame on the demo")
     assert n > 0
     assert f'<a href="/incidents.html">Incidents</a><span class="nav-count" data-frame="count">{n}</span>' in nav
-    assert nav.count('data-frame="count"') == 1
+    #: Incidents' and Follow-ups' (`tests/test_followups_page.py`), and no other.
+    assert nav.count('data-frame="count"') == 2
     #: With no store to read, no count is drawn rather than a guess.
     assert 'data-frame="count"' not in _served(None)
 

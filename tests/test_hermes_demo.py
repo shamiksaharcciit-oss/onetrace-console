@@ -44,14 +44,27 @@ def _pins(text: str) -> dict[str, list[str]]:
 
 def test_the_lock_pins_hermes_0_19_0_and_every_distribution_with_its_hashes(examined):
     pins = _pins(LOCK.read_text(encoding="utf-8"))
-    console = _pins((REPO / "requirements.lock").read_text(encoding="utf-8"))
     examined(len(pins), "pins in requirements-demo-hermes.lock")
     assert "hermes-agent==0.19.0" in pins and all(pins.values()), [p for p, h in pins.items() if not h]
+    #: onetrace 0.10.0's, not the console's own 0.11.0: see the next test.
     for pin in ("onetrace==0.10.0", "onetrace-verify==0.10.0"):
-        assert console[pin][0] in pins[pin], pin
+        assert pin in pins, pin
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     named = project["dependencies"] + [d for extra in project["optional-dependencies"].values() for d in extra]
     assert not [d for d in named if d.lower().startswith("hermes")], named
+
+
+def test_the_lock_s_onetrace_records_the_lock_s_hermes(examined):
+    """onetrace 0.11's plugin records nothing on a Hermes Agent older than its minimum, so a lock holding both would
+    record no run: read from the installed plugin, with no Hermes environment."""
+    from onetrace.hermes import _plugin
+
+    pins = dict(p.split("==") for p in _pins(LOCK.read_text(encoding="utf-8")))
+    examined(1, "pair of onetrace and Hermes Agent")
+    assert _plugin.hermes_below_minimum("0.19.0") is True, "the plugin installed beside the console refuses 0.19.0"
+    assert not (
+        _plugin.hermes_below_minimum(pins["hermes-agent"]) and tuple(map(int, pins["onetrace"].split("."))) >= (0, 11)
+    ), (pins["onetrace"], pins["hermes-agent"])
 
 
 def test_the_plugin_folder_is_onetrace_s_plugin_as_installed(examined):

@@ -52,7 +52,9 @@ def test_each_undrawn_section_is_in_one_closed_fold_under_one_heading(pages, exa
 
     folded = 0
     for (run_id, view), page in pages.items():
-        drawn = [n for n in re.findall(r'<section data-section="([a-z-]+)"', page) if n in full_record.FOLDED]
+        #: A record that does not hold up folds the blocks below its card too (`full_record.RED_FOLDED`).
+        names = full_record.FOLDED + (full_record.RED_FOLDED if 'data-section="red-finding"' in page else ())
+        drawn = [n for n in re.findall(r'<section data-section="([a-z-]+)"', page) if n in names]
         if not drawn:
             assert 'data-section="full-record"' not in page, (run_id, view)
             continue
@@ -63,7 +65,7 @@ def test_each_undrawn_section_is_in_one_closed_fold_under_one_heading(pages, exa
         assert parts == drawn, (run_id, view, parts, drawn)
         assert not re.search(r'<details class="record-part"[^>]* open', record)
         rest = page.replace(record, "")
-        assert not [n for n in full_record.FOLDED if f'<section data-section="{n}"' in rest], (run_id, view)
+        assert not [n for n in names if f'<section data-section="{n}"' in rest], (run_id, view)
         folded += len(parts)
     examined(folded, "folded sections")
     assert folded >= 8
@@ -116,7 +118,10 @@ def test_the_folds_come_after_what_the_screen_draws(pages, examined):
         if 'data-section="full-record"' not in page:
             continue
         at = page.index('data-section="full-record"')
+        red = 'data-section="red-finding"' in page
         for kept in ("run-head", "integrity", "what-changed", "ladder", "graph", "timeline", "checked", "policy"):
+            if red and kept == "what-changed":
+                continue
             i = page.find(f'data-section="{kept}"')
             assert i < at, (run_id, view, kept)
         assert at < page.index('data-section="limit"'), (run_id, view)

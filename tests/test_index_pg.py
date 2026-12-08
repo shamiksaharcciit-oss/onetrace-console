@@ -79,7 +79,7 @@ def test_a_row_removed_a_row_changed_and_a_run_missing_are_each_reported(conn, s
 
 
 def test_a_run_arriving_during_a_rebuild_is_indexed(conn, stored, delivery):
-    s, _ = stored
+    s, first = stored
     index_pg.rebuild(conn, s)
     late = []
 
@@ -87,12 +87,16 @@ def test_a_run_arriving_during_a_rebuild_is_indexed(conn, stored, delivery):
         #: Written to the store and indexed into the live generation, after the rebuild read the store.
         run = accept(delivery, s, team="late").run
         late.append(run.key)
-        with psycopg.connect(conn.info.dsn) as other:
+        with psycopg.connect(pg_cluster.dsn_of(conn)) as other:
             assert index_pg.index_arrival(other, s, run.key) is True
 
     schema, _ = index_pg.rebuild(conn, s, between=arrive)
     assert schema == "idx_2"
     assert (late[0],) in index_pg.read_rows(conn).tables["runs"]
+    #: The late run joined the pipeline of the run the rebuild had read, which became that pipeline's baseline: the
+    #: new generation holds that run's drift as the store now gives it, not as the rebuild first read it.
+    held = json.loads(index_pg.read_rows(conn).tables["runs"][(first.key,)]["entry"])
+    assert held["list"].get("drift") == {"baseline": True, "index": "1"}, held["list"].get("drift")
     assert index_pg.check(conn, s) == []
 
 
@@ -119,7 +123,7 @@ def test_the_commands_rebuild_and_check_and_exit_1_on_a_difference(conn, tmp_pat
     monkeypatch.chdir(tmp_path)
     s = Store(tmp_path / "store" / "store")
     run = accept(delivery, s).run
-    monkeypatch.setenv(index_cli.DSN_VARIABLE, conn.info.dsn)
+    monkeypatch.setenv(index_cli.DSN_VARIABLE, pg_cluster.dsn_of(conn))
     assert main(["index", "rebuild"]) == 0
     assert "index rebuilt:" in capsys.readouterr().out
     assert main(["index", "check"]) == 0
@@ -140,7 +144,7 @@ def test_the_runs_page_s_index_is_read_from_the_index_for_each_team(conn, tmp_pa
     a = accept(delivery, s, team="alpha").run
     accept(delivery, s, team="beta")
     index_pg.rebuild(conn, s)
-    monkeypatch.setenv(index_cli.DSN_VARIABLE, conn.info.dsn)
+    monkeypatch.setenv(index_cli.DSN_VARIABLE, pg_cluster.dsn_of(conn))
     every = index_source.read(tmp_path, store=s)
     assert every.pop(index_source.LISTED)["from"] == "index"
     assert every == json.loads(json.dumps(run_index.build(s)))
@@ -148,16 +152,33 @@ def test_the_runs_page_s_index_is_read_from_the_index_for_each_team(conn, tmp_pa
     assert [r["key"] for r in alpha["runs"]] == [a.key]
 
 
+def _not_current_until_a_rebuild(conn, s, keys: set[str]) -> None:
+    """`index check` names the rows an arrival left not current, and only those, each marked not current in the index
+    (so the Runs page says so); a rebuild makes every one current. The arrival's own drift is always one: its
+    pipeline's drift report needs the records of the pipeline's runs."""
+    import re
+
+    named = {m.group(1) for d in index_pg.check(conn, s) for m in [re.search(r"run_key ([0-9a-f]{64})", d)] if m}
+    assert named == keys, (named, keys)
+    held = index_pg.read_rows(conn).tables["runs"]
+    for key in keys:
+        assert "drift" in json.loads(held[(key,)]["entry"]).get("not_current", []), f"{key[:12]} is not marked"
+    index_pg.rebuild(conn, s)
+    assert index_pg.check(conn, s) == []
+
+
 def test_a_run_delivered_is_indexed_as_it_arrives(conn, tmp_path, delivery, monkeypatch):
     from onetrace_console import index_cli, index_source
 
     s = Store(tmp_path / "store")
-    accept(delivery, s)
+    first = accept(delivery, s).run
     index_pg.rebuild(conn, s)
-    monkeypatch.setenv(index_cli.DSN_VARIABLE, conn.info.dsn)
+    monkeypatch.setenv(index_cli.DSN_VARIABLE, pg_cluster.dsn_of(conn))
     late = accept(delivery, s, team="late").run
     index_source.arrived(s, late.key)
-    assert index_pg.check(conn, s) == []
+    assert (late.key,) in index_pg.read_rows(conn).tables["runs"]
+    #: The late run joined the first run's pipeline, whose drift report changes with it.
+    _not_current_until_a_rebuild(conn, s, {first.key, late.key})
 
 
 def _index_one(dsn: str, root: str, run_key: str, start) -> None:
@@ -171,21 +192,26 @@ def _index_one(dsn: str, root: str, run_key: str, start) -> None:
 def test_a_run_indexed_by_three_processes_at_once_is_indexed_once(conn, stored, delivery):
     import multiprocessing
 
-    s, _ = stored
+    s, first = stored
     index_pg.rebuild(conn, s)
     late = accept(delivery, s, team="late").run
     spawn = multiprocessing.get_context("spawn")
     start = spawn.Barrier(3)
-    procs = [spawn.Process(target=_index_one, args=(conn.info.dsn, str(s.root), late.key, start)) for _ in range(3)]
+    procs = [
+        spawn.Process(target=_index_one, args=(pg_cluster.dsn_of(conn), str(s.root), late.key, start)) for _ in range(3)
+    ]
     for p in procs:
         p.start()
     for p in procs:
         p.join(timeout=300)
     assert [p.exitcode for p in procs] == [0, 0, 0]
-    assert index_pg.check(conn, s) == []
     with conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM idx_1.arrivals WHERE run_key = %s", (late.key,))
         assert cur.fetchone()[0] == 3
+        cur.execute("SELECT count(*) FROM idx_1.runs WHERE run_key = %s", (late.key,))
+        assert cur.fetchone()[0] == 1
+    conn.commit()
+    _not_current_until_a_rebuild(conn, s, {first.key, late.key})
 
 
 def test_a_run_given_another_team_leaves_the_old_team_s_index_and_is_in_the_new_team_s(
@@ -196,7 +222,7 @@ def test_a_run_given_another_team_leaves_the_old_team_s_index_and_is_in_the_new_
     s = Store(tmp_path / "store")
     run = accept(delivery, s, team="a").run
     index_pg.rebuild(conn, s)
-    monkeypatch.setenv(index_cli.DSN_VARIABLE, conn.info.dsn)
+    monkeypatch.setenv(index_cli.DSN_VARIABLE, pg_cluster.dsn_of(conn))
     got = team_assign.assign(s, tmp_path, run, "b")
     assert got.old_key not in [r["key"] for r in index_pg.run_index_doc(conn, "a")[0]["runs"]]
     assert got.new_key in [r["key"] for r in index_pg.run_index_doc(conn, "b")[0]["runs"]]
@@ -214,7 +240,7 @@ def test_a_row_edited_in_the_index_to_another_team_s_run_is_not_shown(conn, tmp_
         cur.execute("UPDATE idx_1.runs SET team = 'a' WHERE run_key = %s", (b.key,))
         cur.execute("UPDATE idx_1.teams SET team = 'a' WHERE run_key = %s", (b.key,))
     conn.commit()
-    monkeypatch.setenv(index_cli.DSN_VARIABLE, conn.info.dsn)
+    monkeypatch.setenv(index_cli.DSN_VARIABLE, pg_cluster.dsn_of(conn))
     assert {r["key"] for r in index_pg.run_index_doc(conn, "a")[0]["runs"]} == {a.key, b.key}, "the row is edited"
     assert [r["key"] for r in index_source.read(tmp_path, "a", store=s)["runs"]] == [a.key]
 
@@ -376,7 +402,7 @@ def test_a_verdict_edited_in_the_index_is_not_drawn_the_record_s_is(conn, tmp_pa
             (json.dumps(entry), run.key),
         )
     conn.commit()
-    monkeypatch.setenv(index_cli.DSN_VARIABLE, conn.info.dsn)
+    monkeypatch.setenv(index_cli.DSN_VARIABLE, pg_cluster.dsn_of(conn))
     (drawn,) = index_source.read(tmp_path, store=s)["runs"]
     record = _built(s, run.key)
     assert drawn["verdict"] == record["verdict"] != "PLANTED"
@@ -429,17 +455,31 @@ def test_one_comparison_s_row_is_the_row_the_whole_store_gives_it(local):
     assert one(store, "0" * 64).count() == 0
 
 
-def test_a_comparison_made_after_a_rebuild_is_listed_from_the_index_at_once(conn, local, monkeypatch):
-    from onetrace_console import index_cli, index_source
+def _with_password(conn) -> str:
+    """The connection's string with its password, as `pg_cluster.dsn_of` gives it, made from the connection's own
+    parameters: the failing-first check runs this file over trees whose `tests/pg_cluster.py` has no `dsn_of`."""
+    from psycopg.conninfo import make_conninfo
 
-    _base, root, store, comparison, _config = local
+    password = conn.info.password
+    return make_conninfo(**conn.info.get_parameters(), **({"password": password} if password else {}))
+
+
+def test_a_comparison_made_after_a_rebuild_is_listed_from_the_index_at_once(conn, local, monkeypatch):
+    """The console makes the comparison as a reader asks for it (POST /compare), after the index was rebuilt without
+    it; the index lists it at once, and check finds nothing to name."""
+    from onetrace_console import index_cli, index_source
+    from tests.test_audit_events import _post
+
+    base, root, store, comparison, _config = local
     store.withdraw_comparison(comparison.key)
     index_pg.rebuild(conn, store)
     assert index_pg.read_rows(conn).tables["comparisons"] == {}
-    store.put_comparison(comparison)
-    monkeypatch.setenv(index_cli.DSN_VARIABLE, conn.info.dsn)
-    index_source.compared(store, comparison.key)
-    assert list(index_pg.read_rows(conn).tables["comparisons"]) == [(comparison.key,)]
+    monkeypatch.setenv(index_cli.DSN_VARIABLE, _with_password(conn))
+    assert _post(f"{base}/compare?a={comparison.run_a}&b={comparison.run_b}")[0] == 200
+    assert store.get_comparison(comparison.key) is not None, "the console made no comparison"
+    assert list(index_pg.read_rows(conn).tables["comparisons"]) == [(comparison.key,)], (
+        "the comparison the console made is not in the index until the next rebuild"
+    )
     assert index_pg.check(conn, store) == []
     listed = index_source.read(root, store=store)
     assert listed.pop(index_source.LISTED)["from"] == "index"
@@ -451,7 +491,7 @@ def test_a_second_rebuild_while_one_runs_is_refused_and_the_first_s_build_is_kep
     refused: list[str] = []
 
     def second() -> None:
-        with psycopg.connect(conn.info.dsn) as other:
+        with psycopg.connect(pg_cluster.dsn_of(conn)) as other:
             with pytest.raises(RUNNING) as got:
                 index_pg.rebuild(other, s)
             refused.append(str(got.value))
@@ -568,10 +608,44 @@ def test_an_arrival_sorted_before_an_indexed_run_marks_that_run_s_order_not_curr
     assert index_pg.index_arrival(conn, store, newest["key"]) is True
     updates = [p for q, p in conn.sql if q.lstrip().startswith("UPDATE") and p[-1] == tied["key"]]
     assert len(updates) == 1, "the run the arrival moved was not marked not current"
-    assert json.loads(updates[0][0])["not_current"] == ["order"]
+    #: Its order, and its drift: the arrival joined its pipeline.
+    assert json.loads(updates[0][0])["not_current"] == ["drift", "order"]
     [row] = [p for p in conn.written("runs", newest["key"]) if p[0] == newest["key"]]
     assert {"drift", "order"} <= set(json.loads(row[-1])["not_current"])
     assert read == [], f"an arrival read the whole store: {read}"
+
+
+def test_an_arrival_joining_a_pipeline_marks_the_drift_of_its_runs_not_current_and_the_runs_page_says_so(
+    tmp_path, delivery, monkeypatch
+):
+    """A run joining a pipeline changes the pipeline's drift report, made from all its runs' records: here the one run
+    indexed becomes its baseline. The arrival, reading no other record, marks that run's drift not current, and the
+    Runs page, drawn from the index with the pipeline chosen, says so rather than drawing the drift the index held."""
+    from onetrace_console import runs_page
+
+    s = Store(tmp_path / "store")
+    first = accept(delivery, s).run
+    before = index_rows.derive(s)
+    entries = [json.loads(v["entry"]) for v in before.tables["runs"].values()]
+    late = accept(delivery, s, team="late").run
+    read = _never_the_whole_store(monkeypatch)
+    conn = _Arrival(entries)
+    assert index_pg.index_arrival(conn, s, late.key) is True
+    assert read == [], f"an arrival read the whole store: {read}"
+    updates = [json.loads(p[0]) for q, p in conn.sql if q.lstrip().startswith("UPDATE") and p[-1] == first.key]
+    assert len(updates) == 1 and "drift" in updates[0]["not_current"], updates
+    #: The rows the index now holds: the first run's as the arrival left it, and the arrival's own.
+    held = before
+    held.tables["runs"][(first.key,)]["entry"] = index_rows._json(updates[0])
+    arrived, _moved = index_rows.arrival(s, late.key, entries)
+    for table, rows in arrived.tables.items():
+        held.tables[table].update(rows)
+    page = runs_page.body(
+        index_rows.as_run_index(held), {"page": "all", "pipeline": updates[0]["pipeline_label"]}, public=False
+    )
+    row = page[page.index(f'data-key="{first.key}"') :]
+    row = row[: row.index("</tr>")]
+    assert 'data-answer="drift" data-index="not-current">Not current in the index</td>' in row, row
 
 
 def test_a_runs_page_row_from_an_entry_not_current_says_so(local):
@@ -598,7 +672,9 @@ def test_an_arrival_against_postgresql_writes_its_own_rows_and_a_rebuild_makes_t
     assert index_pg.index_arrival(conn, store, newest["key"]) is True
     got = index_pg.read_rows(conn).tables["runs"][(newest["key"],)]
     entry = json.loads(got["entry"])
-    assert "drift" in entry["not_current"] and entry["pipeline_label"] == newest["pipeline_label"]
+    #: Its drift needs its pipeline's runs' records, which an arrival indexed from its own record does not read.
+    assert "drift" in entry.get("not_current", []), "the arrival's drift is not marked not current in its row"
+    assert entry["pipeline_label"] == newest["pipeline_label"]
     assert entry["order"] == newest["order"] and entry["steps"] == newest["steps"]
     assert [d for d in index_pg.check(conn, store) if newest["key"][:12] in d], "check names the run not current"
     index_pg.rebuild(conn, store)

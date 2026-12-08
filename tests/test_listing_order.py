@@ -66,10 +66,16 @@ def test_the_span_fixtures_take_the_step_s_receipt_whatever_the_listing_order(tm
     from tests.model_call_runs import record_run, step_receipt
 
     made = record_run(tmp_path / "a", "order")
+    #: The order this file system gives, whichever it is: a file system may list the two receipts either way round.
+    natural = [p.name for p in (made / "receipts").glob("*.json")]
+    assert sorted(natural) == ["01-call.json", "02-onetrace-close.json"], natural
+    taken = [step_receipt(made)]
     _reverse_listings_on(monkeypatch)
     listed = [p.name for p in (made / "receipts").glob("*.json")]
-    assert listed[0] != "01-call.json", "reversed, the first file a listing gives is another"
-    receipt = step_receipt(made)
-    assert receipt.name == "01-call.json"
-    assert json.loads(receipt.read_bytes())["stage"]["name"] == "call", "the step's own receipt"
-    examined(1, "run recorded, read with its listing reversed")
+    #: Reversed is the natural order's reverse, so between the two runs of `step_receipt` each receipt came first once.
+    assert listed == natural[::-1], (natural, listed)
+    taken.append(step_receipt(made))
+    for receipt in taken:
+        assert receipt.name == "01-call.json"
+        assert json.loads(receipt.read_bytes())["stage"]["name"] == "call", "the step's own receipt"
+    examined(2, "listing orders the run's receipts were read in")

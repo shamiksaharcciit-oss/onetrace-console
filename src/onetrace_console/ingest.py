@@ -283,14 +283,14 @@ def same_file(name: str) -> str:
 #: The parts of a name Windows cannot hold: its device names (with or without an extension --
 #: `notes/NUL` was written to the null device, and the verifier never saw it), its reserved
 #: characters and the control characters, and a trailing dot or space, which it drops.
-_WINDOWS_DEVICES = frozenset(
-    {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {f"{d}{n}" for d in ("COM", "LPT") for n in "123456789¹²³"}
-)
-_WINDOWS_RESERVED = re.compile(r'[<>:"|?*\x00-\x1f]')
-#: The 8.3 short-name shape: `~` and digits ending the name before its extension, as in
-#: `01-ZET~1.JSO` or `RECEIP~1`. Windows answers to it for a longer name in the same folder, and
-#: a member so named was written over the file it aliases.
-_WINDOWS_SHORT_NAME = re.compile(r"~[0-9]+(\.[^.]*)?$")
+from onetrace_console import windows_names as _windows_names  # noqa: E402
+
+#: The same objects as `windows_names`' (one rule, said one way wherever a name is asked about), under the names this
+#: module's readers know; the 8.3 short-name shape is `~` and digits ending a name's stem, as in `01-ZET~1.JSO`, which
+#: Windows answers to for a longer name in the same folder. These lines are as many as before: docs/intake.md names lines.
+_WINDOWS_DEVICES, _WINDOWS_RESERVED = _windows_names.DEVICES, _windows_names.RESERVED
+_WINDOWS_SHORT_NAME = _windows_names.SHORT_NAME
+
 
 #: The longest name one part of a path may be, on every host this runs on.
 NAME_MAX = 255
@@ -326,16 +326,16 @@ def _unholdable(name: str) -> str | None:
         return f"has a part longer than the {NAME_MAX} characters a name may be"
     if os.name != "nt":
         return None
-    for part in parts:
-        bad = _WINDOWS_RESERVED.search(part)
-        if bad:
-            return f"holds {bad.group(0)!r}, which is not allowed in a name on this host"
-        if _WINDOWS_SHORT_NAME.search(part):
-            return f"has the part {part!r} in the 8.3 short-name shape, which this host may read as another file's name"
-        if part.endswith((".", " ")):
-            return "has a part ending in a dot or a space, which this host drops"
-        if part.split(".")[0].rstrip(" ").upper() in _WINDOWS_DEVICES:
-            return f"names the device {part.split('.')[0]!r} on this host, not a file"
+    #: Windows' rules for a name, said one way wherever a name is asked about (`windows_names`): ingest asks them here,
+    #: on Windows; a stored run's paths are asked them where they become files there; a run's receipt page says, on any
+    #: host, which of its names Windows can't hold. These lines are as many as the loop they replace, so that no line
+    #: the intake note (docs/intake.md) names moves.
+    said = _windows_names.reason(name)
+    if said is not None:
+        return said
+    #: A name Windows holds: its path's length is asked next, against the room this host has.
+    if not parts:
+        return None
     if len(name) > _windows_path_room():
         return f"is longer than the {_windows_path_room()} characters a path may be here"
     return None
@@ -1027,7 +1027,8 @@ def accept(
 
 
 def bundle(run: StoredRun, store: Store, *, public: bool = False) -> bytes:
-    """The delivery rebuilt: every file byte-for-byte, in the order it arrived.
+    """The delivery rebuilt: every file byte-for-byte, in the order it arrived, then the decisions this console made
+    about the run, as `decisions/<n>.json` (`decisions.bundle_files`).
 
     `public`: a public console's download leaves out `inputs/`, the kept input text, and the
     lines of `SHA256SUMS` that name its files, so the record holds exactly the files its sums name.
@@ -1059,6 +1060,18 @@ def bundle(run: StoredRun, store: Store, *, public: bool = False) -> bytes:
                     for line in blob.splitlines(keepends=True)
                     if not (_under(_summed_name(line), FOLDER) and same_file(_summed_name(line)) in gone)
                 )
+            info = tarfile.TarInfo(name=path)
+            info.size = len(blob)
+            info.mtime = 0
+            info.mode = 0o644
+            info.uid = info.gid = 0
+            info.uname = info.gname = ""
+            tar.addfile(info, io.BytesIO(blob))
+        #: The decisions this console made about the run (`decisions`), kept beside it in the store, go with it as
+        #: `decisions/<n>.json`, after any the delivery carried: onetrace-verify reads them as any decision.
+        from onetrace_console.decisions import bundle_files
+
+        for path, blob in bundle_files(store, run):
             info = tarfile.TarInfo(name=path)
             info.size = len(blob)
             info.mtime = 0

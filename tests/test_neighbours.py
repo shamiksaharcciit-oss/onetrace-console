@@ -162,7 +162,11 @@ def test_the_base_install_gains_no_dependency():
 
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     #: PyJWT is the base's own, for sign-in through Microsoft Entra ID, not the extra's.
-    assert project["dependencies"] == ["onetrace==0.10.0", "onetrace-verify[crypto]==0.10.0", "pyjwt[crypto]==2.15.1"]
+    assert project["dependencies"] == [
+        "onetrace>=0.11,<0.12",
+        "onetrace-verify[crypto]>=0.11,<0.12",
+        "pyjwt[crypto]==2.15.1",
+    ]
     assert project["optional-dependencies"] == {
         "neighbours": ["onnxruntime==1.31.0", "tokenizers==0.23.3", "numpy==2.5.4"],
         #: Trace forwarding's protobuf, an extra of its own (`forwarding`).
@@ -174,7 +178,7 @@ def test_the_base_install_gains_no_dependency():
         "postgres": ["psycopg[binary]==3.3.8"],
         #: The demo's LangGraph agent, re-recorded in an environment of its own (`tools/record_langgraph_demo.py`).
         "demo-langgraph": [
-            "onetrace-auto==0.10.0",
+            "onetrace-auto==0.11.0",
             "langgraph==1.2.24",
             "langgraph-checkpoint==4.3.2",
             "openai==3.58.0",
@@ -621,10 +625,11 @@ def test_the_public_page_check_catches_each_planted_marker(shared_demo):
     for marker in planted:
         at = page.index("</main>")
         assert NAMES.search(page[:at] + marker + page[at:]), marker
-    every = " ".join(
-        p.read_text(encoding="utf-8", errors="replace") for p in Path(shared_demo["folder"]).rglob("*.html")
-    )
-    assert TOO_BROAD.search(every).group(0).lower() == "embedd" and not NAMES.search(every)
+    pages = [p.read_text(encoding="utf-8", errors="replace") for p in Path(shared_demo["folder"]).rglob("*.html")]
+    assert pages and not [p for p in pages if NAMES.search(p)]
+    #: Every word it matched, not the first: a folder lists its files in an order of its own, and the public Memory tab
+    #: has "neighbour" in its markup too.
+    assert "embedd" in {m.lower() for p in pages for m in TOO_BROAD.findall(p)}
 
 
 def test_the_public_demo_build_has_no_embedder(shared_demo):
