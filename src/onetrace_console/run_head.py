@@ -38,10 +38,15 @@ AUTH_FACTS: ContextVar = ContextVar("onetrace_console_auth_facts", default=None)
 TAB_GRAPH, TAB_TABLE, TAB_IO, TAB_RECEIPT, TAB_COMPARE = ("Graph", "Table", "Inputs & outputs", "Receipt", "Compare")
 #: The run's page as run A, the baseline: the pipeline's other runs as run B (`choose_pages`).
 TAB_CHOOSE = "Choose as run A"
+#: The run's comparisons, and "Choose a baseline", on its unsealed page.
+TAB_COMPARISONS = "Comparisons of this run"
 #: The compact head's fold: everything of the head under the title, closed, as the run screens draw it.
 ABOUT = "About this run's record"
 #: "Proof"'s title line, the run's name its eyebrow (`as_proof`).
 PROOF_TITLE = "Verification & coverage"
+#: The answer page's title line, the same.
+ANSWER_TITLE = "Where this answer came from"
+RUN_EYEBROW = "Run"
 
 HEAD_CSS = """
 :is(.shell .page,.cp) [data-section=run-head] .plain{margin:0;font-size:var(--fs-body);color:var(--ink);max-width:80ch}
@@ -92,6 +97,15 @@ HEAD_CSS = """
   border-bottom:1px solid var(--line)}
 :is(.shell .page,.cp) [data-section=run-head] nav.tabs a{padding:8px 2px;text-decoration:none;color:var(--ink-muted)}
 :is(.shell .page,.cp) [data-section=run-head] nav.tabs a:hover{color:var(--ink)}
+:is(.shell .page,.cp) [data-section=run-head]:has(>nav.trail[data-lines="2"]){border:0;border-radius:0;padding:0;gap:6px;
+  background:var(--page)}
+:is(.shell .page,.cp) [data-section=run-head]>nav.trail[data-lines="2"]{margin:0 0 14px}
+:is(.shell .page,.cp) [data-section=run-head]:has(>nav.trail[data-lines="2"]) p.run-title{font-size:var(--fs-small);
+  font-weight:600;color:var(--ink-muted)}
+:is(.shell .page,.cp) [data-section=run-head] p.sealed-line{margin:0;font-size:var(--fs-small);color:var(--ink-muted);
+  background:var(--page)}
+.shell .page:has(p.sealed-line) p.as-at{margin:12px 0 4px;text-align:right;font-size:var(--fs-small);
+  color:var(--ink-muted);background:var(--page)}
 """
 
 
@@ -209,6 +223,7 @@ def run_head(
     """The head, as HTML. `stage_page` and `receipt` are the run's sibling pages, where it has them."""
     from onetrace_console.overview import pipelines, ran_at
     from onetrace_console.pipeline_pages import named as named_pipeline
+    from onetrace_console.sealed import COMPARED
 
     mine = next((p for p in pipelines(store) for r in p.runs if r.key == run.key), None)
     label = mine.label if mine is not None else ""
@@ -238,6 +253,7 @@ def run_head(
         f'recorded in the format <span class="mono">{escape(run.format)}</span>' if run.format else "",
         f"ran {_time(ran)}" if ran else "the record gives no time it ran",
         f"received by this console {_time(run.received_at)}",
+        _checked(run, store),
     ]
     source = compared_with(model)
     #: `page`: the run page's file, where the head is on another of the run's pages.
@@ -257,6 +273,8 @@ def run_head(
     if memory_view.holds_state([r["receipt"] for r in _receipts(run, store)]):
         tabs += [(memory_view.TAB, memory_view.PAGE)]
     tabs += [(TAB_COMPARE, source[1])] if source else []
+    #: The runs to compare this one with, and its comparisons, on its page that is drawn anew.
+    tabs += [(TAB_COMPARISONS, f"{COMPARED}#comparisons")]
     if label:
         from onetrace_console.choose_pages import pair_href
 
@@ -276,11 +294,10 @@ def run_head(
         + (f" / {named_pipeline(mine)}" if mine is not None else "")
         + f' / <span class="mono" data-words="record">{_named(run.run_id)}</span></p>'
     )
-    from onetrace_console import page_head
     from onetrace_console.words import shown_name
 
-    #: The pipeline over the title, as the run screens draw it, and the title the run alone.
-    brow = page_head.eyebrow(label, "Runs") if label else ""
+    #: Over the title, that this is a run and when it ran; its pipeline is in the crumbs.
+    brow = f'<p class="eyebrow" data-eyebrow="runs">{RUN_EYEBROW}{f" · ran {_time(ran)}" if ran else ""}</p>'
     #: The stages the run's receipts declare, in order: read from the record's contents.
     stages = (
         f'<p class="stages" data-section="stages"{FROM_CONTENTS}>'
@@ -293,7 +310,8 @@ def run_head(
         f'<section data-section="run-head">{crumbs}{brow}'
         f'<div class="title"><{title_tag} class="run-title"><span class="mono" data-words="record">'
         f"{_named(run.run_id)}</span></{title_tag}>{rest}{record}</div>{stages}"
-        #: The rest of the head, whole, in one closed fold: the trail goes straight under the title (`trail.insert`).
+        #: The rest of the head, whole, in one closed fold. The trail goes before the title, under the crumbs
+        #: (`trail.insert`), as on every other page of a run.
         f'<details class="about-record" data-section="about-record"><summary>{escape(ABOUT)}</summary>'
         + (f'<div class="title">{heads}</div>' if heads else "")
         + f'<p class="sub"><span{FROM_CONTENTS}>{count} · {ending} · </span>{" · ".join(s for s in sub if s)}</p>'
@@ -317,9 +335,9 @@ def run_head(
     )
 
 
-def as_proof(page: str, run_id: str) -> str:
-    """ "Proof"'s head: the run's name as the eyebrow and `PROOF_TITLE` as the title line; and the row of the page's
-    views folded into the head's "About this run's record", as on every view (`fold_views`)."""
+def titled(page: str, run_id: str, title_line: str) -> str:
+    """The head of a run's page that has a title of its own, "Proof"'s or the answer's: the run's name as the eyebrow and
+    `title_line` as the title; its crumbs end with it."""
     import re
 
     from onetrace_console.viewer.page import _named
@@ -331,14 +349,14 @@ def as_proof(page: str, run_id: str) -> str:
         count=1,
     )
     title = re.compile(r'(<h1 class="run-title">).*?(</h1>)', re.S)
-    page, k = title.subn(lambda m: m.group(1) + escape(PROOF_TITLE) + m.group(2), page, count=1)
+    page, k = title.subn(lambda m: m.group(1) + escape(title_line) + m.group(2), page, count=1)
     if (n, k) != (1, 1):
-        raise RuntimeError("Proof's head does not carry one eyebrow and one title")
+        raise RuntimeError("the run's head does not carry one eyebrow and one title")
     #: Its crumbs end with its title line, after the run.
     crumbs = re.compile(r'(<section data-section="run-head"><p class="crumbs">.*?)(</p>)', re.S)
-    page, c = crumbs.subn(lambda m: m.group(1) + f" / {escape(PROOF_TITLE)}" + m.group(2), page, count=1)
+    page, c = crumbs.subn(lambda m: m.group(1) + f" / {escape(title_line)}" + m.group(2), page, count=1)
     if c != 1:
-        raise RuntimeError("Proof's head carries no crumbs")
+        raise RuntimeError("the run's head carries no crumbs")
     return page
 
 
@@ -363,6 +381,21 @@ def fold_views(page: str) -> str:
     if at < 0:
         raise RuntimeError("the run head carries no About this run's record to fold its views into")
     return page[:at] + row + page[at:]
+
+
+def _checked(run: StoredRun, store: Store) -> str:
+    """Who checked the run, and when, as its stored report says; "" where no check is stored."""
+    from onetrace_console.checks import EARLIER_VERIFIER, checked_by
+    from onetrace_console.home import _envelope
+
+    report = _envelope(run, store)
+    if not isinstance(report, dict):
+        return ""
+    at = f" {_time(report['ran_at'])}" if isinstance(report.get("ran_at"), str) else ""
+    made_by = checked_by(report)
+    if made_by is None:
+        return f'<span data-checked-by="not-recorded">checked{at}, {escape(EARLIER_VERIFIER)}</span>'
+    return f'<span data-checked-by="{escape(made_by, quote=True)}">checked by {escape(made_by)}{at}</span>'
 
 
 def _run_agent_line(run: StoredRun, store: Store) -> str:

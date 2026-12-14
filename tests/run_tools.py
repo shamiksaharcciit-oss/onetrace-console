@@ -1,7 +1,7 @@
 """The controls console 0.5.0 adds to its pages, each by its exact markup, for the tests that hold a
 page to "no form, no button": the index's search box (a `GET` form to the console itself), a local
 run page's benchmark mark and its note, "Other runs with the same inputs", a public console's
-Compare picker, a pipeline's first-run-to-leave window form, and a comparison page's Swap request, its checks' "Run on
+Compare picker and its "Compare with this run" form on a run's baseline list (console 1.2), a pipeline's first-run-to-leave window form, and a comparison page's Swap request, its checks' "Run on
 this page" and its text diff's side-by-side or inline switch (console 0.9). `without_run_tools` removes exactly these; anything else a page carries is left for
 the test to find, and a control drawn in any other shape is not removed.
 """
@@ -37,6 +37,14 @@ PICKER = re.compile(
     r'<label class="compare-field"><span class="compare-label">Candidate \(run B\)</span><select name="b">'
     r"(?:<option [^>]*>[^<]*</option>)+</select></label>"
     r'<button class="btn-primary" data-busy="Comparing…" data-busy-wait="the comparison" type="submit">Compare</button></form>'
+)
+#: A public console's "Compare with this run" on a run's baseline list (`baseline_picker`, console 1.2): the visitor's
+#: Compare by the two run ids, the same request as `PICKER`'s.
+COMPARE_WITH = re.compile(
+    r'<form method="post" action="/compare" data-visitor-compare-with>'
+    r'<input type="hidden" name="a" value="[^"<>]*"><input type="hidden" name="b" value="[^"<>]*">'
+    r'<button class="btn-secondary" data-busy="Comparing…" data-busy-wait="the comparison" type="submit">'
+    r"Compare with this run</button></form>"
 )
 #: A pipeline's first-run-to-leave page: its one window form, a GET to bisect that reads what is kept and
 #: runs nothing (console 0.7.0).
@@ -86,6 +94,7 @@ def without_run_tools(page: str) -> str:
         MARK_BUTTON,
         SAME_INPUTS,
         PICKER,
+        COMPARE_WITH,
         BISECT_WINDOW,
         BISECT_WINDOW_EXPORTED,
         SWAP_ASK,

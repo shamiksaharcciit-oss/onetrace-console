@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from onetrace_console import held as holding
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.checks import shown_note
 from onetrace_console.ingest import RUN_ID_REUSED
@@ -51,8 +52,12 @@ NOT_CHECKED = "not checked"
 RECORDS_TALLY = {
     "yes": ("records-agree", "whose records agree: the check held, with the run's output files present"),
     "no": ("contradicts", "that contradict their record"),
+    **(
+        {"rule-broken": ("rule-broken", "whose record is intact, and that broke a rule")} if holding.RULE_BROKEN else {}
+    ),
     "couldnt-check": ("could-not-check", "whose records couldn't be checked"),
     "not-checked": ("not-checked", "whose records were not checked"),
+    "partly-checked": ("partly-checked", "whose records were partly checked"),
     "no-verdict": ("no-verdict", "with no verdict recorded"),
 }
 
@@ -347,13 +352,13 @@ def incident_tallies(store: Store) -> tuple[Tally, ...]:
     conclude the rule does not exist.
     """
     from onetrace_console.incident_pages import rule_href
-    from onetrace_console.incidents import RULES, by_rule, derive
+    from onetrace_console.incidents import SHOWN_RULES, by_rule, derive
 
     runs = store.runs()
     every = derive(store)
     grouped = by_rule(every)
     out: list[Tally] = []
-    for rule in RULES:
+    for rule in SHOWN_RULES:
         mine = grouped[rule.id]
         subjects = {i.subject for i in mine}
         touched = tuple(r for r in runs if r.key in subjects)

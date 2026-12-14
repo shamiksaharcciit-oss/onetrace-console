@@ -25,9 +25,11 @@ BY_THE_RULE = {
     "RUNG": {
         "yes": "held",
         "no": "failed",
+        "rule-broken": "broke-rule",
         "couldnt-check": "not-done",
         "does-not-verify": "not-done",
         "not-checked": "not-done",
+        "partly-checked": "not-done",
         "no-verdict": "not-done",
         "signed-untrusted": "not-done",
         "unsigned": "not-made",
@@ -40,9 +42,11 @@ BY_THE_RULE = {
     },
     "ATTENTION": {
         "contradicts": "failed",
+        "rule-broken": "broke-rule",
         "missing-stage": "failed",
         "couldnt-check": "not-done",
         "not-checked": "not-done",
+        "partly-checked": "not-done",
         "no-verdict": "not-done",
         "last-attempt-failed": "not-done",
         "stopped-at-a-step": "declined",
@@ -73,6 +77,7 @@ def test_every_state_is_the_kind_the_rule_makes_it(table, examined):
         "not-done": "cc",
         "not-made": "neu",
         "declined": "dec",
+        "broke-rule": "cc",
         "first-difference": "fd",
         "changed-after": "ca",
     }
@@ -134,7 +139,10 @@ def test_the_overviews_pills_carry_their_states_tone(pages, examined):
     home = pages["home.html"]
     from onetrace_console import chips
 
-    items = re.findall(r'<li data-attention="([^"]+)"><span>(<span class="pill (\w+)"[^>]*>.*?)</li>', home)
+    items = re.findall(
+        r'<tr data-attention="([^"]+)"[^>]*>(?:<td[^>]*>.*?</td>){2}<td[^>]*>(<span class="pill (\w+)"[^>]*>.*?)</td>',
+        home,
+    )
     examined(len(items), "needs-attention pills")
     assert items
     for kind, drawn, tone in items:

@@ -69,8 +69,10 @@ DIFF_STEPS = {
 RUN_SAID = {
     "yes": "Records agree: this console's check held, with the run's output files required.",
     "no": "Contradicts its record: this console's check, with the run's output files required, failed.",
+    "rule-broken": "Rule broken: the record is intact, and the run broke a rule it declared.",
     "couldnt-check": "Couldn't check: this console's check could not settle whether the records agree.",
     "not-checked": "Not checked: this console's check did not look at what this needs.",
+    "partly-checked": "Partly checked: this console's check held for what it can check, and some parts weren't checked.",
     "no-verdict": "No verdict recorded: this console's check has not reached this run.",
 }
 #: The plain line at the top of a run's head, by its state: what this console checked, what that means, and what it
@@ -86,6 +88,10 @@ RUN_PLAIN = {
         "what the record says, or is missing. So this page does not compare the run step by step: Proof says which "
         "file."
     ),
+    "rule-broken": (
+        "This console checked the run's record, and it is intact: what the run did is what the record says. The run broke a "
+        "rule it declared: Proof says which, and by what value. It does not say whether the rule is right."
+    ),
     "couldnt-check": (
         "This console tried to check the run's record and could not finish. That means nothing here confirms or "
         "contradicts what the run recorded. It does not say anything is wrong: Proof says what stopped the check."
@@ -94,6 +100,11 @@ RUN_PLAIN = {
         "This console checked the run's record without its output files. That means the record agrees with itself "
         "as far as it was read, but the files it names were not compared with it. It does not say whether they "
         "match."
+    ),
+    "partly-checked": (
+        "This console checked the run's record, and it held for every part this console's verifier can check. Some "
+        "parts it can't check, so it does not say the whole record holds: Proof names those parts. A newer "
+        "onetrace-verify checks them."
     ),
     "no-verdict": (
         "This console has not checked this run's record yet. Nothing on this page has been compared with what the "
@@ -161,6 +172,7 @@ VIEWS_CSS = """
 :is(.shell .page,.cp) [data-section=integrity]{margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);
   border-radius:8px;background:var(--surface);color:var(--ink)}
 :is(.shell .page,.cp) [data-section=integrity][data-tone=ok]{background:var(--ok-bg);color:var(--ok-ink)}
+:is(.shell .page,.cp) [data-section=integrity][data-tone=cc]{background:var(--cc-bg);color:var(--cc-ink)}
 :is(.shell .page,.cp) [data-section=integrity][data-tone=bad]{background:var(--bad-bg);color:var(--bad-ink);font-weight:600}
 :is(.shell .page,.cp) h2[data-section=withheld]{margin:0 0 8px;color:var(--bad-ink)}
 """
@@ -431,7 +443,7 @@ def split(
         inner, items = parts(page, lambda tag, a: tag == "div" and "cp" in (a.get("class") or "").split())
         places = _places_diff(items, red)
         command = ""
-    tone = "bad" if red else ("ok" if state == "yes" else "neu")
+    tone = "bad" if red else {"yes": "ok", "rule-broken": "cc"}.get(state, "neu")
     #: The tabs and the line go right after the page's own head: the run's head, or the pair's header (with its runs
     #: named, or a graph-shaped pair's, which names them in its own A/B line).
     after = next((i for i, part in enumerate(items) if key(part) in ("run-head", "pair", "compare-head")), None)
@@ -507,6 +519,8 @@ def run_said(run, store) -> tuple[str, str]:
     state = records.state(run, store)
     why = records.why(run, store)
     said = RUN_SAID[state]
+    if state == records.RULE_BROKEN and (names := records.broken_rules(run, store)):
+        return records.broken_said(names, outputs=run.agree_why != "no-outputs"), state
     return (said[:-1] + f" ({why})." if why else said), state
 
 
@@ -520,7 +534,9 @@ def pair_said(comparison, store) -> tuple[str, str]:
     for k in (comparison.run_a, comparison.run_b):
         run = _held(store, k)
         states.append(records.state(run, store) if run is not None else records.NOT_CHECKED)
-    worst = next((s for s in RED if s in states), "yes" if all(s == "yes" for s in states) else "not-checked")
+    intact = all(s in ("yes", records.RULE_BROKEN) for s in states)
+    best = "yes" if all(s == "yes" for s in states) else records.RULE_BROKEN if intact else "not-checked"
+    worst = next((s for s in RED if s in states), best)
     return records_words(comparison, store), worst
 
 

@@ -25,7 +25,7 @@ import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from onetrace_console import __version__, chips
+from onetrace_console import __version__, chips, more_of, run_href
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.checks import COULD_NOT_CHECK, REPEAT_COMMAND
 from onetrace_console.preview import label
@@ -86,6 +86,13 @@ def _envelope(run: StoredRun, store: Store, *, required: bool = True) -> dict | 
     return load_json_bounded(store.get(run.check_report).decode("utf-8"), "the check report")
 
 
+def _checker(envelope: dict | None) -> str | None:
+    """The check that ran, as "Ran as approved" names it where it has no plan row: the one the stored report names."""
+    from onetrace_console.checks import checked_by
+
+    return checked_by(envelope)
+
+
 #: The verifier's options that name a file of the reader's: shown by the file's name alone.
 EVIDENCE_OPTIONS = ("--trust", "--tsa-cert", "--tsa-root", "--decisions", "--permit-issuers", "--nested-run")
 
@@ -103,6 +110,7 @@ def shown_command(command: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def _model(run: StoredRun, store: Store, generated_at: str, folder: Path, *, require_report: bool = True):
+    from onetrace_console import decision_limit
     from onetrace_console.checks import materialise
     from onetrace_console.viewer.model import build_model
     from onetrace_console.viewer.record import read_record
@@ -114,21 +122,18 @@ def _model(run: StoredRun, store: Store, generated_at: str, folder: Path, *, req
     from dataclasses import replace
 
     #: The run's own record offered for download where a page shortens its words.
-    #: The check that ran, named on the "Ran as approved" rung where it has no
-    #: plan row. The console runs only its one pinned verifier, so it is named
-    #: from the installed distribution; a report stored under an earlier pin is named by today's.
-    from importlib.metadata import version
-
     from onetrace_console.words import record_href
 
-    checker = f"onetrace-verify {version('onetrace-verify')}"
+    envelope = _envelope(run, store, required=require_report)
+    record = read_record(folder)
     model = replace(
         build_model(
-            read_record(folder),
-            _envelope(run, store, required=require_report),
+            record,
+            envelope,
             generated_at,
             own_check=True,
-            checker=checker,
+            checker=_checker(envelope),
+            decision_export=decision_limit.export_rows(store, run.key),
         ),
         record_href=record_href(run),
     )
@@ -138,7 +143,7 @@ def _model(run: StoredRun, store: Store, generated_at: str, folder: Path, *, req
     model = replace(model, report_command=shown_command(model.report_command))
     #: The authorization rung: the run's `decisions:` rows where it declares a gated step or cites a
     #: decision, and this console's own plain words where it does neither.
-    rung = authorization_rung(run, store)
+    rung = authorization_rung(run, store, receipts=[s.data for s in record.receipts])
     model = replace(
         model,
         ladder=tuple(
@@ -169,7 +174,7 @@ def declares_authorization(run: StoredRun, store: Store) -> bool:
     return any(onedoor_panel.decisions(s["receipt"]) is not None for s in _steps(run, store))
 
 
-def authorization_rung(run: StoredRun, store: Store) -> tuple:
+def authorization_rung(run: StoredRun, store: Store, receipts: list[dict] | None = None) -> tuple:
     """(state, state key, evidence) of "Action authorized, effect confirmed". Where the run declares a
     gated step or cites a decision: the combined result of onetrace-verify's `decisions:` rows, worded
     as the verifier words them, each row that is not PASS named. Elsewhere: no records, in this
@@ -181,6 +186,11 @@ def authorization_rung(run: StoredRun, store: Store) -> tuple:
     if not declares_authorization(run, store):
         return "no-records", "rung.state.no_records", ((Text(NO_AUTHORIZATION),),)
     rows = onedoor_panel.decision_rows(_envelope(run, store, required=False))
+    if receipts is not None:
+        #: The export row onetrace-verify 0.11 can't check (non-ASCII decision rows): not checked, never a No.
+        from onetrace_console import decision_limit
+
+        rows = decision_limit.reread_rows(rows, receipts, decision_limit.export_rows(store, run.key))
     if not rows:
         return ("couldnt-check", "rung.state.couldnt_check", ((Text(AUTHORIZED_NO_ROWS),),))
     results = [str(r.get("result", "")) for r in rows]
@@ -565,7 +575,7 @@ def _compared_page(run: StoredRun, store: Store, generated_at: str, *drawn: str)
     whole = (
         f'<p data-section="run-named">{named(run.run_id, record_href(run))}</p>' if len(run.run_id) > NAME_CAP else ""
     )
-    from onetrace_console import ai_card, full_record, investigate, next_bar, run_strip, step_panel
+    from onetrace_console import ai_card, check_again, full_record, investigate, next_bar, run_strip, step_panel
     from onetrace_console.frame import rendering_public
 
     #: Under the trail: the run, what it is compared with, the picked comparison's card and how the run was stopped.
@@ -585,7 +595,11 @@ def _compared_page(run: StoredRun, store: Store, generated_at: str, *drawn: str)
         + next_bar.html(run, store, picked)
         #: Under the Next bar, what the screen doesn't draw, kept whole in one fold (`full_record`).
         + full_record.compared(
-            sealed.compared_body(*drawn), _baseline_picker(run, store) + _comparisons_of(run, store, picked)
+            sealed.compared_body(*drawn),
+            _baseline_picker(run, store)
+            + _comparisons_of(run, store, picked)
+            #: The run's checks: the newest, every earlier one kept, and on a local console the press (`check_again`).
+            + check_again.section(run, store, public=rendering_public()),
         )
     )
 
@@ -808,19 +822,33 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                 for v in (what, proof)
             )
         #: The compact head: each view's row of views in its "About this run's record"; "Proof" titled as its own.
-        from onetrace_console.run_head import as_proof, fold_views
+        from onetrace_console.run_head import ANSWER_TITLE, PROOF_TITLE, fold_views, titled
 
-        what, proof = fold_views(what), as_proof(fold_views(proof), run.run_id)
+        what, proof = fold_views(what), titled(fold_views(proof), run.run_id, PROOF_TITLE)
+        answer = titled(answer, run.run_id, ANSWER_TITLE)
         #: A record that does not hold up: on "What changed", the red finding card and the evidence table.
         from onetrace_console import red_card
 
         what = red_card.with_card(what, proof, state, raised)
         #: The sections no run screen draws, kept whole in one closed fold after what the screen draws.
-        from onetrace_console import full_record
+        from onetrace_console import full_record, record_layout
+        from onetrace_console.viewer.model import missing_stages
+        from onetrace_console.viewer.record import read_record
 
         red = state == "no"
-        what = full_record.fold(what, full_record.FOLDED + full_record.RED_FOLDED) if red else full_record.fold(what)
-        proof = full_record.fold(proof)
+        left_out = missing_stages(read_record(folder))
+        now = full_record.fold(what)
+        what = (
+            full_record.fold(what, full_record.FOLDED + full_record.RED_FOLDED)
+            if red
+            else record_layout.arrange(full_record.fold(what, full_record.FOLDED + record_layout.FOLDED), left_out)
+        )
+        whole_proof = full_record.fold(proof)
+        #: "Proof" holds the record's contents where the record does not hold up: laid out as the record page is, and
+        #: folding the same. It draws no stage as having no step there: a record that fails its check establishes neither.
+        proof = record_layout.arrange(
+            full_record.fold(proof, full_record.FOLDED + record_layout.FOLDED), () if red else left_out
+        )
         #: The answer and authorization pages' tabs into the run page, at the view that holds them.
         answer = views.retarget(answer, what, proof, CASE, views.RUN_PROOF)
         authorization_head = authorization_list.without_head_tab(
@@ -829,7 +857,7 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
         from onetrace_console import sealed, trail
 
         answer_now = incidents_block(label(answer, [run]), raised, len(every), store, up="../../")
-        proof_now = _check_names(proof, views.RUN_PROOF)
+        proof_now, whole_now = _check_names(proof, views.RUN_PROOF), _check_names(whole_proof, views.RUN_PROOF)
         return {
             ANSWER: fingerprint.seal(
                 fill_sealed(
@@ -878,7 +906,7 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
             ),
             #: What the sealed pages fixed at sealing, as it is now: the run's unsealed page (`sealed`).
             sealed.COMPARED: label(
-                _compared_page(run, store, generated_at, what, proof_now, answer_now),
+                _compared_page(run, store, generated_at, now, whole_now, answer_now),
                 [run],
             ),
             #: The run receipt, labelled like the run's other pages.
@@ -922,7 +950,7 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                 ANSWER: page,
                 CASE: page,
                 RUN_PROOF: page,
-                AUTHORIZATION: render_authorization(run, generated_at=generated_at, case=CASE),
+                AUTHORIZATION: render_authorization(run, generated_at=generated_at, case=CASE, not_read="unreadable"),
             },
             #: Could not check, whatever verdict the passed run carries -- a
             #: caller holding a raw StoredRun, not the store's reading, gets the same.
@@ -948,7 +976,7 @@ def render_execution(run: StoredRun, store: Store, *, generated_at: str) -> Rend
                 ANSWER: page,
                 CASE: page,
                 RUN_PROOF: page,
-                AUTHORIZATION: render_authorization(run, generated_at=generated_at, case=CASE),
+                AUTHORIZATION: render_authorization(run, generated_at=generated_at, case=CASE, not_read="unreadable"),
             }
     #: The trail on the run's pages that aren't sealed (its sealed ones carry theirs from sealing: `trail`).
     from onetrace_console import sealed, trail
@@ -1105,18 +1133,19 @@ def verdict_pill(run, store) -> str:
 #: Format 0.5's kinds and agents (`step_kinds`): a column after "Closed", drawn on a list where some run records a
 #: kind or an agent. A list where none does has no such column: on it, every cell would read the same.
 KINDS_COLUMN = "Kinds"
-RUN_COLUMNS = (
-    "Run",
-    "Pipeline",
-    "When it ran",
-    "Received by this console",
-    "How far it got",
-    "Closed",
-    "Records agree",
-    "Signed by a known recorder",
-    "Committed by a known time",
-    "Ran as approved",
-)
+#: Seven at most; every other field is under the row's "More" (`more_of`), in these words.
+RUN_COLUMNS = ("Run", "Pipeline", "When it ran", "How far it got", "Records agree", "Against the reference", "More")
+MORE_FIELDS = {
+    "received": "Received by this console",
+    "closed": "Closed",
+    "kinds": KINDS_COLUMN,
+    "signed": "Signed by a known recorder",
+    "anchored": "Committed by a known time",
+    "approved": "Ran as approved",
+    "changed": "What changed",
+}
+#: The runs a list holds on one page; the rest are on its further pages (`render.list_pages`).
+LIST_PAGE = 50
 #: Each reading the store keeps, as the run page's rung state (`data-state`).
 _SIGNED_STATE = {
     "yes": "yes",
@@ -1167,23 +1196,15 @@ def run_answers(run: StoredRun, store: Store) -> dict[str, str]:
 
 
 def _short_line(run: StoredRun, store: Store) -> str:
-    """The run's "What changed" line for the runs list: a row of its own under the run's, across the
-    table, holding the short answer against the run the stated rule picks; "" where that comparison
-    is not held (the run's page says why). A row, not a column: the table fills its frame at desktop
-    width already."""
+    """The run's "What changed" line for the runs list: the short answer against the run the stated rule picks; "" where
+    that comparison is not held (the run's page says why)."""
     import re as _re
 
     from onetrace_console.what_changed import NOT_COMPARED, runs_line
     from onetrace_console.words import escape
 
     said = runs_line(run, store)
-    if said == NOT_COMPARED:
-        return ""
-    line = _re.sub(r"`([^`]+)`", r"<code>\1</code>", escape(said))
-    return (
-        f'<tr class="what-changed-row" data-what-changed-of="{run.key}"><td colspan="{len(RUN_COLUMNS)}" '
-        f'data-answer="what-changed">What changed: {line}</td></tr>'
-    )
+    return "" if said == NOT_COMPARED else _re.sub(r"`([^`]+)`", r"<code>\1</code>", escape(said))
 
 
 def rung_chip(state: str) -> str:
@@ -1209,62 +1230,54 @@ def runs_table(runs: list[StoredRun], store: Store) -> str:
 
     chip = rung_chip
 
-    rows, lines, verdicts_said = [], {}, {}
+    #: Format 0.5's kinds and agents (`step_kinds`): said where some run of the list records one.
     kinds = any(step_kinds.records_any(run.kinds) for run in runs)
-    columns = RUN_COLUMNS[:6] + (KINDS_COLUMN,) + RUN_COLUMNS[6:] if kinds else RUN_COLUMNS
+    rows = []
     for run in runs:
-        lines[run.key] = _short_line(run, store)
-        verdicts_said[run.key] = verdict_pill(run, store)
-        answers = run_answers(run, store)
-        ran = ran_at(run)
+        answers, ran, verdict = run_answers(run, store), ran_at(run), verdict_pill(run, store)
         got = f"{run.delivered_stages} of {run.stage_count} declared stages" + (
             f"; {run.retries} retr{'y' if run.retries == 1 else 'ies'} recorded" if run.retries else ""
         )
+        #: The verdict's chip in its column; the reference's seal, or why there is no verdict, under "More".
+        chip_said, against = verdict.strip(), ""
+        for opening in (" <span data-verdict-seal=", ' <span class="note">'):
+            chip_said, found, after = chip_said.partition(opening)
+            against += (found + after).strip()
+        fields = {
+            "received": f'<dd class="value">{time_html(run.received_at)}</dd>',
+            #: Whether it closed and how it ended, as the run's head says it (`closing`).
+            "closed": f'<dd data-answer="closed" data-ending="{closing.state(run.ending)}">{closing.html(run.ending)}</dd>',
+            "kinds": f'<dd data-answer="kinds">{step_kinds.cell(run.kinds)}</dd>' if kinds else "",
+            **{k: f'<dd data-answer="{k}">{chip(answers[k])}</dd>' for k in ("signed", "anchored", "approved")},
+            "changed": f'<dd data-answer="what-changed" data-what-changed-of="{run.key}">{line}</dd>'
+            if (line := _short_line(run, store))
+            else "",
+        }
+        more = "".join(f"<dt>{MORE_FIELDS[k]}</dt>{v}" for k, v in fields.items() if v)
+        more += f"<dt>{RUN_COLUMNS[5]}</dt><dd>{against}</dd>" if against else ""
         rows.append(
             #: The run id capped as every page caps a record word: its whole is in its record.
             f'<tr data-run="{_named(run.run_id)}" data-key="{run.key}">'
             #: The id capped inside its link; after it, what was left out and the record offered.
-            f'<td><a href="runs/{run.key}/case.html"><span class="mono" data-words="record">'
+            f'<td><a href="runs/{run.key}/{run_href.page(store, run.key)}"><span class="mono" data-words="record">'
             f"{_named(run.run_id)}</span></a>{rest(run.run_id, record_href(run))}{badge(store, run.key)}</td>"
             f"<td>{viewer_escape(label.get(run.key, ''))}</td>"
             f'<td class="value">{time_html(ran) if ran else "not recorded"}</td>'
-            f'<td class="value">{time_html(run.received_at)}</td>'
-            f"<td>{viewer_escape(got)}{(' ' + stopped) if (stopped := declined_chip(run, store)) else ''}</td>"
-            #: Whether it closed and how it ended, as the run's head says it (`closing`).
-            f'<td data-answer="closed" data-ending="{closing.state(run.ending)}">{closing.html(run.ending)}</td>'
-            #: The kinds and agents a format 0.5 run records (`step_kinds`); empty for an earlier format.
-            + (f'<td data-answer="kinds">{step_kinds.cell(run.kinds)}</td>' if kinds else "")
-            + "".join(
-                f'<td data-answer="{k}">{chip(answers[k])}</td>'
-                for k in ("records-agree", "signed", "anchored", "approved")
-            )
-            + "</tr>"
-            #: The run's verdict against its pipeline's reference, with the reference's seal: a row of
-            #: its own across the table, as "What changed?" is, so the seal widens no column.
-            + (f'<tr data-verdict-slot="{run.key}"></tr>' if verdicts_said[run.key] else "")
-            #: "What changed?": a row of its own where the rule's comparison is held, put in after
-            #: the cells are labelled by column (it is under none), at its empty placeholder.
-            + (f'<tr data-what-changed-slot="{run.key}"></tr>' if lines[run.key] else "")
+            f'<td data-answer="how-far">{viewer_escape(got)}{(" " + stopped) if (stopped := declined_chip(run, store)) else ""}</td>'
+            f'<td data-answer="records-agree">{chip(answers["records-agree"])}</td>'
+            f'<td data-answer="verdict" data-verdict-of="{run.key}">{chip_said}</td>'
+            f'<td data-answer="more">'
+            #: A fold, not a button: a drawn page carries none.
+            + more_of.fold(f'<p class="mono">{_named(run.run_id)}</p><dl class="more">{more}</dl>')
+            + "</td></tr>"
         )
-    head = "".join(f"<th>{c}</th>" for c in columns)
+    head = "".join(f"<th>{c}</th>" for c in RUN_COLUMNS)
     table = scroll_region(
         f'<table class="timeline" data-section="runs-table"><thead><tr>{head}</tr>'
         f"</thead><tbody>{''.join(rows)}</tbody></table>",
         "The runs",
         "runs",
     )
-    for key, line in lines.items():
-        if line:
-            line = line.replace(f'colspan="{len(RUN_COLUMNS)}"', f'colspan="{len(columns)}"', 1)
-            table = table.replace(f'<tr data-what-changed-slot="{key}"></tr>', line)
-    for key, said in verdicts_said.items():
-        if said:
-            table = table.replace(
-                f'<tr data-verdict-slot="{key}"></tr>',
-                f'<tr class="verdict-row" data-verdict-of="{key}"><td colspan="{len(columns)}" '
-                f'data-answer="verdict">{said.strip()}</td></tr>',
-            )
-    #: The verdicts' references, each seal whole once under the table (`verdicts.seals_note`).
     from onetrace_console import verdicts
 
     return table + verdicts.seals_note(verdicts.seal_of(run, store) for run in runs)
@@ -1275,14 +1288,14 @@ _VIEWER_RUNS = re.compile(
 )
 
 
-def _with_runs_table(page: str, runs: list[StoredRun], store: Store) -> str:
+def _with_runs_table(page: str, runs: list[StoredRun], store: Store, links: str = "") -> str:
     """`page` with the viewer's table of runs replaced by the console's, its section and sentences
-    kept; refused if the viewer's table isn't there exactly once."""
+    kept, and `links` to the list's other pages under it; refused if the viewer's table isn't there exactly once."""
     if len(_VIEWER_RUNS.findall(page)) != 1:
         raise RuntimeError("the runs list does not carry the viewer's table exactly once")
     from onetrace_console.words import RELATIVE_TIME_SCRIPT
 
-    page = _VIEWER_RUNS.sub(lambda m: m.group(1) + runs_table(runs, store), page, count=1)
+    page = _VIEWER_RUNS.sub(lambda m: m.group(1) + runs_table(runs, store) + links, page, count=1)
     return page.replace("</main>", RELATIVE_TIME_SCRIPT + "</main>", 1) if runs else page
 
 
@@ -1318,6 +1331,19 @@ def _runs_stored(page: str, given: int, of: int, sentence: str, section: str) ->
             "the viewer's corpus sentence is not on the list exactly once, so the console's cannot replace it"
         )
     return page.replace(old, f'<p data-section="{section}">{viewer_escape(sentence)}</p>')
+
+
+#: One page of a list of several: which of its runs are here.
+PART = "This page lists runs {first} to {last} of {n}."
+
+
+def _part_said(sentence: str, part: tuple[int, int, int] | None, stored: int) -> str:
+    """The list's fixed sentence; for one page of several, which runs it lists, never that it lists every one. `stored`:
+    the runs stored, for the list of all of them."""
+    if part is None:
+        return sentence
+    said = PART.format(first=part[0], last=part[1], n=part[2])
+    return f"Runs stored: {stored}. {said}" if stored else f"{sentence} {said}"
 
 
 def locked_section() -> str:
@@ -1365,6 +1391,8 @@ def render_executions(
     rows: dict | None = None,
     every_stored: bool = False,
     filtered: bool = False,
+    part: tuple[int, int, int] | None = None,
+    links: str = "",
 ) -> str:
     """The list of stored runs. Rows are addressed by the directory they came from.
 
@@ -1382,7 +1410,8 @@ def render_executions(
     where given, holds each run's row by key across the lists of one render, so each run is
     read once however many lists hold it. `every_stored` says the list is every
     stored run, the Runs page, which says so in the fixed words; `filtered` says it
-    is a list of some of them, which says so in its own fixed words.
+    is a list of some of them, which says so in its own fixed words. `part`: (the first run's place, the last's, how many
+    the whole list holds) where this is one page of several, which it says, with `links` to the others.
     """
     from onetrace_console.unreadable import unshowable_runs_block
     from onetrace_console.viewer.page import render_executions as viewer_render_executions
@@ -1411,7 +1440,9 @@ def render_executions(
             )
         total = len(runs) if of is None else of
         if every_stored:
-            page = _runs_stored(page, len(shown), total, RUNS_STORED.format(n=len(runs)), "runs-stored")
+            page = _runs_stored(
+                page, len(shown), total, _part_said(RUNS_STORED.format(n=len(runs)), part, total), "runs-stored"
+            )
             #: The watched folder, as on the Overview: on the list of every run only.
             from onetrace_console.render import watched_section
 
@@ -1442,13 +1473,19 @@ def render_executions(
                     1,
                 )
         elif filtered:
-            page = _runs_stored(page, len(shown), total, runs_in_list(len(runs), total), "runs-in-list")
+            page = _runs_stored(
+                page,
+                len(shown),
+                total,
+                _part_said(runs_in_list(part[2] if part else len(runs), total), part, 0),
+                "runs-in-list",
+            )
     page = _plain_list_words(page, every_stored)
     #: F1: the console's own table of the runs it listed, those the viewer refused said below as
     #: before.
     if shown:
         listed = [r for r in runs if not isinstance(rows.get(r.key), tuple)]
-        page = _with_runs_table(page, listed, store)
+        page = _with_runs_table(page, listed, store, links)
     else:
         #: A list with no run in it (a count at zero): no empty table, one grey line, its sentence
         #: kept -- the Overview's zeros, folded the same way.

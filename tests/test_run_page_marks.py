@@ -245,7 +245,22 @@ def _titles(page: str) -> dict[str, str]:
 #: "Stopped by policy". No word of the record moves.
 #: Moved by the version, 1.0.1 to 1.1.0, from 6f165467daf23c67ebe2dab3d9a8c8961358776e22f567b4f597c438cf66a9d8.
 #: Measured by rendering it with the version alone set back to 1.0.1: the old digest.
-UNMARKED_R_CASE_SHA256 = "01df4d2ba38751253cc9812deb074a0ca846aa0de20db9516e9dfa1476fe6e86"
+#: Moved by the broken rule's strip (1.2), from 01df4d2ba38751253cc9812deb074a0ca846aa0de20db9516e9dfa1476fe6e86. Measured by
+#: diffing the two renderings: the page's style sheet gains `.strip.cc` and `.strip.cc .lead`, and nothing else moves.
+#: Moved by the trail's two lines and the head's tab to the run's comparisons (1.1.1), from 01df4d2ba38751253cc9812deb074a0ca846aa0de20db9516e9dfa1476fe6e86.
+#: Moved by the run's one header and the page's one sealing line (1.1.1), from 2bb33d0eb4190842550ee06c179adada74d65afaf57b606703c12caeefae612c.
+#: Moved by the run's one header and the page's one sealing line (1.1.1), from 3dd34b2d85150d58d7ebf4aa9119a94ea2fe9bb655b469aafb980db9a47b0999.
+#: Moved by the record page's layout (1.1.1), from 1c81a2492669caecb7e6fbc7767f5926c8736849acc0fb9c648438efa14c84c3.
+#: Moved by the word rung out of the evidence table's line (1.1.1), from 682c9063fd3df17565cff05b4fddd1e5d37936a52785ad20afc0e786efb38246.
+#: Moved by the merge of 1.2 with the 1.1.1 look (1.2.0.dev1), from 4b6588cb8d1b5bca07ed48f060b27abbb0c57f276843fbded92755a3612e5d54.
+#: Moved by the What changed? card's words and links (1.2), from 73c7ea39d5517b51191166b05b251732b45efeb100737b0ff11a14f2f3fae6be.
+#: Moved by the density pass sets body 14 px and titles 24 px in the page's own styles (1.2), from 13ec3274d47a378b3d68f6863c832645e584a1a5453533cfb342c6c6a7006c76.
+#: Moved by body text 15 px, as chosen, in the page's own styles (1.2), from c2941a24819a37cf657eb134305934208ffa9e2fd676bc06f95ade99f8b381f5.
+#: Moved by sidebar rows 32 px, in the page's own styles (1.2), from c8f900b0b202a7d61881cec4e91cb18356f390e7f65f931a37839d19825cbdb3.
+#: Moved by content capped at 1,120 px, in the page's own styles (1.2), from 0993c55852ddf8a4017f55d3b4319cf757077af5115efefed5d8df1c46a0b2dd.
+#: Moved by the version, 1.1.0 to 1.2.0, from fb1f0052ca3585d39ec9ce17a969415be358539d05cc05563f4121b2073b9bc0. Measured by
+#: diffing the two renderings: the page's "by onetrace-console 1.1.0" reads 1.2.0, and nothing else moves.
+UNMARKED_R_CASE_SHA256 = "cb594c2e457b5e9016ce2c01bd4fae13c50469242020d80063d3257c4da5eaa1"
 _VERIFIER_PATH = re.compile(r"\S*onetrace_verify[/\\]verify\.py")
 _FINGERPRINT = re.compile(r"<!--fingerprint-->[0-9a-f]{64}<!--/fingerprint-->")
 _VERIFIER_BLOCK = re.compile(r'(<pre data-layer="3">)(\[[A-Z][A-Z-]* *\] .*?)(</pre>)', re.S)
@@ -264,8 +279,8 @@ def _before_050(page: str) -> str:
     export leaves them out (`export_static.without_run_tools`); and 0.6.0's configuration against the
     reference run (`config_compare`), which the export keeps; and 0.9's plain line at the top of the run's head, with
     what "Not anchored" is (`views.with_plain_line`); and 1.0's "As at sealing" labels and the line saying what the
-    fingerprint covers (`sealed`), and its trail (`trail`). The hash below is then the one pinned before 0.5.0, so the rest
-    of the page is shown unchanged."""
+    fingerprint covers (`sealed`), and its trail (`trail`); and 1.2's naming of the verifier that checked the run
+    (`run_head._checked`). The hash below is then the one pinned before 0.5.0, so the rest of the page is shown unchanged."""
     import re
 
     from onetrace_console.export_static import without_run_tools
@@ -276,6 +291,8 @@ def _before_050(page: str) -> str:
     #: 1.0's trail (`trail`), and the ids it gives the sections it links to.
     page = re.sub(r'<nav class="trail" data-section="trail".*?</nav>', "", page, flags=re.S)
     page = re.sub(r'<a id="[a-z-]+" data-anchor=""></a>', "", page)
+    #: 1.2's naming of the verifier that checked the run, with the dot before it (`run_head._checked`).
+    page = re.sub(r' · <span data-checked-by="[^"]+">checked by .*?</span>(?=</p>| · )', "", page, flags=re.S)
     return re.sub(
         r'<p class="plain(?:-anchor)?" data-section="run-plain(?:-anchor)?"[^>]*>.*?</p>', "", page, flags=re.S
     )

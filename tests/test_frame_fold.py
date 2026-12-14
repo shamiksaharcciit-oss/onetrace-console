@@ -64,6 +64,12 @@ def test_the_banner_folds_to_its_own_first_sentence_its_words_unchanged(examined
     assert "frame-banner" not in _nav(False)
 
 
+def _label(item: str) -> str:
+    from onetrace_console import frame
+
+    return f'<p class="nav-label" data-frame="label">{frame.GROUPS[item]}</p>' if item in frame.GROUPS else ""
+
+
 def test_no_page_loses_a_link_or_a_word(examined):
     """The frame's links and words, read with the fold's own two buttons left out, are the frame's before it folded:
     each link once, in order, the banner and the footer whole."""
@@ -78,10 +84,12 @@ def test_no_page_loses_a_link_or_a_word(examined):
             before = (
                 '<div class="brand">onetrace</div>'
                 + (frame.banner() if public else "")
-                #: 1.0.1: the label heading the links (`frame.WORKSPACE`).
-                + f'<p class="nav-label" data-frame="label">{frame.WORKSPACE}</p>'
+                #: Each group's label before the first link it heads (`frame.GROUPS`).
                 + "".join(
-                    f'<a href="{h}"' + (' aria-current="page"' if label == "Overview" else "") + f">{label}</a>"
+                    _label(label)
+                    + f'<a href="{h}"'
+                    + (' aria-current="page"' if label == "Overview" else "")
+                    + f">{label}</a>"
                     for label, h, _ in frame.items(onedoor)
                 )
                 + frame.footer(None, public=public, setup_link=not public)
@@ -168,9 +176,8 @@ def test_in_a_browser_the_menu_folds_opens_by_pointer_and_keyboard_and_closes(tm
         '<div class="brand">onetrace</div>'
         + jump_to.top(jump_to.controls("home.html"))
         + frame.banner()
-        + f'<p class="nav-label" data-frame="label">{frame.WORKSPACE}</p>'
         + "".join(
-            f'<a href="{h}"' + (' aria-current="page"' if label == "Overview" else "") + f">{label}</a>"
+            _label(label) + f'<a href="{h}"' + (' aria-current="page"' if label == "Overview" else "") + f">{label}</a>"
             for label, h, _ in frame.items(False)
         )
         + frame.footer(None, public=True, setup_link=False)

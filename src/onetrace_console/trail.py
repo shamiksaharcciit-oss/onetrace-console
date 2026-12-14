@@ -3,23 +3,22 @@ record, decide. A bar of four numbered steps, not a wizard: every step is open f
 and the step the reader is on is shown as current. Its rules in the stylesheet aren't under the content block (`.cp`):
 on a sealed page the trail sits outside it.
 
-Each step's status is one short line, linked to the section that holds it, in words that page already says:
+Each step is two lines: its name, and one short line, a link to the page or section that holds the rest:
 
-1. **Locate the change.** On a sealed page: "The run step by step" and "Comparisons of this run". On a page that
-   isn't sealed, where the page names a held comparison (`what_changed.named`, the one "What changed?" names): "Compared with <run>:
-   <its headline>", "1 of N comparisons" linking the rest; a comparison withheld (a side whose records couldn't be
-   checked) says its integrity line and no headline, never "no recorded change". A run that contradicts its record
-   has its steps on Proof, and says so.
-2. **Inspect the model.** "Model calls recorded at <step>, <step>", each linking to its first call; or "This run
+1. **Locate the change.** Where the run is the candidate of a held comparison: how many, opening them on its Investigate page, or that the one the page names couldn't be checked. Otherwise "The run step by step". A page says
+   what was held when it was drawn: a sealed page, never drawn again, keeps it when the run is compared later. A run that
+   contradicts its record has its steps on Proof, and says so.
+2. **Inspect the model.** The step whose model call is recorded, linking to it; how many, where several; or "This run
    records no model call".
 3. **Check the record.** The integrity line's own words (`records.LABEL`), linking to it.
 4. **Decide.** The way to the run's Decide page (`decisions`); on a page that isn't sealed, where the run has a decision
-   record, first the last decision in force, as its Signed panel reads it (`signed.step_4`), linking to the panel.
+   in force, that decision, linking to its Signed panel (`signed.step_4`).
 
 A run whose record contradicts itself starts at step 3: its pages that count as step 1 mark step 3, whose line ends
 "Start here".
 
-Pages sealed before 1.0 carry no trail: they are never drawn again (`sealed`).
+Pages sealed before 1.0 carry no trail, and those sealed before 1.1.1 one of three lines and more: they are never drawn
+again (`sealed`), and the stylesheet keeps both.
 """
 
 from __future__ import annotations
@@ -27,20 +26,15 @@ from __future__ import annotations
 from onetrace_console.words import escape
 
 STEPS = ("Locate the change", "Inspect the model", "Check the record", "Decide")
-#: Each step's short fixed line, in the mockup's words (screen 03), under its name and above its own status line, which
-#: still says what the record holds: the fixed line says what the step is for, the status what this run's record says.
-LINES = ("Where runs first differ", "What the call recorded", "What it can prove", "A signed decision")
 #: Which pages count as each step, by file name: step 2's are the call pages, step 3's the record's.
 STEP_3_PAGES = ("proof.html", "receipt.html", "authorization.html", "answer.html")
 STEP_BY_STEP = "The run step by step"
-COMPARISONS = "Comparisons of this run"
-STEPS_ON_PROOF = "Steps are on Proof: this run contradicts its record"
+STEPS_ON_PROOF = "Its steps are on Proof"
 NO_MODEL_CALL = "This run records no model call"
-CALLS_AT = "Model calls recorded at "
-COMPARED_WITH = "Compared with {run}: {headline}"
-WITHHELD = "Compared with {run}: {said}; no verdict is shown"
-ONE_OF = "1 of {n} comparisons"
-ONE = "1 comparison"
+CALL_AT = "Model call at step {step}"
+CALLS_AT = "Model calls at {n} steps"
+ONE, MANY = "1 comparison", "{n} comparisons"
+WITHHELD = "Compared: {said}"
 DECIDE = "Decide what happens next"
 #: A run whose record contradicts itself starts at step 3: its pages that count as step 1 mark step 3 instead.
 START_HERE = "Start here"
@@ -69,53 +63,36 @@ def _calls(run, store) -> list[tuple[str, str]]:
 
 
 def _of_run(run, store) -> list:
-    return [c for c in store.comparisons() if run.key in (c.run_a, c.run_b)]
+    """The held comparisons the run is the candidate of, as its link reads them (`run_href`)."""
+    return [c for c in store.comparisons() if c.run_b == run.key]
 
 
-def step_1(run, store, *, sealed: bool) -> str:
-    """Step 1's line, as the trail draws it on a sealed page or on one that isn't."""
+def step_1(run, store) -> str:
+    """Step 1's line, the same on every page of the run drawn at one time."""
     from onetrace_console import records, what_changed
-    from onetrace_console.render import short_headline
     from onetrace_console.sealed import COMPARED
 
     if records.state(run, store) == records.NO:
         return f'<a href="proof.html#withheld">{escape(STEPS_ON_PROOF)}</a>'
-    base = (
-        f'<a href="case.html#graph">{escape(STEP_BY_STEP)}</a> · '
-        f'<a href="{COMPARED}#comparisons">{escape(COMPARISONS)}</a>'
-    )
-    if sealed:
-        return base
     every = _of_run(run, store)
-    #: The comparison the whole page names (`what_changed.named`): the one its header and "What changed?" name.
-    comparison = what_changed.named(run, store)
-    if comparison is None:
-        return base
-    other = store.get_run(comparison.run_a)
-    name = escape(other.run_id if other is not None else comparison.run_a[:12])
-    unchecked = records.unchecked_sides(comparison, store)
-    if unchecked:
-        said = records.LABEL[records.COULDNT]
-        line = WITHHELD.format(run=name, said=escape(said))
+    if not every:
+        return f'<a href="case.html#graph">{escape(STEP_BY_STEP)}</a>'
+    #: The comparison the whole page names (`what_changed.named`): where a side of it couldn't be checked, that is said.
+    named = what_changed.named(run, store)
+    if named is not None and records.unchecked_sides(named, store):
+        said = WITHHELD.format(said=records.LABEL[records.COULDNT])
     else:
-        headline = short_headline(comparison, store)
-        if not headline:
-            return base
-        line = COMPARED_WITH.format(run=name, headline=escape(headline))
-    count = ONE if len(every) == 1 else ONE_OF.format(n=len(every))
-    return (
-        f'<a href="../../diff/{escape(comparison.key, quote=True)}.html">{line}</a> · '
-        f'<a href="{COMPARED}#comparisons">{escape(count)}</a>'
-    )
+        said = ONE if len(every) == 1 else MANY.format(n=len(every))
+    return f'<a href="{COMPARED}#comparisons">{escape(said)}</a>'
 
 
 def step_2(run, store) -> str:
     calls = _calls(run, store)
     if not calls:
         return escape(NO_MODEL_CALL)
-    return escape(CALLS_AT) + ", ".join(
-        f'<a href="{escape(href, quote=True)}">step {escape(index)}</a>' for index, href in calls
-    )
+    steps = list(dict.fromkeys(index for index, _href in calls))
+    said = CALL_AT.format(step=steps[0]) if len(steps) == 1 else CALLS_AT.format(n=len(steps))
+    return f'<a href="{escape(calls[0][1], quote=True)}">{escape(said)}</a>'
 
 
 def step_3(run, store) -> str:
@@ -133,6 +110,14 @@ def step_4(run, store, *, sealed: bool) -> str:
     return signed.step_4(run, store, sealed=sealed)
 
 
+def _name(name: str, line: str) -> str:
+    """A step's name; "Decide" itself the way to the Decide page where its line leads to a decision made."""
+    from onetrace_console import decisions
+
+    go = f'<a href="{decisions.PAGE}">'
+    return f"{go}{escape(name)}</a>" if name == STEPS[3] and go not in line else escape(name)
+
+
 def html(run, store, page: str, *, sealed: bool) -> str:
     """The trail for one page of a run: `page` its file name, `sealed` whether that page is sealed."""
     from onetrace_console import records
@@ -141,32 +126,35 @@ def html(run, store, page: str, *, sealed: bool) -> str:
     if current == 1 and records.state(run, store) == records.NO:
         current = 3
     lines = (
-        step_1(run, store, sealed=sealed),
+        step_1(run, store),
         step_2(run, store),
         step_3(run, store),
         step_4(run, store, sealed=sealed),
     )
     items = "".join(
         f'<li data-trail-step="{n}"{" aria-current=step" if n == current else ""}><span class="trail-num">{n}</span> '
-        f'<span class="trail-txt"><span class="trail-name">{escape(name)}</span> '
-        f'<span class="trail-line">{escape(fixed)}</span> <span class="trail-status">{line}</span>'
+        f'<span class="trail-txt"><span class="trail-name">{_name(name, line)}</span> '
+        f'<span class="trail-status">{line}</span>'
         "</span></li>"
-        for n, (name, fixed, line) in enumerate(zip(STEPS, LINES, lines, strict=True), start=1)
+        for n, (name, line) in enumerate(zip(STEPS, lines, strict=True), start=1)
     )
-    return f'<nav class="trail" data-section="trail" aria-label="This run, in four steps"><ol>{items}</ol></nav>'
+    return (
+        '<nav class="trail" data-section="trail" data-lines="2" aria-label="This run, in four steps">'
+        f"<ol>{items}</ol></nav>"
+    )
 
 
 def insert(page: str, drawn: str) -> str:
-    """`page` with the trail under its run head, or under its crumbs where it has none; as it was where it has
+    """`page` with the trail under its crumbs, its run head's or its own; as it was where it has
     neither (a page that names no run in its head)."""
     import re
 
     from onetrace_console.sealed import _element
 
-    #: A compact head: the trail straight under its title block, before its "About this run's record".
-    about = re.search(r'<section data-section="run-head".*?(<details class="about-record")', page, re.S)
-    if about:
-        return page[: about.start(1)] + drawn + page[about.start(1) :]
+    #: A run's head: the trail straight under its crumbs, before its title.
+    head = re.search(r'<section data-section="run-head"[^>]*><p class="crumbs">.*?</p>', page, re.S)
+    if head:
+        return page[: head.end()] + drawn + page[head.end() :]
     for pattern, tag in (
         (r'<section data-section="run-head"', "section"),
         (r'<p class="crumbs" data-section="crumbs"', "p"),

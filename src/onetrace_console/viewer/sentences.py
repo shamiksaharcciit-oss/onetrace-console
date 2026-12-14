@@ -34,6 +34,14 @@ from __future__ import annotations
 #: The anchor rows. Key: the record or report state. Value: what the reader sees.
 TABLE: dict[str, str] = {
     "check.pass": "Checked — it holds.",
+    "check.newer_parts": "Checked, except its format {label} parts, which this console doesn't check.",
+    "rung.records.decision_limit": (
+        "Partly checked: decision rows with non-ASCII text aren't checked by this console's verifier "
+        "(onetrace-verify 0.11); onetrace 0.12 checks them."
+    ),
+    "rung.records.partly_checked": (
+        "Partly checked: written by a newer onetrace; format {labels} parts not checked by this console."
+    ),
     "check.fail": "Checked — and the record contradicts itself here: {reason}.",
     "check.not_run.originality":
         "Consistent with itself; not anchored, so it can't be shown to be the record that "
@@ -243,6 +251,14 @@ RULED: dict[str, tuple[str, str]] = {
         "This answer's trail was checked on {date} — a check of the run as a whole failed.",
         RULED_RUN_LEVEL_AND_STRIP + ", proposed and accepted as written: the strip when the only failure is "
         "run-level, so no step is named"),
+    "strip.rule_broken": (
+        "This answer's trail was checked on {date} — the record is intact, and the run broke a rule it "
+        "declared.",
+        "the run's declared rules: the wording accepted for a run that broke one, its record intact"),
+    "rung.records.rule_broken": (
+        "The record is intact. The run broke:",
+        "the run's declared rules: the wording accepted for a run that broke one, its record intact" ", followed by "
+        "each rule's name, quoted"),
     "strip.not_verified": (
         "This answer's trail was checked on {date} — it was not verified: a receipt names a "
         "format the check does not implement, so the check did not read its contents.",
@@ -623,7 +639,7 @@ PROVISIONAL: dict[str, tuple[str, str]] = {
         "`single_run_dag` says 'node', the page says 'step', the reader's word. Still unrendered and "
         "unfixtured — no delivered receipt declares `edges`"),
     "ladder.intro": (
-        "Each rung is a separate question, with its own evidence.",
+        "Each line is a separate question, with its own evidence.",
         "run ladder canvas: the sentence under the ladder's heading. Its second "
         "sentence, 'There is no single \"checks out\"', is left out: the strip above it says "
         "'every step checks out' (the verdict strip's words), and the page would contradict "
@@ -833,8 +849,10 @@ LABELS: dict[str, str] = {
     "rung.anchored": "Committed by a known time",
     "rung.state.yes": "Yes",
     "rung.state.no": "No",
+    "rung.state.rule_broken": "Rule broken",
     "rung.state.couldnt_check": "Couldn't check",
     "rung.state.not_checked": "Not checked",
+    "rung.state.partly_checked": "Partly checked",
     "rung.state.no_verdict": "No verdict recorded",
     "rung.state.not_yet": "Not yet available",
     "rung.state.unsigned": "Unsigned",
@@ -977,12 +995,16 @@ LABELS_UNRULED: dict[str, str] = {
     "rung.anchored": "run ladder canvas: rung 6's question",
     "rung.state.yes": "run ladder canvas: the state word for an established rung",
     "rung.state.no": "run ladder canvas: the state word for a rung that is not",
+    "rung.state.rule_broken": "rung 1's state word where the record holds and the run broke a rule it declared",
     "rung.state.couldnt_check":
         "run ladder canvas: the state word for a rung the check could not settle. Not drawn on "
         "the ladder; the canvas overview's own tag for that state",
     "rung.state.not_checked":
         "run ladder canvas: the state word for a rung with no evidence to read. Not drawn on the "
         "canvas; this channel's words, kept apart from \"No\" (three-outcome rule)",
+    "rung.state.partly_checked":
+        "rung 1's state word where the check held for every part this console's verifier reads and the record holds "
+        "parts it doesn't (written by a newer onetrace, or decision rows with non-ASCII text): never Yes",
     "rung.state.no_verdict":
         "the console's runs lists: \"Records agree\" for a run the check has not reached, which has "
         "no page of its own (records.py)",
@@ -1057,6 +1079,13 @@ REWORDED: dict[str, tuple[str, str, str]] = {
         "What happened, in the order the receipts give",
         "What happened, in order",
         _WHY_CHECK_COVERAGE + "the order is the receipts' own, and 0.1.2 does not check it (the settled heading)"),
+    "anchoring.would_add": (
+        "Anchored, it would read: this record existed by a stated date and hasn't changed since — it can be "
+        "checked against a timestamp anchor held outside this console.",
+        "Anchored, it would read: this record existed by a stated date and hasn't changed since — checkable "
+        "against an independent anchor.",
+        "outside-check wording: the anchor is named for what it is, a timestamp held outside this console; no "
+        "sentence claims a check by anyone outside it"),
 }
 
 

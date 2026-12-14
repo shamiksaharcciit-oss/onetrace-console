@@ -2,7 +2,8 @@
 
 A right password sets it: the account name, a random id and an expiry, with an HMAC-SHA256 tag under
 a key kept beside the accounts (`<accounts>/.device_key`, made at first start, mode 0600). It grants
-nothing on its own: only the sign-in limiter reads it, and its value is never logged. Rotating the
+nothing on its own: only the sign-in limiter reads it, and its value is never logged. The sign-in form's
+token carries a tag under the same key (`signin.new_csrf_form_token`). Rotating the
 key (`onetrace-console admin device-key rotate`) ends every device cookie; a lost key does the same,
 and an attempt with no valid cookie counts as any other does, never as an open door.
 """
@@ -16,6 +17,8 @@ import secrets
 import time
 from pathlib import Path
 
+from onetrace_console.private_files import open_private
+
 COOKIE = "onetrace_device"
 KEY_NAME = ".device_key"
 #: 90 days.
@@ -26,13 +29,13 @@ def _write_key(accounts: Path) -> None:
     accounts.mkdir(parents=True, exist_ok=True)
     path = accounts / KEY_NAME
     tmp = accounts / f"{KEY_NAME}.{os.getpid()}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    tmp.unlink(missing_ok=True)  # this process's own, left by one that stopped part way
+    fd = open_private(tmp)
     try:
         os.write(fd, (secrets.token_hex(32) + "\n").encode("ascii"))
         os.fsync(fd)
     finally:
         os.close(fd)
-    os.chmod(tmp, 0o600)
     os.replace(tmp, path)
 
 
@@ -46,13 +49,13 @@ def create_key(accounts: Path) -> bool:
     path = accounts / KEY_NAME
     text = (secrets.token_hex(32) + "\n").encode("ascii")
     tmp = accounts / f"{KEY_NAME}.{os.getpid()}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    tmp.unlink(missing_ok=True)  # this process's own, left by one that stopped part way
+    fd = open_private(tmp)
     try:
         os.write(fd, text)
         os.fsync(fd)
     finally:
         os.close(fd)
-    os.chmod(tmp, 0o600)
     try:
         os.link(tmp, path)
     except FileExistsError:
@@ -60,7 +63,7 @@ def create_key(accounts: Path) -> bool:
     except OSError:
         #: No links here: create the name exclusively and write the key into it.
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = open_private(path)
         except FileExistsError:
             return False
         try:

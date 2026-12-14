@@ -43,6 +43,7 @@ Usage:
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -68,6 +69,16 @@ def report_path() -> Path:
     return module.install_report_path()
 
 
+def without_environment(path: Path) -> None:
+    """Drop the report's `environment` block, keeping the rest as pip wrote it: the block records the build host
+    (its kernel's release and version, its platform), so with it two builds of one commit on two hosts make two
+    images. Nothing reads it: the build's identity is the packages installed, with their hashes."""
+    report = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(report, dict) and "environment" in report:
+        del report["environment"]
+        path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     dest = report_path()
     cmd = [
@@ -89,6 +100,7 @@ def main() -> int:
     if not dest.is_file():  # pragma: no cover
         print(f"pip exited 0 but wrote no report to {dest}", file=sys.stderr)
         return 1
+    without_environment(dest)
     print(f"installed; build-identity report at {dest}")
     return 0
 

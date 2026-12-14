@@ -39,7 +39,7 @@ ENDPOINT = {"kind": "endpoint", "base_url": "http://127.0.0.1:9/v1", "model": "b
 NAMES = re.compile(
     r'data-section="(?:neighbours|nearness|near-outputs)"|data-neighbours|Runs with near (?:inputs|outputs)|'
     r"Neighbours by input|"
-    r"Nearness ladder|/?neighbours/(?:setup|on|off)|embedding model you turned on",
+    r"Nearness ladder|/?neighbours/(?:setup|on|off)|embedding model neighbours runs",
     re.I,
 )
 
@@ -157,7 +157,7 @@ def _absent(monkeypatch):
 # ------------------------------------------------------------------------------ 2. the extra
 
 
-def test_the_base_install_gains_no_dependency():
+def test_the_base_install_holds_the_embedder_and_the_extra_is_an_empty_alias():
     import tomllib
 
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -166,9 +166,16 @@ def test_the_base_install_gains_no_dependency():
         "onetrace>=0.11,<0.12",
         "onetrace-verify[crypto]>=0.11,<0.12",
         "pyjwt[crypto]==2.15.1",
+        #: Explain's command with its keyring extra (1.2): the base's own, not the extra's.
+        "onetrace-explain[keyring]>=0.3.4,<0.4",
+        #: Neighbours by input's in-process embedder, installed with the console since 1.2.
+        "onnxruntime==1.31.0",
+        "tokenizers==0.23.3",
+        "numpy==2.5.4",
     ]
     assert project["optional-dependencies"] == {
-        "neighbours": ["onnxruntime==1.31.0", "tokenizers==0.23.3", "numpy==2.5.4"],
+        #: Kept, empty, so that install lines naming it still work.
+        "neighbours": [],
         #: Trace forwarding's protobuf, an extra of its own (`forwarding`).
         "otlp": ["opentelemetry-proto>=1.39,<1.46"],
         #: The store's backends and the Postgres index, each an extra of its own (`storage_s3`, `storage_azure`,
@@ -176,6 +183,8 @@ def test_the_base_install_gains_no_dependency():
         "s3": ["boto3==1.43.125"],
         "azure": ["azure-storage-blob==12.31.1", "azure-identity==1.27.0"],
         "postgres": ["psycopg[binary]==3.3.8"],
+        #: Growth approvals' checker, an extra of its own, pinned in requirements-approvals.lock.
+        "approvals": ["oneloop-verify==0.2.2"],
         #: The demo's LangGraph agent, re-recorded in an environment of its own (`tools/record_langgraph_demo.py`).
         "demo-langgraph": [
             "onetrace-auto==0.11.0",
@@ -183,9 +192,14 @@ def test_the_base_install_gains_no_dependency():
             "langgraph-checkpoint==4.3.2",
             "openai==3.58.0",
         ],
+        #: The Agent Framework runs the tests read, re-recorded in an environment of its own
+        #: (`tools/record_agent_framework_demo.py`).
+        "demo-agent-framework": ["onetrace-auto==0.11.0", "agent-framework-openai==1.18.2", "openai==3.66.0"],
     }
     base = (REPO / "requirements.lock").read_text(encoding="utf-8")
-    assert not re.search(r"^(onnxruntime|tokenizers|numpy|huggingface)", base, re.M)
+    assert all(
+        re.search(rf"^{name}==", base, re.M) for name in ("onnxruntime", "tokenizers", "numpy", "huggingface-hub")
+    )
 
 
 def test_the_extra_is_pinned_by_hash_in_its_own_lock():
@@ -453,7 +467,7 @@ def test_a_run_page_lists_its_neighbours_with_a_number_and_compare(on):
     row = re.search(r'<tr data-neighbour="([0-9a-f]{64})">(.*?)</tr>', page, re.S)
     assert row.group(1) == runs["p7-39-cold-chain-baseline"].key
     assert re.search(r'data-nearness="(embedder">[01]\.\d\d\d|record">)', row.group(2))
-    assert "suggested by an embedding model you turned on; the comparison itself is exact" in row.group(2)
+    assert "suggested by the embedding model neighbours runs; the comparison itself is exact" in row.group(2)
     assert "Compare" in row.group(2)
     #: Another configuration's run is never offered.
     other = _case(runs["p4-29-reply-30-days"], store)
@@ -661,12 +675,12 @@ def test_the_non_claims_word_for_word_on_the_setup_page_and_in_the_docs(held, mo
 
 def test_the_operator_readme_says_what_the_extra_is_and_what_it_is_not():
     """The operator README, which the export carries where the feature's doc page is left out: what the
-    extra is, how to install it, local only and off by default, the four non-claims word for word, and
-    the setup page; and the image it describes installs no extra."""
+    feature is, how it is installed, local only and on by default on this machine, the four non-claims word for word,
+    and the setup page; and the image it describes holds the packages and leaves it off."""
     from onetrace_console.neighbours import NON_CLAIMS
 
     text = (REPO / "OPERATOR_README.md").read_bytes().decode("utf-8")
-    head = "## Neighbours by input: an optional extra, local only"
+    head = "## Neighbours by input: with the console, on by default on this machine"
     assert text.count(head) == 1
     section = text.split(head, 1)[1].split("\r\n## ", 1)[0]
     for claim in NON_CLAIMS:
@@ -675,7 +689,7 @@ def test_the_operator_readme_says_what_the_extra_is_and_what_it_is_not():
         "`onetrace-console[neighbours]`",
         "python -m pip install --require-hashes -r requirements-neighbours.lock",
         "**Local only.**",
-        "**Off by default.**",
+        "**On by default on this machine.**",
         "`/neighbours/setup`",
     ):
         assert said in section, said
@@ -901,7 +915,7 @@ MODEL_FILES = os.environ.get("ONETRACE_NEIGHBOURS_MODEL_FILES", "")
 @pytest.mark.skipif(
     not MODEL_FILES,
     reason="ONETRACE_NEIGHBOURS_MODEL_FILES names no folder of the model's "
-    "files (the gate sets it; the suite never fetches them)",
+    "files (the gate sets it from tools/fetch_model_files.py; the suite never fetches them)",
 )
 def test_the_local_model_embeds_on_the_cpu(tmp_path):
     import numpy as np

@@ -39,7 +39,7 @@ class Unreadable(Unavailable):
 def _keyring():
     """keyring, and the keychain it would use; Unavailable where there is none."""
     try:
-        import keyring  # type: ignore[import-not-found]  # an optional library: no dependency file names it, and it ships no type information
+        import keyring  # type: ignore[import-not-found]  # installed with the console (onetrace-explain[keyring]); no type information
         import keyring.errors  # type: ignore[import-not-found]  # noqa: F401 - as above
     except ImportError as e:
         raise Unavailable("keyring is not installed in the Python this console runs from", type(e).__name__) from None

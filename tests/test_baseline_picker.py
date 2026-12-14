@@ -7,7 +7,8 @@
 3. Each suggestion says why it is offered, from the record.
 4. On the run's unsealed page alone: no sealed page changes.
 5. Each suggestion opens its comparison where one is held; on a local console a Compare press makes it, the
-   suggestion as run A; a public console offers no press.
+   suggestion as run A; a public console offers its plain form instead, the visitor's Compare by run id, with no
+   script.
 """
 
 from __future__ import annotations
@@ -108,7 +109,7 @@ def test_on_the_run_s_unsealed_page_alone(shared_demo, examined):
             assert 'data-section="baseline-picker"' not in p.read_text("utf-8"), p
 
 
-def test_a_held_comparison_opens_a_local_console_presses_a_public_one_does_not(demo, examined):
+def test_a_held_comparison_opens_a_local_console_presses_a_public_one_offers_its_plain_form(demo, examined):
     from onetrace_console import baseline_picker
 
     run = next(r for r in demo.runs() if baseline_picker.suggestions(r, demo)[0])
@@ -121,4 +122,5 @@ def test_a_held_comparison_opens_a_local_console_presses_a_public_one_does_not(d
             assert f'href="../../diff/{held.key}.html"' in local and f'href="../../diff/{held.key}.html"' in public
         else:
             assert f'data-compare-post="/compare?a={s.run.key}&amp;b={run.key}"' in local
-    assert "data-compare-post" not in public and "<button" not in public
+            assert f'<input type="hidden" name="a" value="{html.escape(s.run.run_id)}">' in public
+    assert "data-compare-post" not in public and "<script" not in public

@@ -55,14 +55,20 @@ host or port, and with sign-in on it must also pass the plain-HTTP refusal
 below. The container image always names one (`/etc/onetrace-console/config.json`), so it
 never runs in local mode.
 
-## Neighbours by input: an optional extra, local only
+## Neighbours by input: with the console, on by default on this machine
 
-`onetrace-console[neighbours]` adds neighbours by input to a **local** console: other runs of the same
+Since 1.2 neighbours by input is installed with the console (`onetrace-console[neighbours]` stays, empty, so
+install lines naming it still work). On a console on this machine, one listening on 127.0.0.1, it is **on by
+default**: when it first starts it fetches the default model, about 90 MB, once from huggingface.co, each file
+checked by its sha256, and then embeds on this machine, sending nothing anywhere. Without a network the fetch
+fails, `/neighbours/setup` says why, and it is tried again at the next start. Turned off, it stays off. A console
+others reach, a deployment among them, turns it on only when its operator does. It shows other runs of the same
 configuration whose kept inputs are near a run's own, and, on a comparison of two such runs, a nearness
 ladder beside the exact one. An embedding model reads the runs' kept inputs and kept outputs to do it;
 each embedding batch is recorded as a onetrace run of its own.
 
-Install it beside the console's own pins:
+`python tools/install_pinned.py` installs it with the console's own pins; `requirements-neighbours.lock` keeps
+the same pins on their own:
 
 ```
 python tools/install_pinned.py
@@ -70,10 +76,13 @@ python -m pip install --require-hashes -r requirements-neighbours.lock
 ```
 
 - **Local only.** A public console has none of it: no page, no route and no word of it, and it refuses to
-  start beside a store that holds neighbours' files. The container image installs no extra.
-- **Off by default.** Installed and off, every page is drawn exactly as without the extra. It is turned on
-  at `/neighbours/setup` on the console, by naming the embedder and confirming the words that name it;
-  turning it on and off is an admin's where sign-in is on.
+  start beside a store that holds neighbours' files. The container image holds its packages and leaves it off.
+- **On by default on this machine.** A console listening on 127.0.0.1 whose store no one has chosen for turns
+  it on by itself when it first starts, with the default model. Turned off at `/neighbours/setup`, it stays off;
+  any other embedder is named there and confirmed in the words that name it; turning it on and off is an
+  admin's where sign-in is on. A console others reach, the image's among them, turns it on only when its
+  operator does, and until then every page is drawn exactly as without it. With the environment variable
+  `ONETRACE_NEIGHBOURS_BY_DEFAULT=0` a console on this machine does not turn it on by itself either.
 - **What turning it on fetches.** With one of the two local models, that model's pinned files, once, from
   huggingface.co at the pinned revision, each checked against its pinned sha256 before it is kept. Nothing else
   is fetched, and no text leaves the machine. With an embedding endpoint you name instead, the kept inputs and
@@ -89,7 +98,7 @@ python -m pip install --require-hashes -r requirements-neighbours.lock
 What it is not, word for word as the setup page says it:
 
 - Similarity of inputs is a suggestion for which runs to compare, and a drop in the nearness ladder is a suggestion of where to look; neither is evidence of anything and neither is a verdict.
-- The embedder reads kept inputs; the console says so, and the feature is off by default.
+- The embedder reads kept inputs; the console says so. On by default, it reads them on this machine and sends them nowhere; they go to an endpoint only where you name one and confirm it.
 - Nothing about hosted embedders: none is offered.
 - No fitted threshold: the similarity is shown as a number, ordered, with no cut-off claimed to mean "the same".
 
@@ -190,7 +199,8 @@ means:
   "forwarding": {"console_url": ""},
   "tls_proxy": {"trusted": []},
   "index": {"auth": "password"},
-  "replicas": {"auth": "password"},
+  "replicas": {"auth": "password", "enabled": false},
+  "growth": {"cli_decide": false},
   "expectations_folder": "",
   "storage": {"backend": "folder", "prefix": "", "bucket": "", "region": "", "endpoint": "", "account_url": "", "container": ""},
   "tokenizers": [],
@@ -225,7 +235,7 @@ means:
 | `sign_in.rate_limit_max_attempts_per_account`, `sign_in.rate_limit_account_window_seconds` | default 100 in 3600 s: the account's ceiling, over all addresses, for attempts from browsers it has not signed in from before. `onetrace-console admin unlock <account>` clears it. |
 | `sign_in.rate_limit_max_concurrent_hashes` | a global cap (default 2) on how many password checks may be hashing (scrypt, 128 MiB each) at the same time, independent of which account or client is asking -- a request that cannot get a slot gets `503`, never queued |
 | `sign_in.public_url` | default empty: the origin your browser opens this console at, as `https://host` or `https://host:port`, where that is not the request's own scheme and `Host` -- behind your own TLS-terminating proxy. With sign-in on, a signed-in write whose `Origin` (or else `Referer`) names any other origin is refused with `403`. Anything but an origin is refused at start. |
-| `sign_in.trusted_proxies` | default empty: the proxies in front of this console, as addresses and CIDR ranges (`["127.0.0.1"]`, `["10.0.0.0/8"]`). Only where a request comes from one of them, the sign-in limit's client address is the rightmost `X-Forwarded-For` entry that is not one of them; otherwise it is the connection's own address. Empty, the header is never read. |
+| `sign_in.trusted_proxies` | default empty: the proxies in front of this console, as addresses and CIDR ranges (`["127.0.0.1"]`, `["10.0.0.0/8"]`). Only where a request comes from one of them, the sign-in limit's client address is the rightmost `X-Forwarded-For` entry that is not one of them; otherwise it is the connection's own address. An entry may carry a port (`198.51.100.1:51234`, `[2001:db8::5]:51234`), which is set aside. Empty, the header is never read. |
 | `sign_in.method` | default `local`: how people sign in, one method at a time. `local` is the console's own accounts; `oidc` is Microsoft Entra ID (`sign_in.oidc`), which turns local sign-in off. Switching back is done on the machine: edit this file and restart; `onetrace-console admin` stays the way in. A public console refuses `oidc` at start. See "Sign-in through Microsoft Entra ID". |
 | `sign_in.oidc` | read where `sign_in.method` is `oidc`: `tenant_id` and `client_id` (GUIDs, from the app registration; the issuer is derived from the tenant id, never `common` or `organizations`), exactly one client credential, `client_certificate` (a PEM file holding the certificate and its private key, preferred) or `client_secret_env` (the name of the environment variable holding the secret, never the secret itself), and `session_max_hours` (default 8). The redirect URI is `sign_in.public_url` + `/signin/oidc/callback`. |
 | `sign_in.insecure_cookie_for_local_dev` | **default `false`, and the only way to get a non-`Secure` session cookie.** Refused outright unless `host` is loopback -- it exists solely for a loopback listener sitting behind your own local, HTTPS-terminating proxy. Logged loudly at start-up when set. |
@@ -242,7 +252,8 @@ means:
 | `tracing` | empty by default: a local console's link to your own tracing tool, `{"link": "<http(s) address with {trace_id} and, optionally, {span_id}>"}`. Each recorded trace id becomes "Open in your tracing tool"; the console builds the link and never calls it. A public console shows none. |
 | `tls_proxy` | `{"trusted": []}` by default: none. `trusted` is the CIDR ranges of a TLS-terminating load balancer in front of this console (`["10.0.0.0/16"]`). Set, the console may listen on plain HTTP beyond loopback with sign-in on; it serves only requests from those ranges that say `X-Forwarded-Proto: https` and refuses any other with 403 before reading its body; its client address is the rightmost `X-Forwarded-For` entry that is not trusted; HSTS is sent; and redirects go to `sign_in.public_url`, which must then be https. A range holding every address is refused. |
 | `index` | `{"auth": "password"}` by default. How the console signs in to the Postgres index named by `ONETRACE_CONSOLE_INDEX__DSN`: `"password"`, the connection string's own, or `"entra"`, a Microsoft Entra ID token from the platform's managed identity (`AZURE_CLIENT_ID` names it), given as the password of each new connection and fetched again five minutes before it expires. With `"entra"` the connection string holds no password, the `[azure]` extra must be installed (Linux only in 1.1), and any other Azure credential in the environment is refused at start. |
-| `replicas` | `{"auth": "password"}` by default. The same, for the replicas' coordination database named by `ONETRACE_CONSOLE_REPLICAS__DSN`. |
+| `replicas` | `{"auth": "password"}` by default. The same, for the replicas' coordination database named by `ONETRACE_CONSOLE_REPLICAS__DSN`, which must be **the shared primary database, read-write**: every console instance writes there (sessions, the sign-in limit, sign-in flows, deliveries' claims, the forwarding queue, the audit log's locks, governed workflows' copies), so never a read replica; a console started on a standby refuses to start. `"enabled": true` says the console is one of several instances: with no `ONETRACE_CONSOLE_REPLICAS__DSN` it refuses to start, as it does with an `auth` other than `"password"` and no DSN. A DSN set means enabled. |
+| `growth` | `{"cli_decide": false}` by default. `cli_decide` true lets `onetrace-console admin growth decide <workflow> <request id> --as <sign-in> yes\|no` record a person's answer to a growth request from the command line, for that person, where they hold the growth-approver role for the workflow; each such answer is audited as given from the command line, with the operating-system user and host. **While it is on, anyone who can run admin commands on this console can answer for a person**, and the console says so at every start. Leave it off unless a test or an integration needs it. **The growth-approver role itself** is given and taken with `onetrace-console admin growth approvers add|remove <workflow> <sign-in>` by whoever can run admin commands on the host: that is the trust boundary, and the console can't tell who that person is in its own terms, only the operating-system user and host, which the audit records; `approvers list <workflow>` shows each holder with when they were granted it and by which user on which host |
 | `forwarding` | `{"console_url": ""}` by default: no link. `console_url` is this console's address as people open it, such as `https://onetrace.example.org` (`https://`, or `http://` only for an address on this machine, as a destination's endpoint; a path is allowed). Set, each forwarded trace's root span carries `onetrace.console_url`, the run's page under that address (`<console_url>/runs/<run key>/case.html`), so a tracing tool links back to the console. It is a pointer, never a claim: the record is checked by onetrace-verify, not by the tool that shows the link. |
 | `expectations_folder` | `""` by default: none is read. The one folder an expectations file declared after a run may be read from, on a local console's run page ("Check against an expectations file"). A file named outside it, or a link inside it that leads outside, is refused, and the refusal names this setting. A relative path is read from this file's folder. |
 | `storage` | `{"backend": "folder", ...}` by default: the store's records and objects in its folder, as always. `backend` `s3` keeps them in an S3 bucket (`bucket`, `region`, and `endpoint` for an S3-compatible server's address; the `[s3]` extra, boto3's own credential chain), `azure` in an Azure Blob container (`account_url`, `container`; the `[azure]` extra with azure-identity, the platform's identity); `prefix`, empty or ending in `/`, begins every name. Every object is checked against its digest when read, whichever backend. The folder console keeps its store in its folder. |
@@ -373,6 +384,9 @@ request, and refuses a signed-in write from any origin but that one.
 Set `sign_in.trusted_proxies` to `["127.0.0.1"]` too, and have the proxy append the client's
 address to `X-Forwarded-For` (in nginx, `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`):
 the console then counts sign-in attempts per client, not all as the proxy's one address.
+A proxy that writes the client's port too, as Azure Application Gateway does, is read the same way.
+On an AWS Application Load Balancer keep `routing.http.xff_header_processing.mode` at `append`, its
+default: `preserve` passes on what the client wrote, and `remove` leaves no address to count by.
 
 Every flag here is load-bearing, not decoration:
 
@@ -942,7 +956,10 @@ locally against files already on disk; none of them opens a network connection, 
 `--network none` above is the proof that nothing could even if something tried to.
 A console that signs people in through Entra ID needs those calls, so it can't run with `--network none`.
 
-The image includes neither onetrace-explain nor the `[neighbours]` extra: both Dockerfiles
-install `requirements.lock` alone, which pins neither. So Explain and neighbours by input, the
-console's three network calls you choose, are not in the image.
+The image includes onetrace-explain, with its keyring extra, and neighbours by input's embedder:
+both Dockerfiles install `requirements.lock` alone, which pins both. Explain sends nothing until
+you choose a model and turn it on in Set up Explain; a console reached at an address other than
+127.0.0.1 or localhost shows no key form there, and its key is set on the server by its operator,
+in the variable `key_env` names. A console in the image is one others reach, so neighbours by input
+never fetches its model or embeds by itself: it is on by default only on 127.0.0.1.
 

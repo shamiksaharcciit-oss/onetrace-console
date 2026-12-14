@@ -1,0 +1,403 @@
+{
+ "1.1.1: All counts in cards, each under the question its counts answer": {
+  "home.html + counts.html": {
+   "new": [
+    "By incident rule",
+    "By pipeline",
+    "Do the records agree?",
+    "Every count is of the 4 runs stored.",
+    "Is every declared stage recorded?",
+    "What needs a look"
+   ]
+  }
+ },
+ "1.1.1: Proof folds The case and Where it changed, as the record page does": {
+  "run[forged]/case.html + run[forged]/proof.html": {
+   "new": [
+    "The case",
+    "Where it changed"
+   ]
+  },
+  "run[held-b]/case.html + run[held-b]/proof.html": {
+   "new": [
+    "The case",
+    "Where it changed"
+   ]
+  },
+  "run[preview]/case.html + run[preview]/proof.html": {
+   "new": [
+    "The case",
+    "Where it changed"
+   ]
+  }
+ },
+ "1.1.1: a runs list in seven columns, each run's other fields under More": {
+  "executions-all.html": {
+   "new": [
+    "Against the reference",
+    "More",
+    "dag-r37-r",
+    "nb2-base",
+    "nb2-cand"
+   ]
+  },
+  "executions-contradicts.html": {
+   "new": [
+    "Against the reference",
+    "More"
+   ]
+  },
+  "executions-most-recent.html": {
+   "new": [
+    "Against the reference",
+    "More",
+    "dag-r37-r",
+    "nb2-base",
+    "nb2-cand"
+   ]
+  },
+  "executions-needs-attention.html": {
+   "new": [
+    "Against the reference",
+    "More",
+    "nb2-cand"
+   ]
+  },
+  "executions-not-checked.html": {
+   "new": [
+    "Against the reference",
+    "More"
+   ]
+  },
+  "executions-nothing-missing.html": {
+   "new": [
+    "Against the reference",
+    "More",
+    "dag-r37-r",
+    "nb2-base",
+    "nb2-cand"
+   ]
+  },
+  "executions-pipeline-p1.html": {
+   "new": [
+    "Against the reference",
+    "More",
+    "dag-r37-r"
+   ]
+  },
+  "executions-pipeline-p2.html": {
+   "new": [
+    "Against the reference",
+    "More",
+    "nb2-base",
+    "nb2-cand"
+   ]
+  },
+  "executions-records-agree.html": {
+   "new": [
+    "Against the reference",
+    "More"
+   ]
+  },
+  "executions-run-id-reused.html": {
+   "new": [
+    "Against the reference",
+    "More",
+    "nb2-cand"
+   ]
+  }
+ },
+ "1.1.1: each step of the trail is its name and one short line; the run's comparisons are a tab of its head": {
+  "run[forged]/answer.html": {
+   "new": [
+    "1 Locate the change Its steps are on Proof",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Contradicts its record · Start here",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[forged]/authorization.html": {
+   "new": [
+    "1 Locate the change Its steps are on Proof",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Contradicts its record · Start here",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[forged]/case.html + run[forged]/proof.html": {
+   "new": [
+    "1 Locate the change Its steps are on Proof",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Contradicts its record · Start here",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[held-a]/answer.html": {
+   "new": [
+    "1 Locate the change The run step by step",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Records agree",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[held-a]/authorization.html": {
+   "new": [
+    "1 Locate the change The run step by step",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Records agree",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[held-a]/case.html + run[held-a]/proof.html": {
+   "new": [
+    "1 Locate the change The run step by step",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Records agree",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[held-b]/answer.html": {
+   "new": [
+    "1 Locate the change Its steps are on Proof",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Contradicts its record · Start here",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[held-b]/authorization.html": {
+   "new": [
+    "1 Locate the change Its steps are on Proof",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Contradicts its record · Start here",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[held-b]/case.html + run[held-b]/proof.html": {
+   "new": [
+    "1 Locate the change Its steps are on Proof",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Contradicts its record · Start here",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[preview]/case.html + run[preview]/proof.html": {
+   "new": [
+    "1 Locate the change The run step by step",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Couldn't check",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[r11]/answer.html": {
+   "new": [
+    "1 Locate the change The run step by step",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Not checked",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[r11]/authorization.html": {
+   "new": [
+    "1 Locate the change The run step by step",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Not checked",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  },
+  "run[r11]/case.html + run[r11]/proof.html": {
+   "new": [
+    "1 Locate the change The run step by step",
+    "2 Inspect the model This run records no model call",
+    "3 Check the record Not checked",
+    "4 Decide Decide what happens next",
+    "Graph Table Inputs & outputs Receipt Comparisons of this run Choose as run A"
+   ]
+  }
+ },
+ "1.1.1: one run header: the trail under the crumbs, when the run ran over its title, when the page was sealed once": {
+  "run[forged]/answer.html": {
+   "new": [
+    "As it is now",
+    "Runs / P2 / nb2-cand / Where this answer came from"
+   ]
+  },
+  "run[forged]/authorization.html": {
+   "new": [
+    "Run · ran <time>"
+   ]
+  },
+  "run[forged]/case.html + run[forged]/proof.html": {
+   "new": [
+    "As it is now",
+    "Run · ran <time>"
+   ]
+  },
+  "run[held-a]/answer.html": {
+   "new": [
+    "As it is now",
+    "Runs / P2 / nb2-base / Where this answer came from"
+   ]
+  },
+  "run[held-a]/authorization.html": {
+   "new": [
+    "Run · ran <time>"
+   ]
+  },
+  "run[held-a]/case.html + run[held-a]/proof.html": {
+   "new": [
+    "As it is now",
+    "Run · ran <time>"
+   ]
+  },
+  "run[held-b]/answer.html": {
+   "new": [
+    "As it is now",
+    "Runs / P2 / nb2-cand / Where this answer came from"
+   ]
+  },
+  "run[held-b]/authorization.html": {
+   "new": [
+    "Run · ran <time>"
+   ]
+  },
+  "run[held-b]/case.html + run[held-b]/proof.html": {
+   "new": [
+    "As it is now",
+    "Run · ran <time>"
+   ]
+  },
+  "run[preview]/case.html + run[preview]/proof.html": {
+   "new": [
+    "As it is now",
+    "Run · ran <time>"
+   ]
+  },
+  "run[r11]/answer.html": {
+   "new": [
+    "As it is now",
+    "Runs / P1 / dag-r37-r / Where this answer came from"
+   ]
+  },
+  "run[r11]/authorization.html": {
+   "new": [
+    "Run · ran <time>"
+   ]
+  },
+  "run[r11]/case.html + run[r11]/proof.html": {
+   "new": [
+    "As it is now",
+    "Run · ran <time>"
+   ]
+  }
+ },
+ "1.1.1: the Overview leads with four short cards and the runs needing attention; its other sections are folded under them": {
+  "home.html + counts.html": {
+   "new": [
+    "1 of 4 runs whose records agree.",
+    "2 contradict · 1 not checked",
+    "3 of 4 runs need attention.",
+    "4",
+    "All · 3Contradicts itself · 2Not checked · 1",
+    "Contradicts itself",
+    "Each run once, by its first reason.",
+    "First reason",
+    "How they are ordered",
+    "In 2 pipelines",
+    "Investigate",
+    "More about these runs",
+    "Open",
+    "Open the record",
+    "Recent runs · 4 of 4",
+    "Run",
+    "Runs needing attention · 3 of 4 runs",
+    "Runs stored",
+    "See the list below",
+    "Show them",
+    "Signed",
+    "Stopped by a step",
+    "The runs needing attention",
+    "Unsigned",
+    "Verdicts by day received",
+    "What the evidence establishes · 4 runs",
+    "dag-r37-rreceived <time>",
+    "nb2-candreceived <time>"
+   ]
+  }
+ },
+ "1.1.1: the evidence table's line says line, not rung": {
+  "home.html + counts.html": {
+   "gone": [
+    "Each rung is a separate question, with its own evidence."
+   ],
+   "new": [
+    "Each line is a separate question, with its own evidence."
+   ]
+  },
+  "run[forged]/case.html + run[forged]/proof.html": {
+   "gone": [
+    "Each rung is a separate question, with its own evidence."
+   ],
+   "new": [
+    "Each line is a separate question, with its own evidence."
+   ]
+  },
+  "run[held-a]/case.html + run[held-a]/proof.html": {
+   "gone": [
+    "Each rung is a separate question, with its own evidence."
+   ],
+   "new": [
+    "Each line is a separate question, with its own evidence."
+   ]
+  },
+  "run[held-b]/case.html + run[held-b]/proof.html": {
+   "gone": [
+    "Each rung is a separate question, with its own evidence."
+   ],
+   "new": [
+    "Each line is a separate question, with its own evidence."
+   ]
+  },
+  "run[preview]/case.html + run[preview]/proof.html": {
+   "gone": [
+    "Each rung is a separate question, with its own evidence."
+   ],
+   "new": [
+    "Each line is a separate question, with its own evidence."
+   ]
+  },
+  "run[r11]/case.html + run[r11]/proof.html": {
+   "gone": [
+    "Each rung is a separate question, with its own evidence."
+   ],
+   "new": [
+    "Each line is a separate question, with its own evidence."
+   ]
+  }
+ },
+ "1.1.1: the record page folds The case and Where it changed, each fold named by its heading": {
+  "run[held-a]/case.html + run[held-a]/proof.html": {
+   "new": [
+    "The case",
+    "Where it changed"
+   ]
+  },
+  "run[r11]/case.html + run[r11]/proof.html": {
+   "new": [
+    "The case",
+    "Where it changed"
+   ]
+  }
+ }
+}

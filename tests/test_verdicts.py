@@ -139,8 +139,8 @@ def test_the_runs_list_shows_each_run_s_word(local, examined):
     pills = {
         keys[k]: f"{w} {at}".strip()
         for k, w, at in re.findall(
-            r'<tr class="verdict-row" data-verdict-of="([0-9a-f]+)"><td colspan="\d+" '
-            r'data-answer="verdict"><span class="pill neu" data-verdict-word="[^"]+"[^>]*>([^<]+)</span>'
+            r'data-answer="verdict" data-verdict-of="([0-9a-f]+)">'
+            r'<span class="pill neu" data-verdict-word="[^"]+"[^>]*>([^<]+)</span>'
             r'(?: <span class="at" data-verdict-at>([^<]*)</span>)?',
             page,
         )
@@ -156,7 +156,7 @@ def test_the_runs_list_shows_each_run_s_word(local, examined):
     seals = {
         keys[k]: s
         for k, s in re.findall(
-            r'<tr class="verdict-row" data-verdict-of="([0-9a-f]+)">.*?'
+            r'data-verdict-of="([0-9a-f]+)">(?:(?!</tr>).)*?'
             r'<span data-verdict-seal="([^"]+)">against the reference '
             r'<span class="mono">sha256:[0-9a-f]{12}…</span>',
             page,
@@ -312,7 +312,7 @@ def test_a_run_whose_own_records_could_not_be_checked_gets_no_verdict_word(tmp_p
         every = render_all(store, generated_at=GENERATED_AT)
     section = _section(page, "verdict")
     listed = next(v for k, v in every.items() if k.startswith("executions") and 'data-section="runs-stored"' in v)
-    row = re.search(rf'<tr class="verdict-row" data-verdict-of="{runs["b"].key}">.*?</tr>', listed, re.S).group(0)
+    row = re.search(rf'data-verdict-of="{runs["b"].key}">.*?</tr>', listed, re.S).group(0)
     examined(1, "unchecked run")
     assert ran.count("verdict") == 2, ran
     unchecked = re.search(r'<p data-verdict="unchecked">(.*?)</p>', section)

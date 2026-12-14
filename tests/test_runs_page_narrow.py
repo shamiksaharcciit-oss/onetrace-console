@@ -31,7 +31,7 @@ with sync_playwright() as p:
         page.set_content(html)
         out[str(width)] = page.evaluate('''() => { const rows = [...document.querySelectorAll('table[data-section=runs-page] tbody tr:not(.more-row)')];
           return {rows: rows.length, tallest: Math.max(...rows.map(r => r.getBoundingClientRect().height)),
-            links: rows.filter(r => r.querySelector('a[href*="case.html"]')).length,
+            links: rows.filter(r => r.querySelector('a[href*="case.html"],a[href*="compared.html"]')).length,
             steps_shown: rows.filter(r => { const c = r.querySelector('[data-answer=steps]'); return c && c.getBoundingClientRect().height > 0 }).length,
             page: [document.documentElement.scrollWidth, document.documentElement.clientWidth]} }''')
         page.close()

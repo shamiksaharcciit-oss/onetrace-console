@@ -46,10 +46,18 @@ class Facts:
     head: dict | None = None
     head_location: str = ""
     unrecorded: list[dict] = field(default_factory=list)
+    #: Governed workflows registered while the approvals extra is missing: the line start-up says, with the fix.
+    growth_unchecked: str = ""
 
 
 def gather(
-    store_root, config, *, audit_log=None, refused_sources: int = 0, refused_writes: list[dict] | None = None
+    store_root,
+    config,
+    *,
+    coordination=None,
+    audit_log=None,
+    refused_sources: int = 0,
+    refused_writes: list[dict] | None = None,
 ) -> Facts:
     """The facts, read from `<store_root>/scim/`, the audit log (the console's own, `audit_log`, where given) and the
     configuration."""
@@ -94,7 +102,17 @@ def gather(
         head=head,
         head_location=str(log.head_location) if log is not None else "",
         unrecorded=unrecorded,
+        growth_unchecked=_growth_unchecked(store_root, coordination),
     )
+
+
+def _growth_unchecked(store_root, coordination) -> str:
+    from onetrace_console.growth_api import registered_without_checker
+
+    try:
+        return registered_without_checker(store_root=store_root, coordination=coordination) or ""
+    except Exception:  # noqa: BLE001 - the shared database out of reach is the readiness probe's to say
+        return ""
 
 
 def _banners(f: Facts) -> str:
@@ -113,6 +131,8 @@ def _banners(f: Facts) -> str:
             f"{len(f.unrecorded)} action(s) not recorded since {escape(since)}. Each removal of access was applied; "
             "every other action was refused. The next append that succeeds records them by kind and count.</p>"
         )
+    if f.growth_unchecked:
+        out.append(f'<p class="notice" data-admin="approvals-not-installed">{escape(f.growth_unchecked)}</p>')
     return "".join(out)
 
 

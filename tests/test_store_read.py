@@ -3,7 +3,7 @@
 Each answer is checked against the records by another route: the receipts' own `config_digest`, the
 model-call records as the run page reads them (`model_call.files_value`), and the run page's own
 neighbour suggestions. A store whose run index is a format the interface does not read, or that has
-none, is refused with the reason; neighbours are refused where the extra is not installed or not on.
+none, is refused with the reason; neighbours are refused where their packages are missing or they are not on.
 Asking writes nothing. Each rule has its own sabotage.
 """
 
@@ -127,10 +127,10 @@ def test_neighbours_are_refused_where_the_extra_is_absent_or_off(held, monkeypat
     reader = store_read.open_store(_indexed(store))
     key = runs["p7-39-cold-chain-baseline"].key
     examined(2, "refusals: off, and absent")
-    with pytest.raises(store_read.Refused, match="not turned on" if neighbours.installed() else "not installed"):
+    with pytest.raises(store_read.Refused, match="not turned on" if neighbours.installed() else "packages are missing"):
         reader.neighbours(key)
     _absent(monkeypatch)
-    with pytest.raises(store_read.Refused, match="not installed"):
+    with pytest.raises(store_read.Refused, match="packages are missing"):
         reader.neighbours(key)
 
 

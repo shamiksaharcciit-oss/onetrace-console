@@ -173,7 +173,8 @@ def test_the_headline_card_points_to_where_noise_moves_the_first_difference(fres
     assert not POINTER.findall(_page(store, held)), "no line where no field is marked"
     noise.add(store, _pipeline(store), "read_invoice", "read_at")
     page = _page(store, held)
-    card = re.search(r'<section class="first-card".*?</section>', page, re.S).group(0)
+    #: The first difference's card: where the two runs took different steps, the step lists' card comes before it.
+    card = re.search(r'<section class="first-card" data-first="step".*?</section>', page, re.S).group(0)
     lines = POINTER.findall(card)
     assert len(lines) == 1, "one line on the headline card"
     line = lines[0]
@@ -226,7 +227,8 @@ def test_a_pair_whose_only_differences_are_noise_fields_says_so_and_is_never_cal
     with store.reading():
         page = render_diff(c, store, generated_at="2026-11-19T00:00:00Z")
     assert _first_card_stage(page) == "read_invoice", "the headline states the record's first difference"
-    card = re.search(r'<section class="first-card".*?</section>', page, re.S).group(0)
+    #: The first difference's card: where the two runs took different steps, the step lists' card comes before it.
+    card = re.search(r'<section class="first-card" data-first="step".*?</section>', page, re.S).group(0)
     lines = POINTER.findall(card)
     assert len(lines) == 1, "one line on the headline card"
     line = lines[0]

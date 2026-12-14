@@ -146,5 +146,5 @@ def test_a_re_run_stopped_before_a_write_says_so_on_its_row(held, examined):
     page = runs_page.body(index, {"page": "all"}, public=False)
     row = re.search(rf'<tr data-run="[^"]*" data-key="{runs["A03-rerun-stopped-labelled"].key}">.*?</tr>', page, re.S)
     examined(1, "stopped re-run")
-    closed = re.search(r'<td [^>]*data-answer="closed"[^>]*>(.*?)</td>', row.group(0), re.S).group(1)
+    closed = re.search(r'<dd data-answer="closed"[^>]*>(.*?)</dd>', row.group(0), re.S).group(1)
     assert "re-run stopped before b: effect write (declared on the stage)" in unescape(re.sub(r"<[^>]+>", "", closed))

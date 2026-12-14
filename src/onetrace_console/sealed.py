@@ -150,6 +150,7 @@ AS_AT = (
     "changed",
     "expectations-after",
     "called-by",
+    "started-by",
     "parent-run",
     "origin",
     "incidents-raised",
@@ -207,6 +208,7 @@ AS_AT_NAMES = {
     "changed": "Where it changed",
     "expectations-after": "Expectations declared after the run",
     "called-by": "Called by",
+    "started-by": "Started by",
     "parent-run": "The run that started it",
     "origin": "Where it came from",
     "incidents-raised": "Incidents raised",
@@ -269,13 +271,25 @@ def as_at(page: str, sealed_at: str, *, once: bool = False) -> str:
 
     line = escape(AS_AT_LINE).replace("{at}", time_html(sealed_at), 1)
     found = _found(page)
+    if not found:
+        return page
+    #: The page says when it was sealed once, under its title; each section then carries the way to its current state
+    #: alone. A page with no run head says it at each section, as before.
+    once_in = re.compile(
+        r'<section data-section="run-head"[^>]*>.*?(?=<p class="stages"|<details class="about-record")', re.S
+    )
+    headed = once_in.search(page) is not None
     for name, start, _end in reversed(found[:1] if once else found):
-        label = (
-            f'<p class="as-at" data-as-at="{name}">{line} '
-            f'<a href="{COMPARED}#as-at-{name}">{escape(AS_AT_LINK)}</a></p>'
+        go = f'<a href="{COMPARED}#as-at-{name}">{escape(AS_AT_LINK)}</a>'
+        page = (
+            page[:start] + f'<p class="as-at" data-as-at="{name}">{go if headed else f"{line} {go}"}</p>' + page[start:]
         )
-        page = page[:start] + label + page[start:]
-    return page
+    #: Found again: a label before the head moves it.
+    head = once_in.search(page)
+    if head is None:
+        return page
+    whole = f'<p class="sealed-line">{line} <a href="{COMPARED}">{escape(AS_AT_LINK)}</a></p>'
+    return page[: head.end()] + whole + page[head.end() :]
 
 
 def compared_body(*pages: str) -> str:

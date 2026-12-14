@@ -612,3 +612,8 @@ def pytest_runtest_makereport(item, call):
 
     outcome = yield
     held_to_record(item.nodeid, outcome.get_result())
+
+
+#: The suite's consoles never fetch neighbours' model by themselves: tests/test_neighbours_default.py turns the default
+#: back on where it tests it.
+os.environ["ONETRACE_NEIGHBOURS_BY_DEFAULT"] = "0"

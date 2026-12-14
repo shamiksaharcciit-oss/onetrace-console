@@ -8,6 +8,7 @@ restart clearing attempt counters is an acceptable, deliberate reset, not a gap.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections import deque
@@ -172,18 +173,32 @@ def in_ranges(address: str, ranges: list[str]) -> bool:
     return _trusted(str(mapped or ip), [ipaddress.ip_network(r, strict=False) for r in ranges])
 
 
+#: An `X-Forwarded-For` entry with a port, or an IPv6 address in brackets, with a port or without.
+_WITH_PORT = re.compile(r"(?:\[(?P<six>[^\[\]]*:[^\[\]]*)\]|(?P<four>[0-9.]+)(?=:))(?::(?P<port>[0-9]{1,5}))?")
+
+
+def _address_of(entry: str) -> str:
+    """The address an `X-Forwarded-For` entry names: itself, or what stands before its port. An entry in no such form is
+    returned as it is, which is then no address."""
+    m = _WITH_PORT.fullmatch(entry)
+    if m is None or int(m["port"] or 0) > 65535:
+        return entry
+    return m["six"] or m["four"]
+
+
 def client_address(peer: str, forwarded: list[str], trusted_proxies: list[str]) -> str:
     """The client address a sign-in limit counts: the connection's peer, unless the peer is one of
     `trusted_proxies` (addresses and CIDR ranges). Then the rightmost `X-Forwarded-For` entry (over
     every such header, in order) that is not a trusted proxy; where every entry is one, the leftmost;
     where that entry is not an address, or there is none, the peer. A client can write the left of
-    the header but not what the trusted proxies append to its right."""
+    the header but not what the trusted proxies append to its right. An entry may carry a port, which is set aside
+    (`_address_of`): Azure Application Gateway always writes one."""
     import ipaddress
 
     networks = [ipaddress.ip_network(t, strict=False) for t in trusted_proxies]
     if not networks or not _trusted(peer, networks):
         return peer
-    entries = [e.strip() for h in forwarded for e in h.split(",") if e.strip()]
+    entries = [_address_of(e.strip()) for h in forwarded for e in h.split(",") if e.strip()]
     if not entries:
         return peer
     for entry in reversed(entries):

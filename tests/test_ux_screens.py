@@ -166,11 +166,11 @@ def incident_page_problems(page: str, runs: int) -> list[str]:
     """The Incidents page, where the Overview's incident count is kept: every rule it builds is a row of the one card
     the rules that raised nothing share, reading "0 of" the runs stored, and no rule has a card of its own."""
     from onetrace_console.incident_pages import QUIET_HEAD
-    from onetrace_console.incidents import RULES
+    from onetrace_console.incidents import SHOWN_RULES
 
     lines = page.splitlines()
     out = []
-    for rule in RULES:
+    for rule in SHOWN_RULES:
         if not any(line.startswith(f"{rule.id} · ") and line.endswith(f" 0 of {runs}") for line in lines):
             out.append(f"{rule.id}: not 0 of {runs}")
     if lines.count(QUIET_HEAD) != 1 or any(re.match(rf"I-[A-Z-]+ — \d+ runs? of {runs}$", line) for line in lines):
@@ -480,7 +480,7 @@ def test_times_are_short_where_space_is_tight_and_whole_in_tables(demo, examined
         return unescape(re.sub(r"<[^>]+>", " ", html))
 
     home = (root / "pages" / "home.html").read_text(encoding="utf-8")
-    attention = plain(re.search(r'<section data-section="needs-attention">(.*?)</section>', home, re.S).group(1))
+    attention = plain(re.search(r'<section data-section="needs-attention"[^>]*>(.*?)</section>', home, re.S).group(1))
     receipt = plain((root / "pages" / "runs" / keys["query-day1"] / "receipt.html").read_text(encoding="utf-8"))
     examined(2, "pages with times")
     assert SHORT_TIME.search(attention) and not ISO_TIME.search(attention), attention

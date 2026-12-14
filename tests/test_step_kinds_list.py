@@ -50,19 +50,19 @@ def _cells(store, runs) -> dict[str, str]:
     out = {}
     for name, run in runs.items():
         row = re.search(rf'<tr [^>]*data-key="{run.key}">.*?</tr>', table, re.S).group(0)
-        cell = re.search(r'<td[^>]*data-answer="kinds"[^>]*>(.*?)</td>', row, re.S).group(1)
+        cell = re.search(r'<dd data-answer="kinds"[^>]*>(.*?)</dd>', row, re.S).group(1)
         out[name] = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", cell)).split())
     return out
 
 
-def test_the_runs_list_has_a_kinds_column_read_from_each_run_s_record(stored, examined):
+def test_the_runs_list_says_each_run_s_kinds_read_from_its_record(stored, examined):
     from onetrace_console.pages import KINDS_COLUMN, runs_table
 
     store, runs = stored
     cells = _cells(store, runs)
-    heads = re.findall(r"<th>([^<]*)</th>", runs_table([store.get_run(r.key) for r in runs.values()], store))
+    table = runs_table([store.get_run(r.key) for r in runs.values()], store)
     examined(len(cells), "runs in the list")
-    assert heads[heads.index("Closed") + 1] == KINDS_COLUMN
+    assert table.count(f"<dt>{KINDS_COLUMN}</dt>") == len(cells)
     assert cells["kept"] == cells["not-kept"] == KEPT
     assert cells["older"] == ""
     #: The vector's decision step records a kind the verifier fails ('tool'): left out, and the other seven kept.

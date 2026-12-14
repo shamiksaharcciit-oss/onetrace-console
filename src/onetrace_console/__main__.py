@@ -434,6 +434,10 @@ def _admin(argv: list[str]) -> int:
         return _admin_sessions(argv[1:])
     if argv[:1] == ["unlock"]:
         return _admin_unlock(argv[1:])
+    if argv[:1] == ["growth"]:
+        return _admin_growth(argv[1:])
+    if argv[:1] == ["pseudonyms"]:
+        return _admin_pseudonyms(argv[1:])
     if argv[:1] == ["device-key"]:
         return _admin_device_key(argv[1:])
     if len(argv) != 2 or argv[0] != "create":
@@ -469,6 +473,315 @@ def _admin(argv: list[str]) -> int:
         print(f"refusing: {e}", file=sys.stderr)
         return 1
     print(f"created account {username!r}")
+    return 0
+
+
+PSEUDONYMS_USAGE = (
+    "usage: onetrace-console admin pseudonyms find <sign-in id> | names <pseudonym>... | erase <pseudonym>"
+)
+
+
+def _admin_pseudonyms(argv: list[str]) -> int:
+    """`onetrace-console admin pseudonyms find <sign-in id>`, `names <pseudonym>...` and `erase <pseudonym>`: the
+    mapping of the people who answer growth requests (`pseudonyms`). Each read and each erasure is audited, actor
+    `cli`; with the audit log off, each is refused, as the mapping is read only where the read is recorded."""
+    from pathlib import Path
+
+    from onetrace_console.audit import CLI, AuditRefused
+    from onetrace_console.pseudonyms import mapping as pseudonym_mapping
+
+    verb = argv[0] if argv else ""
+    if verb not in ("find", "names", "erase") or len(argv) < 2 or (verb != "names" and len(argv) != 2):
+        print(PSEUDONYMS_USAGE, file=sys.stderr)
+        return 2
+    config = _config_or_none(writes=verb == "erase")
+    if config is None:
+        return 1
+    on = _cli_audit(config)
+    if on is None:
+        return 1
+    if not on.on:
+        print(
+            "refusing: the audit log is off, and the mapping is read or erased only where that is recorded\n"
+            "fix: turn the audit log on (audit.enabled) and run this again.",
+            file=sys.stderr,
+        )
+        return 1
+    from onetrace_console.serve import coordination_for
+
+    coordination, refused = coordination_for(config, folder_mode=False)
+    if refused is not None:
+        print(f"refusing: {refused[0]}\nfix: {refused[1]}", file=sys.stderr)
+        return 1
+    mapping = pseudonym_mapping(Path(config.store_root).resolve(), on, coordination)
+    try:
+        if verb == "find":
+            found = mapping.find(argv[1], viewer=CLI)
+            if found is None:
+                print(f"refusing: this console holds no pseudonym for {argv[1]!r}", file=sys.stderr)
+                return 1
+            print(found)
+        elif verb == "names":
+            for principal, name in mapping.names(argv[1:], viewer=CLI, admin=True).items():
+                print(f"{principal}\t{name}")
+        elif mapping.erase(argv[1], actor=CLI):
+            print(f"erased: {argv[1]} now names no one on this console")
+        else:
+            print(f"refusing: this console holds no row for {argv[1]!r}", file=sys.stderr)
+            return 1
+    except AuditRefused as e:
+        print(f"refusing: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+GROWTH_USAGE = (
+    "usage: onetrace-console admin growth add <workflow> --inputs <file>\n"
+    "       onetrace-console admin growth approvers add|remove <workflow> <sign-in>\n"
+    "       onetrace-console admin growth approvers list <workflow>\n"
+    "       onetrace-console admin growth decide <workflow> <request id> --as <sign-in> yes|no [--note <text>]"
+)
+REPLICAS_DSN_NAME = "ONETRACE_CONSOLE_REPLICAS__DSN"
+
+
+def _admin_growth(argv: list[str]) -> int:
+    """`onetrace-console admin growth add <workflow> --inputs <file>`: register a governed workflow with the replay
+    inputs `python -m oneloop replay-inputs` derived from its policy (`growth_copy`). A new workflow's first token is
+    printed once, and kept only as its sha256; for a workflow already registered, the new inputs are taken only where
+    its whole copy replays under them. Audited either way; refused with the audit log off, and refused, touching
+    nothing, without the approvals extra."""
+    from pathlib import Path
+
+    from onetrace_console.audit import CLI, AuditRefused
+    from onetrace_console.bounded_json import load_json_bounded
+    from onetrace_console.growth_copy import GrowthError, GrowthUnavailable
+
+    if argv[:1] == ["approvers"]:
+        return _admin_growth_approvers(argv[1:])
+    if argv[:1] == ["decide"]:
+        return _admin_growth_decide(argv[1:])
+    if len(argv) != 4 or argv[0] != "add" or argv[2] != "--inputs":
+        print(GROWTH_USAGE, file=sys.stderr)
+        return 2
+    config = _config_or_none(writes=True)
+    if config is None:
+        return 1
+    on = _cli_audit(config)
+    if on is None:
+        return 1
+    if not on.on:
+        print(
+            "refusing: the audit log is off, and a workflow is registered only where that is recorded\n"
+            "fix: turn the audit log on (audit.enabled) and run this again.",
+            file=sys.stderr,
+        )
+        return 1
+    #: The store the growth API reads: the shared database where replicas are on (`coordination_for`, as `serve`
+    #: decides it), the store folder where they aren't. Never the folder while the API reads the database.
+    from onetrace_console import pg_auth
+    from onetrace_console.growth_api import _unavailable, store_for
+    from onetrace_console.serve import coordination_for
+
+    coordination, refused = coordination_for(config, folder_mode=False)
+    if refused is not None:
+        print(f"refusing: {refused[0]}\nfix: {refused[1]}", file=sys.stderr)
+        return 1
+    if coordination is not None:
+        try:
+            pg_auth.start(config)
+        except pg_auth.EntraRefused as e:
+            print(f"refusing: {e}", file=sys.stderr)
+            return 1
+    try:
+        inputs = load_json_bounded(Path(argv[3]).read_text(encoding="utf-8"), f"the replay inputs {argv[3]}")
+        workflow = store_for(argv[1], store_root=Path(config.store_root).resolve(), coordination=coordination, audit=on)
+        token = workflow.register(inputs, actor=CLI)
+    except GrowthUnavailable as e:
+        print(f"refusing: {e}", file=sys.stderr)
+        return 1
+    except OSError as e:
+        from onetrace_console.oserror import said
+
+        print(f"refusing: the replay inputs can't be read: {said(e)}", file=sys.stderr)
+        return 1
+    except (GrowthError, AuditRefused, ValueError) as e:
+        print(f"refusing: {e}", file=sys.stderr)
+        return 1
+    except Exception as e:
+        if coordination is None or not _unavailable(e):
+            raise
+        print(
+            "refusing: the database the console's instances share is out of reach, and a workflow is registered there"
+            f" while replicas are on\nfix: check {REPLICAS_DSN_NAME} and that the database is up, then run this again.",
+            file=sys.stderr,
+        )
+        return 1
+    if token is None:
+        print(f"{argv[1]}: new replay inputs taken; the whole copy replays under them; its token is unchanged")
+    else:
+        print(f"{argv[1]}: registered. Its token, shown this once and kept only as its sha256:\n{token}")
+    return 0
+
+
+def _growth_setup():
+    """What every admin growth command needs: the configuration (refused where public), the audit log (on), and the
+    store the growth API reads, as `add` takes it. `(config, audit, coordination)`, or the exit code once the refusal
+    is printed."""
+    config = _config_or_none(writes=True)
+    if config is None:
+        return 1
+    on = _cli_audit(config)
+    if on is None:
+        return 1
+    if not on.on:
+        print(
+            "refusing: the audit log is off, and growth approvals are recorded only where that is recorded\n"
+            "fix: turn the audit log on (audit.enabled) and run this again.",
+            file=sys.stderr,
+        )
+        return 1
+    from onetrace_console import pg_auth
+    from onetrace_console.serve import coordination_for
+
+    coordination, refused = coordination_for(config, folder_mode=False)
+    if refused is not None:
+        print(f"refusing: {refused[0]}\nfix: {refused[1]}", file=sys.stderr)
+        return 1
+    if coordination is not None:
+        try:
+            pg_auth.start(config)
+        except pg_auth.EntraRefused as e:
+            print(f"refusing: {e}", file=sys.stderr)
+            return 1
+    return config, on, coordination
+
+
+def _from_command_line() -> dict:
+    """How a command-line action is said in its audit entry: the operating-system user and host running it."""
+    import getpass
+    import socket
+
+    try:
+        user = getpass.getuser()
+    except (KeyError, OSError):
+        user = "unknown"
+    return {"via": "command line", "os_user": user, "host": socket.gethostname()}
+
+
+def _admin_growth_approvers(argv: list[str]) -> int:
+    """`admin growth approvers add|remove <workflow> <sign-in>`: give or take the growth-approver role for one
+    workflow, the person kept by their pseudonym; `list <workflow>`: the pseudonyms holding it. Audited."""
+    from pathlib import Path
+
+    from onetrace_console.audit import CLI, AuditRefused
+    from onetrace_console.growth_api import store_for
+    from onetrace_console.growth_copy import GrowthError
+    from onetrace_console.pseudonyms import mapping
+
+    shapes = {"add": 3, "remove": 3, "list": 2}
+    if not argv or argv[0] not in shapes or len(argv) != shapes[argv[0]]:
+        print(GROWTH_USAGE, file=sys.stderr)
+        return 2
+    got = _growth_setup()
+    if isinstance(got, int):
+        return got
+    config, on, coordination = got
+    root = Path(config.store_root).resolve()
+    try:
+        copy = store_for(argv[1], store_root=root, coordination=coordination, audit=on)
+        if argv[0] == "list":
+            for principal, granted in _grants(on, argv[1], copy.approvers()):
+                print(f"{principal}  {granted}")
+            return 0
+        person = mapping(root, on, coordination).of(argv[2])
+        changed = copy.set_approver(person, holds=argv[0] == "add", actor=CLI, detail=_from_command_line())
+    except (GrowthError, AuditRefused, ValueError) as e:
+        print(f"refusing: {e}", file=sys.stderr)
+        return 1
+    what = "holds" if argv[0] == "add" else "no longer holds"
+    print(f"{argv[1]}: {person} {what} the growth-approver role{'' if changed else ' (unchanged)'}")
+    return 0
+
+
+def _grants(on, workflow: str, holders: list[str]) -> list[tuple[str, str]]:
+    """For each person holding the role, when they were granted it and by which operating-system user on which host,
+    from the audit's latest grant of it to them: the console can't say who that was in its own terms, only where."""
+    entries = on.log.entries() if getattr(on, "log", None) is not None else []
+    out = []
+    for principal in holders:
+        last = None
+        for e in entries:
+            d = e.get("detail") or {}
+            if (
+                e.get("object") == workflow
+                and e.get("event") == "growth.approver_added"
+                and d.get("person") == principal
+            ):
+                if d.get("changed", True):
+                    last = e
+        if last is None:
+            out.append((principal, "granted: not in the audit log"))
+        else:
+            d = last.get("detail") or {}
+            out.append((principal, f"granted {last.get('at', '?')} by {d.get('os_user', '?')} on {d.get('host', '?')}"))
+    return out
+
+
+def _admin_growth_decide(argv: list[str]) -> int:
+    """`admin growth decide <workflow> <request id> --as <sign-in> yes|no [--note <text>]`: a person's answer to a
+    waiting request, given from the command line for them. Refused unless `growth.cli_decide` is on and the person
+    holds the growth-approver role for the workflow; recorded through the copy's own decision with that person's
+    whole ratifier string, and audited as given from the command line, by which user on which host, for whom."""
+    from pathlib import Path
+
+    from onetrace_console.audit import CLI, AuditRefused
+    from onetrace_console.growth_api import store_for
+    from onetrace_console.growth_copy import GrowthError
+    from onetrace_console.pseudonyms import mapping
+
+    note = ""
+    if len(argv) == 7 and argv[5] == "--note":
+        argv, note = argv[:5], argv[6]
+    if len(argv) != 5 or argv[2] != "--as" or argv[4] not in ("yes", "no"):
+        print(GROWTH_USAGE, file=sys.stderr)
+        return 2
+    workflow, request_id, sign_in, answer = argv[0], argv[1], argv[3], argv[4] == "yes"
+    got = _growth_setup()
+    if isinstance(got, int):
+        return got
+    config, on, coordination = got
+    if not (config.growth or {}).get("cli_decide"):
+        print(
+            "refusing: growth.cli_decide is off, so no answer is given from the command line\n"
+            "fix: set growth.cli_decide to true (while it is on, anyone who can run admin commands can answer for a"
+            " person), or answer on the console's page",
+            file=sys.stderr,
+        )
+        return 1
+    root = Path(config.store_root).resolve()
+    try:
+        copy = store_for(workflow, store_root=root, coordination=coordination, audit=on)
+        person = mapping(root, on, coordination).of(sign_in)
+        if person not in copy.approvers():
+            print(
+                f"refusing: {sign_in} doesn't hold the growth-approver role for {workflow}\n"
+                f"fix: onetrace-console admin growth approvers add {workflow} <sign-in>",
+                file=sys.stderr,
+            )
+            return 1
+        decision = copy.decide(
+            request_id,
+            ratifier=person,
+            yes=answer,
+            shown={"record_digest": "", "evidence_digest": ""},
+            actor=CLI,
+            note=note,
+            audit_extra={**_from_command_line(), "for": person},
+        )
+    except (GrowthError, AuditRefused, ValueError) as e:
+        print(f"refusing: {e}", file=sys.stderr)
+        return 1
+    print(f"{workflow}: {request_id} {'approved' if answer else 'declined'} for {person}, order {decision['order']}")
     return 0
 
 
@@ -564,7 +877,13 @@ def _admin_device_key(argv: list[str]) -> int:
     config = _config_or_none(writes=True)
     if config is None:
         return 1
-    rotate_key(Path(config.store_root).resolve() / ACCOUNTS_DIRNAME)
+    from onetrace_console.private_files import TooOpen
+
+    try:
+        rotate_key(Path(config.store_root).resolve() / ACCOUNTS_DIRNAME)
+    except TooOpen as e:
+        print(str(e), file=sys.stderr)
+        return 1
     print("rotated the device key: every device cookie has ended, and each browser signs in as a new one")
     return 0
 
@@ -585,8 +904,15 @@ def _init_store(argv: list[str]) -> int:
     if not store.is_dir():
         print(f"refusing: {store} is not a folder; init-store writes into an existing store folder", file=sys.stderr)
         return 1
+    from onetrace_console.private_files import TooOpen
+
     accounts = store / ACCOUNTS_DIRNAME
-    if not create_key(accounts):
+    try:
+        made = create_key(accounts)
+    except TooOpen as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    if not made:
         held = "" if read_key(accounts) is not None else f" ({accounts / KEY_NAME} can't be read as a key)"
         print(f"refusing: {store} already holds a device key{held}; it is kept as it is", file=sys.stderr)
         return 1

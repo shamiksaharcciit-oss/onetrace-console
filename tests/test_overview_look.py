@@ -30,17 +30,16 @@ def test_the_overview_is_board_1_s_layout(ten_runs, examined):
     main = home[home.index("<main>") : home.index("</main>")]
     assert '<div class="cp">' in main and main.count('class="cp"') == 1
     cards = re.findall(r'<div data-card="([^"]+)">', _section(home, "cards"))
-    assert cards == ["pipelines", "runs", "records-agree", "need-attention"]
-    panels = re.search(r'<div class="panels">(.*?)</div>\s*<section data-section="recent-runs"', home, re.S)
-    assert panels, "no panels row before the recent runs"
-    inside = re.findall(r'<section data-section="([^"]+)"', panels.group(1))
-    assert inside == ["evidence", "needs-attention"], inside
+    assert cards == ["need-attention", "records-agree", "runs", "stopped"]
+    #: The worklist follows the cards; every other section is whole in its own fold under one heading.
+    folded = re.findall(r'<details class="record-part" data-part="([^"]+)">', home)
+    assert folded == ["pipeline-cards", "evidence", "recent-runs", "by-day"], folded
     order = re.findall(
         r'data-section="(cards|evidence|needs-attention|recent-runs|pipelines|'
         r'by-day|all-counts)"',
         home,
     )
-    assert order == ["cards", "evidence", "needs-attention", "recent-runs", "by-day", "all-counts"], order
+    assert order == ["cards", "needs-attention", "evidence", "recent-runs", "by-day", "all-counts"], order
     examined(len(order), "Overview blocks placed")
 
 
@@ -66,17 +65,18 @@ def test_each_card_leads_with_one_short_line_and_keeps_its_denominator(ten_runs,
     total, found = len(store.runs()), len(pipelines(store))
     unit = "run" if total == 1 else "runs"
     expected = {
-        "pipelines": f"{found} pipeline{'' if found == 1 else 's'}",
-        "runs": f"{total} {unit} stored",
-        "records-agree": f"{len(by['records-agree'].runs)} of {total} {unit} whose records agree",
-        "need-attention": f"{len(needs_attention(store))} of {total} {unit} need attention",
+        "need-attention": f"{len(needs_attention(store))} of {total}",
+        "records-agree": f"{len(by['records-agree'].runs)} of {total}",
+        "runs": f"{total}",
+        "stopped": f"{by['stopped-by-a-step'].count} of {total}",
     }
     #: What each lead used to say beyond its count: now in the card's muted lines, as it was.
     kept = {
-        "runs": f"in {found} pipeline{'' if found == 1 else 's'}",
-        "records-agree": "the check held, with the run's output files present",
-        "pipelines": "one card each below",
-        "need-attention": ATTENTION_RULE,
+        "runs": f"In {found} pipeline{'' if found == 1 else 's'}",
+        "records-agree": f"{len(by['records-agree'].runs)} of {total} {unit} whose records agree. "
+        "Records agree: the check held, with the run's output files present",
+        "stopped": f"{by['stopped-by-a-step'].count} of {total} ",
+        "need-attention": f"{len(needs_attention(store))} of {total} {unit} need attention. {ATTENTION_RULE}",
     }
     assert set(leads) == set(expected)
     for name, lead in leads.items():
@@ -88,7 +88,7 @@ def test_each_card_leads_with_one_short_line_and_keeps_its_denominator(ten_runs,
         assert said == expected[name], (name, said)
         assert len(said) <= 32, f"{name}'s lead is not one short line: {said!r}"
         card = re.search(rf'<div data-card="{name}">(.*?)</div>', home, re.S).group(1)
-        muted = " ".join(unescape(re.sub(r"<[^>]+>", "", m)) for m in re.findall(r"<p>(.*?)</p>", card, re.S))
+        muted = " ".join(unescape(re.sub(r"<[^>]+>", "", m)) for m in re.findall(r"<p\b[^>]*>(.*?)</p>", card, re.S))
         assert kept[name] in muted, (name, muted)
 
 
@@ -113,16 +113,13 @@ def test_each_pill_s_colour_comes_from_the_state_it_stands_for(ten_runs, examine
     assert ATTENTION_TONE["missing-stage"] == "bad"
     assert BASELINE_TONE["couldnt-check"] != BASELINE_TONE["changed"]
     assert ATTENTION_TONE["not-checked"] == "cc"
-    items = re.findall(r'<li data-attention="([^"]+)">(.*?)</li>', _section(home, "needs-attention"), re.S)
+    items = re.findall(r'<tr data-attention="([^"]+)"[^>]*>(.*?)</tr>', _section(home, "needs-attention"), re.S)
     assert items, "the fixture needs a run needing attention"
     from onetrace_console import chips
 
     for kind, html in items:
         #: The kind's words as the table's chip, in the kind's tone, what qualifies it beside the chip.
-        assert html.startswith("<span>" + chips.said(ATTENTION_WORDS[kind], tone=ATTENTION_TONE[kind]) + " · "), (
-            kind,
-            html,
-        )
+        assert ">" + chips.said(ATTENTION_WORDS[kind], tone=ATTENTION_TONE[kind]) + "</td>" in html, (kind, html)
     rows = dict(re.findall(r'<tr data-recent="([^"]+)">(.*?)</tr>', home, re.S))
     from onetrace_console import tones
 
@@ -150,7 +147,13 @@ def test_the_all_counts_page_is_one_link_from_the_overview_and_carries_every_cou
     page = pages[COUNTS]
     assert "<h1>All counts</h1>" in page and '<div class="cp">' in page
     slugs = re.findall(r'<li data-tally="([^"]+)">', page)
-    assert slugs == [t.slug for t in tallies(store) + incident_tallies(store)]
+    #: Each count once, under its card's question; each row reads as the count's own sentence, whole.
+    counted = tallies(store) + incident_tallies(store)
+    assert sorted(slugs) == sorted(t.slug for t in counted)
+    for t in counted:
+        row = re.search(rf'<li data-tally="{re.escape(t.slug)}"><a href="([^"]+)"[^>]*>(.*?)</a>', page, re.S)
+        assert row and row.group(1) == t.href, t.slug
+        assert unescape(re.sub(r"<[^>]+>", "", row.group(2))) == t.sentence, t.slug
 
 
 def test_the_console_page_rules_reach_only_the_pages_that_carry_cp():
@@ -251,9 +254,9 @@ def test_a_needs_attention_item_keeps_its_run_name_on_a_line_and_puts_its_time_u
 
     css = stylesheet().decode("utf-8")
     rules = (
-        r"\.cp \[data-attention\]\{flex-wrap:wrap\}",
-        r"\.cp \[data-attention\]>span:first-child\{flex:1 1 16em;min-width:0\}",
-        r"\.cp \[data-attention\]>\.value\{margin-left:auto\}",
+        r"\.cp li\[data-attention\]\{flex-wrap:wrap\}",
+        r"\.cp li\[data-attention\]>span:first-child\{flex:1 1 16em;min-width:0\}",
+        r"\.cp li\[data-attention\]>\.value\{margin-left:auto\}",
     )
     examined(len(rules), "rules")
     assert all(re.search(r, css) for r in rules), [r for r in rules if not re.search(r, css)]

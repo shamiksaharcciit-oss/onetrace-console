@@ -174,6 +174,9 @@ with sync_playwright() as p:
     page.wait_for_function("() => (document.querySelector('#always-stop [data-status]') || {}).textContent")
     out["stayed"] = page.evaluate("() => window.__stay === 1")
     out["scroll moved"] = abs(page.evaluate("() => window.scrollY") - before)
+    out["status height"] = page.evaluate(
+        "() => Math.ceil(document.querySelector('#always-stop [data-status]').getBoundingClientRect().height)"
+    )
     out["status"] = page.evaluate("() => document.querySelector('#always-stop [data-status]').textContent")
     out["live"] = page.evaluate("() => document.querySelector('#always-stop [data-status]').getAttribute('aria-live')")
     out["focus"] = page.evaluate("() => document.activeElement && document.activeElement.value")
@@ -204,7 +207,9 @@ def test_in_a_browser_a_save_updates_its_section_in_place_and_without_script_ope
     assert done.returncode == 0, done.stderr[-3000:]
     got = json.loads(done.stdout)
     examined(len(got), "browser readings")
-    assert got["stayed"] is True and got["scroll moved"] <= 2, got
+    #: No reload and no jump: the page stays where it was, or, where the section sits near the page's end and the
+    #: page cannot scroll further, moves by no more than the status line it brings into view.
+    assert got["stayed"] is True and got["scroll moved"] <= max(2, got["status height"] + 2), got
     assert got["status"] == ALWAYS_STOP_ON and got["live"] == "polite" and got["ticked"] is True, got
     assert got["focus"] == "always-stop", got
     assert got["script off url"].endswith("/explain/setup#always-stop"), got

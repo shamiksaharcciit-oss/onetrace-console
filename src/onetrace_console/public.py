@@ -28,15 +28,17 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from onetrace_console import install_from
+
 #: The answer to every write. Plain words: what this is, and where to go instead.
 REFUSAL = (
     "This is a read-only demo of onetrace-console. Nothing can be uploaded or changed "
-    "here. Install it to try your own runs: pip install onetrace-console."
+    "here. Install it to try your own runs: " + install_from.line() + "."
 )
 
 #: The banner every page carries in public mode, in the release's own wording.
 BANNER = "A read-only demo of onetrace-console. Install it:"
-BANNER_COMMAND = "pip install onetrace-console"
+BANNER_COMMAND = install_from.line()
 #: What the demo's runs are: said on every page, as the README says it. The count is of what the build serves, its
 #: run folders (`served`), and the builder's own pipeline list only where no build is named; never a typed word.
 BANNER_RUNS = (
@@ -177,8 +179,10 @@ def content_security_policy(*, local: bool = False) -> str:
     from onetrace_console.benchmark_script import BENCHMARK_SCRIPT
     from onetrace_console.busy_script import BUSY_SCRIPT
     from onetrace_console.compare_script import COMPARE_SCRIPT
+    from onetrace_console.compare_with_script import COMPARE_WITH_SCRIPT
     from onetrace_console.expectations_script import EXPECTATIONS_SCRIPT
     from onetrace_console.explain_script import EXPLAIN_SCRIPT
+    from onetrace_console.notice_script import NOTICE_SCRIPT
     from onetrace_console.run_lock_script import LOAD_NOT_CLOSED_SCRIPT
     from onetrace_console.token_script import TOKEN_SCRIPT
 
@@ -192,10 +196,12 @@ def content_security_policy(*, local: bool = False) -> str:
             (
                 EXPLAIN_SCRIPT,
                 COMPARE_SCRIPT,
+                COMPARE_WITH_SCRIPT,
                 BENCHMARK_SCRIPT,
                 EXPECTATIONS_SCRIPT,
                 TOKEN_SCRIPT,
                 LOAD_NOT_CLOSED_SCRIPT,
+                NOTICE_SCRIPT,
                 BUSY_SCRIPT,
             )
             if local

@@ -19,6 +19,7 @@ show". A receipt in an earlier format gets nothing.
 
 from __future__ import annotations
 
+from onetrace_console import chips
 from onetrace_console.step_kinds import _fail_block, _line, failed, holds_members, prose
 from onetrace_console.words import escape
 
@@ -48,8 +49,8 @@ def _rec(text: str) -> str:
 
 
 def _commit(commit: str) -> str:
-    if commit.startswith("not observed"):
-        return _rec(commit)
+    if (unseen := chips.not_observed(commit)) is not None:
+        return unseen
     if len(commit) <= SHORT:
         return _rec(commit)
     return f"<details data-code-commit><summary>{_rec(commit[:SHORT])}</summary>{_rec(commit)}</details>"

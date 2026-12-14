@@ -160,8 +160,45 @@ def using(progress):
         _CURRENT.pop()
 
 
+#: A stop asked for while a phase runs (`demo_stop`): checked after each step, in the main flow, never in a handler.
+_STOP: list = []
+
+
+class Stopped(Exception):
+    """A stop was asked for: raised by a phase's step, after the step is counted."""
+
+
+def current_stop():
+    """The stop event of the work in hand (`stopping`), or None where nothing can be stopped."""
+    return _STOP[-1] if _STOP else None
+
+
+def stop_here(stop) -> None:
+    """Between two items of long work: `Stopped` where `stop` (an event, or None for work no one stops) is set."""
+    if stop is not None and stop.is_set():
+        raise Stopped()
+
+
+@contextlib.contextmanager
+def stopping(event):
+    """`with stopping(event):` -- each step of the phases inside ends the work there once `event` is set."""
+    _STOP.append(event)
+    try:
+        yield
+    finally:
+        _STOP.pop()
+
+
+@contextlib.contextmanager
 def phase(name: str, total: int, *, done=None):
-    return current().phase(name, total, done=done)
+    with current().phase(name, total, done=done) as step:
+
+        def checked(n: int = 1) -> None:
+            step(n)
+            if _STOP and _STOP[-1].is_set():
+                raise Stopped()
+
+        yield checked
 
 
 def say(line: str) -> None:

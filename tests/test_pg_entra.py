@@ -93,7 +93,7 @@ def test_by_default_both_connections_sign_in_by_password_as_before(monkeypatch, 
     monkeypatch.setattr(
         psycopg, "connect", lambda dsn, **kw: connected.append({"dsn": dsn, **kw}) or contextlib.nullcontext()
     )
-    assert Config().index == {"auth": "password"} and Config().replicas == {"auth": "password"}
+    assert Config().index == {"auth": "password"} and Config().replicas == {"auth": "password", "enabled": False}
     pg_auth.use(Config())
     pg_auth.connect("index", "postgresql://u:pw@h/db", connect_timeout=5)
     examined(1, "a connection by password")
@@ -231,4 +231,4 @@ def test_the_setting_comes_from_the_environment_as_the_deploys_give_it(monkeypat
     monkeypatch.setenv("ONETRACE_CONSOLE_REPLICAS__AUTH", "entra")
     examined(1, "the two variables")
     config = load_from_env()
-    assert config.index == {"auth": "entra"} and config.replicas == {"auth": "entra"}
+    assert config.index == {"auth": "entra"} and config.replicas == {"auth": "entra", "enabled": False}

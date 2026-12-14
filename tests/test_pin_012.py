@@ -159,10 +159,12 @@ ACCEPTED_HASHES = {
 def test_the_lock_pins_exactly_the_0_11_0_wheels(examined):
     entries = lock_entries()
     examined(2, "pins checked against PyPI's sha256")
-    from tests.test_pins import CRYPTO_PINS, PYJWT_LOCK_KEY
+    from tests.test_pins import CRYPTO_PINS, EXPLAIN_PINS, NEIGHBOURS_LOCK, PYJWT_LOCK_KEY
+    from tests.test_pins import lock_entries as pins_of
 
-    #: The crypto extra's five, from PyPI, are held by tests/test_signed_run.py; PyJWT by tests/test_pins.py.
-    held = CRYPTO_PINS | {PYJWT_LOCK_KEY}
+    #: The crypto extra's five, from PyPI, are held by tests/test_signed_run.py; PyJWT, onetrace-explain with its
+    #: keyring extra, and neighbours by input's by tests/test_pins.py.
+    held = CRYPTO_PINS | {PYJWT_LOCK_KEY} | EXPLAIN_PINS | set(pins_of(NEIGHBOURS_LOCK))
     assert set(entries) - held == {"onetrace==0.11.0", "onetrace-verify==0.11.0"} and held <= set(entries), entries
     assert {k: v for k, v in entries.items() if k not in held} == {
         "onetrace==0.11.0": RELEASE_0_11_0["onetrace-0.11.0-py3-none-any.whl"],

@@ -55,7 +55,8 @@ def test_sabotage_a_dropped_chain_link_is_caught_by_verify_chain(tmp_path, exami
     log2 = AccessLog(tmp_path / "access_log", max_segment_bytes=1_000_000)
     ok, detail = log2.verify_chain()
     assert not ok, "a dropped chain link was not caught"
-    assert "entry 1" in detail
+    #: Named by its segment and line (the second entry, line 2), as every place the check stops is.
+    assert f"{segment.name}: line 2" in detail, detail
 
 
 def test_rotation_carries_the_chain_across_segments(tmp_path, examined):

@@ -11,5 +11,7 @@ include tests/keychain.py
 include tests/otlp_receiver.py
 include tests/path_rules.py
 include tests/pg_cluster.py
+include tests/rule_rows.py
 include tests/storage_conformance.py
+include tests/whole_list.py
 include tests/token_level_runs.py

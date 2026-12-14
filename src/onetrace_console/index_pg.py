@@ -8,6 +8,10 @@ nothing here is imported by the folder console.
   read the store (`arrivals` past the sequence it started at), points `onetrace_index_live` at it and drops the old
   one. A reader sees the old index or the new, never half.
 - **`index_arrival`** indexes a run just written to the store into the live generation, and adds it to `arrivals`.
+- **The journal** (`onetrace_index_changes`), beside the generations: every change the console indexes (an arrival, a
+  comparison, a run moved) is added to it in the change's own transaction, a built index or none. A rebuild's swap
+  reads it, and where anything changed since the rebuild began, takes the whole store again under its lock, so a
+  change made while it ran (a first build's too) is never lost.
 - **`check`** reads every record and every row and names each difference (`index_rows.differences`).
 
 The index is never evidence: every row names its record by sha256, and the index can always be rebuilt.
@@ -26,6 +30,8 @@ from onetrace_console.bounded_json import load_json_bounded
 
 #: The table naming the live generation: one row, its schema and generation.
 LIVE = "onetrace_index_live"
+#: The journal of changes indexed (`_journal`): what a rebuild's swap reads.
+JOURNAL = "onetrace_index_changes"
 
 
 #: The lock a rebuild holds from its first step to its swap: a session's, as a rebuild spans several transactions.
@@ -70,6 +76,20 @@ def live(conn) -> tuple[str, int] | None:
 def _ensure_live(conn) -> None:
     with conn.cursor() as cur:
         cur.execute(f"CREATE TABLE IF NOT EXISTS {LIVE} (schema text NOT NULL, generation bigint NOT NULL)")
+        cur.execute(
+            f"CREATE TABLE IF NOT EXISTS {JOURNAL} (sequence bigserial PRIMARY KEY, kind text NOT NULL, "
+            "key text NOT NULL, other text NOT NULL DEFAULT '')"
+        )
+
+
+def _journal(cur, kind: str, key: str, other: str = "") -> None:
+    """A change the console indexes, kept in the journal in the change's own transaction."""
+    cur.execute(f"INSERT INTO {JOURNAL} (kind, key, other) VALUES (%s, %s, %s)", (kind, key, other))
+
+
+def _journal_at(cur) -> int:
+    cur.execute(f"SELECT coalesce(max(sequence), 0) FROM {JOURNAL}")
+    return int(cur.fetchone()[0])
 
 
 def _insert(cur, schema: str, rows: index_rows.Rows) -> None:
@@ -126,6 +146,8 @@ def rebuild(conn, store, *, store_prefix: str = "", between=None) -> tuple[str, 
         _ensure_live(conn)
         conn.commit()
         with conn.cursor() as cur:
+            #: Before the store is read: every change journalled after this is taken again at the swap.
+            journal_start = _journal_at(cur)
             before = live(conn)
             start = 0
             if before is not None:
@@ -160,6 +182,25 @@ def rebuild(conn, store, *, store_prefix: str = "", between=None) -> tuple[str, 
                     f"INSERT INTO {_ident(schema)}.arrivals (run_key, received_at) "
                     f"SELECT run_key, received_at FROM {_ident(before[0])}.arrivals ORDER BY sequence"
                 )
+            #: Anything journalled while the store was read (a comparison, a run moved, an arrival, during a first
+            #: build too): the whole store taken again, under this lock, so the new generation holds it.
+            cur.execute(f"SELECT kind, key FROM {JOURNAL} WHERE sequence > %s ORDER BY sequence", (journal_start,))
+            changed = cur.fetchall()
+            if changed:
+                again = index_rows.derive(store)
+                for table in index_rows.TABLES:
+                    cur.execute(f"DELETE FROM {_ident(schema)}.{table}")
+                _insert(cur, schema, again)
+                cur.execute(f"UPDATE {_ident(schema)}.index_meta SET built_from = %s", (again.count(),))
+                if before is None:
+                    for kind, key in changed:
+                        run = store.get_run(key) if kind == "arrival" else None
+                        if run is not None:
+                            cur.execute(
+                                f"INSERT INTO {_ident(schema)}.arrivals (run_key, received_at) VALUES (%s, %s)",
+                                (key, run.received_at),
+                            )
+            cur.execute(f"DELETE FROM {JOURNAL} WHERE sequence <= %s", (_journal_at(cur),))
             cur.execute(f"DELETE FROM {LIVE}")
             cur.execute(f"INSERT INTO {LIVE} VALUES (%s, %s)", (schema, generation))
             if before is not None and before[0] != schema:
@@ -184,6 +225,7 @@ def index_arrival(conn, store, run_key: str) -> bool:
     _ensure_live(conn)
     with conn.cursor() as cur:
         cur.execute(f"LOCK TABLE {LIVE} IN SHARE MODE")
+        _journal(cur, "arrival", run_key)
         now = live(conn)
         if now is None:
             conn.commit()
@@ -217,6 +259,7 @@ def index_comparison(conn, store, key: str) -> bool:
     _ensure_live(conn)
     with conn.cursor() as cur:
         cur.execute(f"LOCK TABLE {LIVE} IN SHARE MODE")
+        _journal(cur, "comparison", key)
         now = live(conn)
         if now is None:
             conn.commit()
@@ -234,6 +277,7 @@ def index_moved(conn, store, old_key: str, new_key: str) -> bool:
     _ensure_live(conn)
     with conn.cursor() as cur:
         cur.execute(f"LOCK TABLE {LIVE} IN SHARE MODE")
+        _journal(cur, "moved", old_key, new_key)
         now = live(conn)
         if now is None:
             conn.commit()

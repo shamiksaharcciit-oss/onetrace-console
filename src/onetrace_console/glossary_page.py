@@ -5,6 +5,7 @@ order, and the six colours under them. Drawn ahead with the other pages; it read
 from __future__ import annotations
 
 from onetrace_console import chips
+from onetrace_console import held as holding
 from onetrace_console.words import escape, generated_footer
 
 PAGE = "glossary.html"
@@ -17,8 +18,8 @@ MARKS_HEADING = "A comparison's marks"
 MARKS_LEAD = "A step in a comparison carries one of these; the step is named beside the chip, never in it."
 LADDER_HEADING = "Answers on the evidence ladder"
 LADDER_LEAD = (
-    "Each rung answers its own question in its own words, in its kind's colour. A Yes answers its rung; it is never "
-    "Records agree off that rung."
+    "Each line answers its own question in its own words, in its kind's colour. A Yes answers its own question; it is "
+    "never Records agree for another."
 )
 VERIFIER_HEADING = "The verifier's row words"
 VERIFIER_LEAD = "The verifier's own words for its rows, in sentence case: never read as a verdict of the record."
@@ -26,8 +27,8 @@ INK = "Buttons and links are dark ink, never a verdict colour. The dark panel is
 
 
 def _shown() -> tuple[chips.Chip, ...]:
-    """The chips the page draws: the table's, all of them."""
-    return chips.CHIPS
+    """The chips the page draws: the table's, all of them, but for a state held in this build (`held.RULE_BROKEN`)."""
+    return tuple(c for c in chips.CHIPS if c.slug != "rule-broken" or holding.RULE_BROKEN)
 
 
 def _section(key: str, heading: str, lead: str, rows) -> str:
@@ -48,6 +49,12 @@ def body(generated_at: str | None = None) -> str:
     )
     legend = "".join(
         f'<li><span class="swatch" data-colour="{c}">{escape(words)}</span></li>' for c, words in chips.COLOURS.items()
+    )
+    #: A chip that shares its colour with another meaning has an entry of its own: its icon, its word and what it says.
+    legend += "".join(
+        f'<li data-legend="{slug}">{chips.chip(chips.BY_SLUG[slug])} {escape(words)}</li>'
+        for slug, words in chips.OWN_LEGEND.items()
+        if slug != "rule-broken" or holding.RULE_BROKEN
     )
     return (
         f'<div class="cp" data-view="glossary">{page_head.eyebrow(TITLE, "glossary")}<h1>{escape(HEADING)}</h1>'

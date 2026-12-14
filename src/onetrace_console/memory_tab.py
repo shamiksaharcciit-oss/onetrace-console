@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from html import escape
 
+from onetrace_console import chips
+
 TITLE = "Memory across its runs"
 LEAD = (
     "Each store and key this pipeline's runs read or wrote, every read and write in the order its step was recorded. "
@@ -289,7 +291,8 @@ def render(pipeline, store, *, generated_at: str, unheld: set[str] | None = None
                 else '<span data-words="record">no digest recorded</span>'
             )
             #: A version that is a time (a store's updated_at) in `<time>`, as every time a page shows.
-            version = time_html(str(e.get("version", "not observed")))
+            said = str(e.get("version", "not recorded"))
+            version = chips.not_observed(said) or time_html(said)
             trs.append(
                 f'<tr data-memory-row="{escape(side, quote=True)}" data-run="{escape(run["key"], quote=True)}">'
                 f"<td>{time_html(at) if at else 'not recorded'}</td>"
@@ -379,6 +382,10 @@ CSS = """
   border-radius:var(--r-ctl);background:var(--surface-sunk);color:var(--ink)}
 .cp section.memory-finding .tile>span{font-size:var(--fs-small);text-transform:uppercase;letter-spacing:.06em;
   color:var(--ink-muted);background:var(--surface-sunk)}
+.cp section.memory-finding .tile>strong.bad{align-self:flex-start;padding:2px 10px;border-radius:var(--r-pill);background:var(--bad-bg);
+  color:var(--bad-ink)}
+.cp details.event-log>summary{display:list-item;cursor:pointer}
+.cp details.event-log>summary>.event-order{margin-left:10px}
 .cp h3.lineage-head{margin:16px 0 0}
 .cp .lineage-grid{display:block}
 @media (min-width:1200px){.cp .lineage-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;

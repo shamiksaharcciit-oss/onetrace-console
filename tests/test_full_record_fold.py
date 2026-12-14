@@ -48,12 +48,14 @@ def _record(page: str) -> str:
 
 
 def test_each_undrawn_section_is_in_one_closed_fold_under_one_heading(pages, examined):
-    from onetrace_console import full_record
+    from onetrace_console import full_record, record_layout
 
     folded = 0
     for (run_id, view), page in pages.items():
-        #: A record that does not hold up folds the blocks below its card too (`full_record.RED_FOLDED`).
+        #: A record that does not hold up folds the blocks below its card too (`full_record.RED_FOLDED`); one that does
+        #: folds what its lead already says (`record_layout.FOLDED`).
         names = full_record.FOLDED + (full_record.RED_FOLDED if 'data-section="red-finding"' in page else ())
+        names += record_layout.FOLDED if 'class="record-lead"' in page else ()
         drawn = [n for n in re.findall(r'<section data-section="([a-z-]+)"', page) if n in names]
         if not drawn:
             assert 'data-section="full-record"' not in page, (run_id, view)

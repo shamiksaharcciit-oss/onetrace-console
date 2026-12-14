@@ -209,6 +209,9 @@ _POST_ROLES: dict[str, tuple[str, str]] = {
     #: A decision on a run (`decisions`): held by the role that marks noise fields, each an audit entry. A local
     #: console's only.
     "/decide": (ADMIN, ADMIN),
+    #: A stored run checked again (`check_again`): it changes the check every page reads the run by, so an admin's,
+    #: as Decide. Every earlier check is kept. A local console's only.
+    "/check-again": (ADMIN, ADMIN),
     #: A run flagged for follow-up, or a flag closed (`follow_up`): the console's own note about a run, never its
     #: record; who can compare runs can flag one. Scoped by the run's team.
     "/follow-up": (VIEWER, INVESTIGATOR),
@@ -227,6 +230,7 @@ _POST_TEAM_RULES: dict[str, str] = {
     "/forwarding/setup": ADMIN_UNSCOPED,
     "/noise": ADMIN_UNSCOPED,
     "/decide": ADMIN_UNSCOPED,
+    "/check-again": ADMIN_UNSCOPED,
 }
 
 #: With Entra ID, the flow's own routes need no principal (`oidc_flow`), and local sign-in's POST is gone.

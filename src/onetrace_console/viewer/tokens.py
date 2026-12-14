@@ -180,15 +180,21 @@ SCALE_ROLES = (("fs-small", "--fs-small"), ("fs-body", "--fs-body"), ("fs-h1", "
 _SIZE_DECL = re.compile(r"(--[a-z0-9-]+)\s*:\s*(\d+px)")
 
 
+#: The console's density pass: smaller body text and page titles than the target's, set after its type scale. The
+#: vendored target and the skin's block are unchanged; only these roles move.
+DENSITY = {"fs-body": "15px", "fs-h1": "24px", "nav-row": "32px", "content-cap": "1120px"}
+
+
 @lru_cache(maxsize=1)
 def scale() -> dict[str, str]:
-    """{skin role: px} from the vendored target tokens (its pin checked first)."""
+    """{skin role: px} from the vendored target tokens (its pin checked first), with the density pass's sizes after
+    them (`DENSITY`)."""
     dark_source()
     sizes = dict(_SIZE_DECL.findall(DARK_PATH.read_text(encoding="utf-8")))
     missing = [t for _, t in SCALE_ROLES if t not in sizes]
     if missing:
         raise TokenError(f"the target's tokens give no size for {missing}")
-    return {role: sizes[token] for role, token in SCALE_ROLES}
+    return {**{role: sizes[token] for role, token in SCALE_ROLES}, **DENSITY}
 
 
 def scale_css() -> str:

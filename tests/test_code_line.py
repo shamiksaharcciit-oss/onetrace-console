@@ -79,7 +79,7 @@ def test_absent_not_recorded_not_observed_and_an_earlier_format(tmp_path, examin
     older = _pages(OLDER, tmp_path / "o")
     examined(3, "a 0.5 run that didn't ask, one whose code is in no repository, and a 0.4 run")
     assert NOT_RECORDED in _code(asked_not)
-    assert "Commit: not observed: the code file is not in a git repository" in _code(unobserved)
+    assert "Commit: Not observed the code file is not in a git repository" in _code(unobserved)
     assert not any('data-section="code"' in p or 'data-section="rerun-parts"' in p for p in older.values())
 
 

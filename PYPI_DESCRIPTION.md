@@ -14,7 +14,7 @@ pip install onetrace-console
 
 It needs Python 3.12 or later. It installs from PyPI alone: `onetrace` 0.11.0 and `onetrace-verify` 0.11.0, with the `[crypto]` extra so signatures and anchors are checked; it takes any 0.11 release of each, and its lock holds 0.11.0. Consoles 1.0 and 1.0.1 pinned `onetrace` 0.10.0 and `onetrace-verify` 0.10.0, console 1.0's first builds `onetrace` 0.9.1 and `onetrace-verify` 0.9.1, consoles 0.9.0 and 0.9.1 `onetrace` 0.9.0 and `onetrace-verify` 0.9.0, console 0.8.0 `onetrace` 0.8.0 and `onetrace-verify` 0.8.0, console 0.7.0 `onetrace` 0.7.1 and `onetrace-verify` 0.7.1, and console 0.5.1 to 0.6.1 `onetrace` 0.6.1 and `onetrace-verify` 0.6.1. The pages' viewer ships inside the package.
 
-`pip install "onetrace-explain[keyring]>=0.3.2"`, beside the console, makes the Explain button on the local console's comparison page work, its `keyring` extra keeping the key in your keychain: the console runs that command, which sends a packet of the comparison to the model you name, and its format is set out at [explain-format.md](https://oneproof.dev/onetrace/explain-format.md).
+onetrace-explain, with its `keyring` extra, is installed with the console and makes the Explain button on the local console's comparison page work, the extra keeping the key in your keychain: it sends nothing until you choose a model and turn Explain on in Set up Explain, then the console runs that command, which sends a packet of the comparison to the model you name, and its format is set out at [explain-format.md](https://oneproof.dev/onetrace/explain-format.md).
 
 ## Upgrading from 0.4
 
@@ -22,7 +22,7 @@ It needs Python 3.12 or later. It installs from PyPI alone: `onetrace` 0.11.0 an
 - An incident's page has a new address; the old address no longer answers.
 - A comparison's name takes in the onetrace build that made it. A plain `pip install` names that build by the files its wheel carries, the same in every venv; an install pinned with `tools/install_pinned.py` names it by the wheel's sha256. So a pinned install and a plain one name the same comparison differently.
 
-Every change is in [CHANGELOG.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.1.0/CHANGELOG.md).
+Every change is in [CHANGELOG.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.2.0/CHANGELOG.md).
 
 ## See it with the demo's runs
 
@@ -32,7 +32,7 @@ onetrace-console demo
 
 This records the demo's runs into `onetrace-console-demo-<version>/` under the folder you start it from (each version builds its own folder; an older one there is named at start-up and never used), starts the console, loads them, stores 19 comparisons, and prints the pages' addresses. The runs come from 16 small example pipelines that ship with the console: a question-and-answer pipeline over an example shop's refund policy, the reference demo's coding agent, a support-ticket triage, a support reply drafted by a stub whose wording varies from run to run, a supplier's invoice matched against its purchase order and goods receipt to paying or holding it, each payment or hold citing the decision that allowed it, an agent whose one step calls a sub-agent's run (the sub-agent's runs are a pipeline of their own), an invoice agent whose model call proposes a payment that a decision allows or denies, keeping a note on the vendor in its memory from one run to the next, an order desk whose step asks a pricing service for a quote (one request across two services, each recorded as its own pipeline and linked), and four over physical readings: a pump's vibration to a maintenance work order, a camera frame of a bottle to a fill-level reject, a temperature logger to releasing or quarantining a shipment, and a tightening tool's wheel-bolt torques to passing a wheel or sending it to rework. The draft names the refund window in words; a later policy stage puts in the number of days. Every reading, ticket, invoice, decision and name in them is invented example data, and the demo records and compares; it controls no equipment and pays nothing. They make no network calls and use no hosted model: the embedder is a hashed bag of words, the answerer quotes the text it retrieved, and the times in the records are the times you ran it. 12 of its runs are broken on purpose when the demo is built; the read-only demo's Overview lists each one, with what was done to it and what its own page reads. The demo keeps its store and its trust file in that folder too. It runs in local mode, so it refuses to start while `ONETRACE_CONSOLE_CONFIG` is set.
 
-![The Overview, with the demo's 66 runs from 16 pipelines](https://raw.githubusercontent.com/shamiksaharcciit-oss/onetrace-console/v1.1.0/docs/screenshots/overview.png)
+![The Overview, with the demo's 66 runs from 16 pipelines](https://raw.githubusercontent.com/shamiksaharcciit-oss/onetrace-console/v1.2.0/docs/screenshots/overview.png)
 
 Every pipeline but the reference demo's keeps the inputs its steps read from outside the run, beside their digests (the support reply keeps its ticket, and its own question by digest), so a step's page shows them and neighbours by input (below) has something to compare. Neighbours look only among runs of one configuration. The refund-policy Q&A shows them best: its 20 runs fall into two configurations of 10. The ticket triage and the invoice match each have 4 runs of one configuration, and the cold-chain release 3; the other pipelines have 2 runs or fewer of any one configuration, and the reference demo's runs keep nothing.
 
@@ -86,9 +86,9 @@ While the console runs, it reads the runs folder again every 2 seconds and takes
 - Every check runs with these files, and a stored check records which ones it ran with. Started again with the same files, nothing is checked again; with different ones, every run is.
 - A file that can't be read is refused at start, with how to fix it.
 
-![One run's page: what was checked, and the verifier's result](https://raw.githubusercontent.com/shamiksaharcciit-oss/onetrace-console/v1.1.0/docs/screenshots/run.png)
+![One run's page: what was checked, and the verifier's result](https://raw.githubusercontent.com/shamiksaharcciit-oss/onetrace-console/v1.2.0/docs/screenshots/run.png)
 
-![A comparison of two runs, with the first stage that changed](https://raw.githubusercontent.com/shamiksaharcciit-oss/onetrace-console/v1.1.0/docs/screenshots/comparison.png)
+![A comparison of two runs, with the first stage that changed](https://raw.githubusercontent.com/shamiksaharcciit-oss/onetrace-console/v1.2.0/docs/screenshots/comparison.png)
 
 ## What it shows
 
@@ -121,6 +121,19 @@ While the console runs, it reads the runs folder again every 2 seconds and takes
 - **Re-runs and checks' runs:** a run onetrace re-ran is labelled as onetrace-verify says it, `<kind> of <run>`, and a check's own run "a check's run"; neither can be marked a benchmark, and its page says why.
 - **A step's effect:** where a step's receipt records its effect label (read, write or unknown) and its basis, the step's page shows both in the record's words; a step with no label gets none.
 - **What a stored check came back with:** the head of a run a stored `onetrace check` names says "confirmed by a check", "not supported by its check" or "the check did not run", with its reason, and links the check's own run.
+
+## What 1.2 adds
+
+- **Explain installed with the console:** Explain comes with the console; the key form shows only on a console listening on 127.0.0.1 or localhost, and a console others reach takes its key from its operator.
+- **Neighbours by input, on by default on this machine:** a console listening on 127.0.0.1 or localhost, started on a store where no one has chosen, fetches the pinned model once from huggingface.co before you can choose, each file checked by its sha256; kept inputs are then embedded on this machine and sent nowhere. With no network the fetch fails, its setup page says what failed, and it is tried again at the next start. A console others reach never fetches or embeds by itself. Turned off at `/neighbours/setup`, it stays off for that store.
+- **Check again:** a run can be checked again by the verifier installed now; every earlier check is kept and listed, and the chips follow the newest.
+- **The verifier on each check:** each stored check names the verifier that made it, and its version.
+- **"Not observed":** a chip of its own, where the record says its recorder could not see a value.
+- **What changed?** names one run, one reason and another way to choose, and never suggests a run whose records don't agree.
+- **One console per store folder:** a second console started on the same store folder is refused.
+- **Growth approvals:** an admin registers a governed workflow with `onetrace-console admin growth add`, and a person approves or declines a growth request; this needs the approvals extra, oneloop-verify, which isn't on PyPI; its wheel ships among the release's assets.
+- **"Partly checked":** a record this console's verifier can't check whole reads "Partly checked", naming the parts it doesn't check, never "Records agree".
+- **The Azure inputs:** the Terraform template takes the database's size (`postgres_sku`) and its admin group's name (`postgres_entra_admin_name`); the `[azure]` extra is still supported on Linux only.
 
 ## What 1.1 adds
 
@@ -159,7 +172,7 @@ While the console runs, it reads the runs folder again every 2 seconds and takes
 - **Expectations from one folder:** "Check against an expectations file" reads a file only from the folder `expectations_folder` names.
 - **Format 0.6:** console 1.0 is the first console to read runs recorded with onetrace 0.10 (format 0.6); console 0.9.x refuses them at delivery, by name.
 
-The operator's side of the service mode, the index and replicas is in [OPERATOR_README.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.1.0/OPERATOR_README.md).
+The operator's side of the service mode, the index and replicas is in [OPERATOR_README.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.2.0/OPERATOR_README.md).
 
 ## Model-call records
 
@@ -182,7 +195,7 @@ Every term must match. Each result shows the fields that matched, as recorded, a
 
 ## Benchmarks, references and verdicts
 
-- **Benchmarks.** On a local console, a run's page has "Mark as benchmark", with an optional note, and its undo: a person vouches for the run as the one to compare against. The mark (who, when, the note) is kept in the console's store, never in the run's record. A "benchmark" badge shows wherever the run is listed. The badge never says "correct", and no verdict, rung or count reads differently for a marked run.
+- **Benchmarks.** On a local console, a run's page has "Mark as benchmark", with an optional note, and its undo: a person vouches for the run as the one to compare against. The mark (who, when, the note) is kept in the console's store, never in the run's record. A "benchmark" badge shows wherever the run is listed. The badge never says "correct", and no verdict, answer or count reads differently for a marked run.
 - **"What changed?"** takes a benchmark first at each of its rules, and names the rule it used.
 - **The reference.** A pipeline's reference is made by `onetrace reference make` from its benchmark (the one marked most recently, where it has more than one) and that benchmark's repeats, and never from a run whose records could not be checked. Marking a run moves its pipeline's reference, and every verdict in the pipeline is then read against the new one; the page says so beside the mark and its undo.
 - **Verdicts.** Each run's page shows `onetrace verdict` against the reference line for line, with the reference's seal, what it was made from and how it was chosen. The Runs list shows each run's word beside "against the reference" and the seal. A run whose own records could not be checked gets no word.
@@ -208,35 +221,44 @@ A run's record does not show:
 - that the signing key wasn't misused (your trust list is what ties a key to a name);
 - that the run was correct at the anchored time (the anchor shows only that the record existed by then).
 
-## Neighbours by input (optional, local only)
+## Neighbours by input: with the console, on by default on this machine
 
 ```
 pip install "onetrace-console[neighbours]"
 ```
 
-This optional extra suggests, on a local console, other runs of the same configuration whose kept inputs are near a run's own; on a comparison, beside those, the runs whose kept output at the first difference is nearest to run A's; and, on a comparison of two of them, a nearness ladder beside the exact one. It is off until you turn it on at `/neighbours/setup` on the console, and it never runs on a public console, the hosted demo among them.
+Installed with the console (the `[neighbours]` extra is kept, empty, so install lines naming it still work). It
+suggests, on a console on this machine, other runs of the same configuration whose kept inputs are near a run's own; on a comparison, beside those, the runs whose kept output at the first difference is nearest to run A's; and, on a comparison of two of them, a nearness ladder beside the exact one. It is on by default on a console listening on 127.0.0.1 or localhost: started on a store where no one has chosen, the console fetches the pinned model once from huggingface.co before you can choose, each file checked by its sha256, and kept inputs are embedded on this machine and sent nowhere. With no network the fetch fails, its setup page says what failed, and it is tried again at the next start. A console others reach never fetches or embeds by itself, and it never runs on a public console, the hosted demo among them. Turned off at `/neighbours/setup`, it stays off for that store.
 
-Turning it on with one of the two local models fetches that model's pinned files once from huggingface.co, at the pinned revision, and checks each file against its pinned sha256 before it is kept. Nothing else is fetched, and no text leaves the machine: the kept inputs and outputs are embedded on it. If you name an embedding endpoint of your own instead, the kept inputs and outputs are sent to that endpoint, and nothing is fetched.
+With one of the two local models, on by default or chosen at `/neighbours/setup`, the console fetches that model's pinned files once from huggingface.co, at the pinned revision, and checks each file against its pinned sha256 before it is kept. Nothing else is fetched, and no text leaves the machine: the kept inputs and outputs are embedded on it. If you name an embedding endpoint of your own instead, the kept inputs and outputs are sent to that endpoint, and nothing is fetched.
 
 In the ladder, "1.00 by the record" means the two runs' digests for that file are equal, so nothing is embedded there. "≥ 0.9995, digests differ" means the digests are not equal and the embedder's number rounds to 1.000. Every other number is the embedder's, to three places. Neither is a judgement that two runs did the same thing: nearness is the embedder's reading of the kept inputs and outputs, and the exact comparison beside it is the record.
 
+## Growth approvals (optional)
+
+The `approvals` extra adds oneloop-verify, the growth record's checker (Apache-2.0); without it, governed workflows stay shrink-only. **oneloop-verify isn't on PyPI**, so `pip install "onetrace-console[approvals]"` alone can't find it. Its wheel ships with each console release, among the release's assets, beside `requirements-approvals.lock`, which pins it by its sha256. Install the console first, then the checker from the folder holding those two files:
+
+```
+pip install --require-hashes --no-index --find-links <release assets folder> -r <release assets folder>/requirements-approvals.lock
+```
+
 ## Reading a store from another program
 
-`onetrace_console.store_read` answers three questions about a console store, for a program outside the console: the runs with a stage's exact configuration, the runs whose model-call records name the same model files, and, where neighbours by input is on, a run's neighbours. It is read-only, and it refuses a store whose run index is a format it does not read, with the reason. See [docs/store_read.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.1.0/docs/store_read.md).
+`onetrace_console.store_read` answers three questions about a console store, for a program outside the console: the runs with a stage's exact configuration, the runs whose model-call records name the same model files, and, where neighbours by input is on, a run's neighbours. It is read-only, and it refuses a store whose run index is a format it does not read, with the reason. See [docs/store_read.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.2.0/docs/store_read.md).
 
 ## Sending runs to a deployed console
 
-A pipeline sends each finished run to a console it reaches over the network with one request, `POST /v1/runs`: the run folder as one archive, with an ingester's token. [docs/intake.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.1.0/docs/intake.md) is the contract: the request, the token, every answer the console gives and what to do with each, and two examples, one with curl and one in Python.
+A pipeline sends each finished run to a console it reaches over the network with one request, `POST /v1/runs`: the run folder as one archive, with an ingester's token. [docs/intake.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.2.0/docs/intake.md) is the contract: the request, the token, every answer the console gives and what to do with each, and two examples, one with curl and one in Python.
 
 ## Where it runs
 
-Started as above, it listens on 127.0.0.1 only; `--open` asks your browser to open the local page. The console makes no network calls but those you choose. The Explain button runs onetrace-explain, if you install it, and that command sends an evidence packet to the model you configure. The first time it would send a kind of item it has never sent to that endpoint, it lists them and asks first. Turning on neighbours by input with a local model fetches that model's pinned files once from huggingface.co, as above. Turning it on with an embedding endpoint of your own sends that endpoint the kept inputs and outputs. Trace forwarding runs if you set it up in Settings, and it sends each new run's trace to the endpoints you configure; it is off until then. A folder load keeps what it stores in a `store` folder under the folder you start it from, and `demo` keeps it in `onetrace-console-demo-<version>/`.
+Started as above, it listens on 127.0.0.1 only; `--open` asks your browser to open the local page. The console makes no network calls but those you choose, with one exception: started on this machine on a store where no one has chosen, it fetches the neighbours model's pinned files once from huggingface.co, as above. The Explain button runs onetrace-explain, which is installed with the console and sends nothing until you choose a model and turn Explain on in Set up Explain; then it sends an evidence packet to the model you configure. The first time it would send a kind of item it has never sent to that endpoint, it lists them and asks first. Choosing a local model at `/neighbours/setup` fetches the same way. Turning it on with an embedding endpoint of your own sends that endpoint the kept inputs and outputs. Trace forwarding runs if you set it up in Settings, and it sends each new run's trace to the endpoints you configure; it is off until then. A folder load keeps what it stores in a `store` folder under the folder you start it from, and `demo` keeps it in `onetrace-console-demo-<version>/`.
 
-To run it for a team, as a container with sign-in, see [OPERATOR_README.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.1.0/OPERATOR_README.md).
+To run it for a team, as a container with sign-in, see [OPERATOR_README.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.2.0/OPERATOR_README.md).
 
-**Sign-in through Microsoft Entra ID:** run for a team, the console can sign people in with their organisation's Microsoft account, each as a viewer, an investigator or an admin by the app roles Entra assigns; see "Sign-in through Microsoft Entra ID" in [OPERATOR_README.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.1.0/OPERATOR_README.md).
+**Sign-in through Microsoft Entra ID:** run for a team, the console can sign people in with their organisation's Microsoft account, each as a viewer, an investigator or an admin by the app roles Entra assigns; see "Sign-in through Microsoft Entra ID" in [OPERATOR_README.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.2.0/OPERATOR_README.md).
 
-**Teams, SCIM, the audit log and the admin pages:** run for a team with sign-in through Entra ID, the console can put every run in exactly one team and draw each team's own pages (`teams`, `folder_team`), take its people and groups from Entra ID by SCIM (`scim`), and keep an append-only audit log of who did what to which run, team or person (`audit`); see "Teams", "SCIM provisioning from Entra ID" and "The audit log" in [OPERATOR_README.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.1.0/OPERATOR_README.md). An admin's `/admin/people`, `/admin/teams` and `/admin/audit` show SCIM's people and tokens, each team with how people join it, and the audit log's state; they change nothing.
+**Teams, SCIM, the audit log and the admin pages:** run for a team with sign-in through Entra ID, the console can put every run in exactly one team and draw each team's own pages (`teams`, `folder_team`), take its people and groups from Entra ID by SCIM (`scim`), and keep an append-only audit log of who did what to which run, team or person (`audit`); see "Teams", "SCIM provisioning from Entra ID" and "The audit log" in [OPERATOR_README.md](https://github.com/shamiksaharcciit-oss/onetrace-console/blob/v1.2.0/OPERATOR_README.md). An admin's `/admin/people`, `/admin/teams` and `/admin/audit` show SCIM's people and tokens, each team with how people join it, and the audit log's state; they change nothing.
 
 ## For contributors
 

@@ -46,6 +46,19 @@ HEADING = "No authorization records for this run"
 NOT_A_FAULT = "That is not a failure of the record."
 NOTE = 'Nothing here is counted as a pass. "No records" is shown wherever authorization would appear.'
 BACK = "Back to the run"
+#: Where the page is drawn without reading the record (its check didn't finish, or it couldn't be read): what the record
+#: holds is not known, so the page never says "No authorization records".
+NOT_READ_STATE = "Not read"
+NOT_CHECKED_HEADING = "This run's record hasn't been checked"
+NOT_CHECKED_LINE = (
+    "So this page can't say whether it holds authorization records or gated steps. Send the run to the console again: "
+    "it is then checked, and this page lists its gated steps."
+)
+UNREADABLE_HEADING = "This run's record couldn't be read"
+UNREADABLE_LINE = (
+    "So this page can't say whether it holds authorization records or gated steps. The run's own page says why."
+)
+NOT_READ = {"not-checked": (NOT_CHECKED_HEADING, NOT_CHECKED_LINE), "unreadable": (UNREADABLE_HEADING, UNREADABLE_LINE)}
 
 #: Where the run declares a gated step or cites a decision (console 0.8.0): one row a step.
 GATED_STATE = "From the record"
@@ -206,15 +219,32 @@ def render_authorization(
     steps: list[dict] | None = None,
     rows: list[dict] | None = None,
     confirmations: str = "",
+    not_read: str = "",
 ) -> str:
     """The page for one run. `case` is the relative link back to that run's case page; `head`,
     where the run's pages are drawn, the run's head (as on its run page), above the page's own.
     Where the run's `manifest` and `steps` show a gated step or a cited decision, the page lists them,
     with the verifier's `rows`; elsewhere it reads "No records". `confirmations`: the recipient's confirmations, where
-    the run holds them (`confirmations.section`), in the room left for them after the page's own section."""
+    the run holds them (`confirmations.section`), in the room left for them after the page's own section. `not_read`
+    ("not-checked", "unreadable"): the page drawn without reading the record, which says so (`NOT_READ`)."""
     from onetrace_console.preview import label
     from onetrace_console.render import _document, _limit_sentence
 
+    if not_read:
+        heading, line = NOT_READ[not_read]
+        body = (
+            head + f"<h1>{escape(TITLE)}</h1>"
+            f'<p data-state="not-read">{escape(NOT_READ_STATE)}</p>'
+            f'<p data-section="run">Run <span class="mono" data-words="record">'
+            f"{named(run.run_id, record_href(run))}</span></p>"
+            f'<section data-section="authorization" data-state="not-read">'
+            f"<h2>{escape(heading)}</h2><p>{escape(line)}</p>"
+            f'<p><a href="{escape(case, quote=True)}">{escape(BACK)}</a></p>'
+            f'<p data-section="authorization-note">{escape(NOTE)}</p></section>'
+            + f'<p class="limit" data-section="limit">{escape(_limit_sentence())}</p>'
+            + generated_footer(generated_at)
+        )
+        return label(_document(f"{TITLE} · {shown_name(run.run_id)}", f'<div class="cp">{body}</div>'), [run])
     entries = gated_rows(manifest or {}, steps or [])
     if entries:
         body = (

@@ -24,7 +24,7 @@ from onetrace_console.render import COMPARISONS, render_comparisons
 from onetrace_console.store import Store
 
 GENERATED_AT = "2026-10-01T12:00:00+02:00"
-ROW = re.compile(r'<tr data-key="([^"]+)">.*?<a href="([^"]+)">', re.S)
+ROW = re.compile(r'<tr data-key="([^"]+)">.*?<a href="([^"]+)"[^>]*>', re.S)
 
 
 @pytest.fixture

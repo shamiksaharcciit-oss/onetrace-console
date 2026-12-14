@@ -23,6 +23,8 @@ import shutil
 
 import pytest
 
+from tests.whole_list import whole
+
 GENERATED_AT = "2026-01-01T00:00:00Z"
 #: Rung 1 of each run of P8 (gated), P10 (an agent) and P11 (its sub-agent), as the build checks them.
 READINGS = {
@@ -539,7 +541,8 @@ def test_what_changed_names_its_rule_and_offers_only_held_comparisons_on_a_publi
         assert f'data-rule="{got[1]}"' in sec and what_changed.rule_words(got[1], got[2]) in _text(sec), name
         held = what_changed.held(store, got[0].key, run.key)
         assert ('data-what-changed="open"' in sec) == (held is not None), name
-        assert ('data-what-changed="not-held"' in sec) == (held is None), name
+        #: Not compared on the demo: its pipeline's form, which compares two runs on request.
+        assert ('data-what-changed="compare-two"' in sec) == (held is None), name
 
 
 def test_sabotage_a_local_console_offers_the_comparison_to_make(demo, examined):
@@ -553,19 +556,15 @@ def test_sabotage_a_local_console_offers_the_comparison_to_make(demo, examined):
     assert f'data-compare-post="/compare?a={other.key}&amp;b={run.key}"' in sec
 
 
-def test_the_runs_page_says_what_changed_under_each_run_whose_comparison_is_held(demo, examined):
-    """A line under the run, across the table, where the rule's comparison is held; none elsewhere."""
+def test_the_runs_list_says_what_changed_for_each_run_whose_comparison_is_held(demo, examined):
+    """A line in the run's own row, under "More", where the rule's comparison is held; none elsewhere."""
     from onetrace_console import what_changed
 
     folder, store, runs = demo
-    page = (folder / "store" / "pages" / "executions-all.html").read_text(encoding="utf-8")
-    from onetrace_console.pages import RUN_COLUMNS
-
+    page = whole(folder / "store" / "pages", "executions-all.html")
     lines = dict(
         re.findall(
-            r'<tr class="what-changed-row" data-what-changed-of="([0-9a-f]{64})">'
-            #: Across every column the table has: RUN_COLUMNS, with the step kinds' column where a run records kinds.
-            rf'<td colspan="(?:{len(RUN_COLUMNS)}|{len(RUN_COLUMNS) + 1})" data-answer="what-changed">What changed: (.*?)</td></tr>',
+            r'<dt>What changed</dt><dd data-answer="what-changed" data-what-changed-of="([0-9a-f]{64})">(.*?)</dd>',
             page,
         )
     )
@@ -579,13 +578,10 @@ def test_the_runs_page_says_what_changed_under_each_run_whose_comparison_is_held
     assert want and {k: html.unescape(re.sub(r"<[^>]+>", "", v)) for k, v in lines.items()} == {
         k: v.replace("`", "") for k, v in want.items()
     }
-    #: Each line right after its run's own row.
+    #: Each line in its run's own row.
     for key in lines:
-        assert re.search(
-            rf'<tr data-run="[^"]*" data-key="{key}">.*?</tr><tr class="what-changed-row" '
-            rf'data-what-changed-of="{key}">',
-            page,
-        ), key
+        row = re.search(rf'<tr data-run="[^"]*" data-key="{key}">.*?</tr>', page, re.S)
+        assert row and f'data-what-changed-of="{key}"' in row.group(0), key
 
 
 #: A count of checks the viewer states: run and step, as `info_mark` finds them.

@@ -7,14 +7,14 @@ this release; `tests/test_intake_contract.py` checks the answers below against t
 
 ## The request
 
-- **Method and path:** `POST /v1/runs` (`src/onetrace_console/serve.py:1902`).
+- **Method and path:** `POST /v1/runs` (`src/onetrace_console/serve.py:2087`).
 - **Body:** a tar archive of the run folder (`src/onetrace_console/folder_load.py:80` builds it for a folder load):
   - every file of the run folder, each under its path relative to the folder, with `/` between parts and no
-    leading `./` or `/`; regular files only, no links or devices (`src/onetrace_console/ingest.py:354`);
+    leading `./` or `/`; regular files only, no links or devices (`src/onetrace_console/ingest.py:355`);
   - a `SHA256SUMS` file covering every other file, one `<sha256>  <path>` line each, in the format `sha256sum`
     writes. A run folder that holds one already is sent with it as it is, and the console checks it
-    (`src/onetrace_console/ingest.py:542`);
-  - the run's `MANIFEST.json` (`src/onetrace_console/ingest.py:567`).
+    (`src/onetrace_console/ingest.py:543`);
+  - the run's `MANIFEST.json` (`src/onetrace_console/ingest.py:568`).
 
   Send the files in the order of their paths, as the examples do: the archive's bytes are kept as the run's
   bundle, and the same run sent in another order is the same run with a differently ordered bundle.
@@ -31,16 +31,16 @@ this release; `tests/test_intake_contract.py` checks the answers below against t
 ## The credential
 
 - **An ingester's bearer token** in the `Authorization` header: `Authorization: Bearer <token>`
-  (`src/onetrace_console/serve.py:1016`). Nowhere else is read: not a query parameter, not a cookie, not the body.
+  (`src/onetrace_console/serve.py:1114`). Nowhere else is read: not a query parameter, not a cookie, not the body.
 - **It grants delivery and nothing else:** a token's role is `ingester` (`src/onetrace_console/roles.py:18`), which
-  reaches `POST /v1/runs` and `POST /v1/decisions` (`src/onetrace_console/roles.py:160`) and no page, and includes
+  reaches `POST /v1/runs` and `POST /v1/decisions` (`src/onetrace_console/roles.py:166`) and no page, and includes
   no other role. A token on any other route is answered 403.
 - **Made and revoked by an admin, on the machine that holds the store, never over the web:**
   - `onetrace-console token create <principal>`, or with teams, `onetrace-console token create <principal> --team
-    <team>` (`src/onetrace_console/__main__.py:579`). The token is printed once
-    (`src/onetrace_console/__main__.py:601`); the console keeps only its hash
+    <team>` (`src/onetrace_console/__main__.py:626`). The token is printed once
+    (`src/onetrace_console/__main__.py:640`); the console keeps only its hash
     (`src/onetrace_console/ingester_tokens.py:80`).
-  - `onetrace-console token revoke <id>` (`src/onetrace_console/__main__.py:603`). A revoked token is answered as an
+  - `onetrace-console token revoke <id>` (`src/onetrace_console/__main__.py:644`). A revoked token is answered as an
     unknown one, 401 (`src/onetrace_console/ingester_tokens.py:165`).
 - **Keep it out of everything else:** never put the token in a URL, in a run folder, in a `.sink` file or in a
   log. Pass it to the sender in an environment variable or a secret store, as the examples below do. The console
@@ -48,8 +48,8 @@ this release; `tests/test_intake_contract.py` checks the answers below against t
 - **With sign-in off, no credential is checked, so a delivery is taken only on a loopback listener:** where
   `sign_in.enabled` is false, the route takes a delivery only when the console listens on a loopback address, as the
   local console does. On any other address it is refused 403 before its body is read, with words naming the fix:
-  turn sign-in on and deliver with an ingester token, or listen on 127.0.0.1 (`src/onetrace_console/serve.py:1864`).
-  The console also says at start that sign-in is off (`src/onetrace_console/serve.py:4572`). A deployed console has
+  turn sign-in on and deliver with an ingester token, or listen on 127.0.0.1 (`src/onetrace_console/serve.py:2050`).
+  The console also says at start that sign-in is off (`src/onetrace_console/serve.py:4880`). A deployed console has
   sign-in on.
 - **With teams,** a run is stored in the team its token is bound to; a token bound to no team is refused (403,
   below).
@@ -69,20 +69,20 @@ The route's answers:
 
 | Code | When | Body | Kind | From |
 | --- | --- | --- | --- | --- |
-| `200` | The run is stored, or it was already held under its key with the same files (below). | JSON: `accepted` true, `stored` (`"new"`, or `"held"` for a run held already), `run_key`, `run_id`, `check_verdict`, `pages` | done, or done before | `src/onetrace_console/serve.py:2508` |
-| `400` | `Content-Length` is not a whole number, or is negative; on a local console, not exactly one `Host`, or more than one `Origin` or `Sec-Fetch-Site`. | text | refused | `src/onetrace_console/serve.py:1871`, `src/onetrace_console/serve.py:1875`, `src/onetrace_console/serve.py:837` |
-| `401` | Sign-in is on and the request carries no token, or an unknown or revoked one. | text | refused | `src/onetrace_console/serve.py:1254` |
-| `403` | A credential that is not an ingester's (a browser session); a console with teams and a token bound to none (JSON, with `accepted` false); a public console, which refuses every delivery; with sign-in off, a console listening on an address that is not loopback; on a local console, a write that names another origin or site; a session cookie from another origin. | text, or JSON for teams | refused | `src/onetrace_console/serve.py:1233`, `src/onetrace_console/serve.py:2430`, `src/onetrace_console/serve.py:1846`, `src/onetrace_console/serve.py:855`, `src/onetrace_console/serve.py:859`, `src/onetrace_console/serve.py:901`, `src/onetrace_console/serve.py:1864` |
-| `408` | The body did not arrive in full within `request_timeout_seconds`, or the connection closed before it had. | text | try again later | `src/onetrace_console/serve.py:1897` |
-| `409` | The console holds a run under this key and its files are not the delivery's, byte for byte (deliver a changed run under a new run id). Or it cannot read the held record, or the record names an object the store is missing (an admin must act on the store). A held record is never repaired. | JSON: `accepted` false, `rows`, `body` | refused | `src/onetrace_console/ingest.py:244`, `src/onetrace_console/ingest.py:955`, `src/onetrace_console/ingest.py:962` |
-| `413` | The body's `Content-Length` is over `max_request_body`. | text | refused | `src/onetrace_console/serve.py:1884` |
-| `421` | A local console, and the request's `Host` is not its own loopback address. | text | refused | `src/onetrace_console/serve.py:847` |
-| `422` | A damaged delivery: not a readable archive, a path outside the run, a link, over the archive's limits, a file not matching `SHA256SUMS` or not listed in it, no `MANIFEST.json`, a format the console does not store, or the verifier's refusal. | JSON: `accepted` false, `rows`, `body`, `from_verifier` (true where `body` is the verifier's own words) | refused | `src/onetrace_console/ingest.py:219` |
-| `500` | An error the console did not expect. Its log holds the cause under the reference the body names. | text, with a reference | try again later, a few times; then report it with the reference | `src/onetrace_console/serve.py:3867` |
-| `503` | Another replica is writing this run now; the store's folder stayed in use by another process; or the audit record could not be written, and the run was taken back. | `Retry-After: 1` on each: JSON for the first two (`src/onetrace_console/serve.py:2458`); text for the third (`src/onetrace_console/serve.py:1085`) | try again later | `src/onetrace_console/ingest.py:988`, `src/onetrace_console/ingest.py:1022`, `src/onetrace_console/serve.py:1085` |
+| `200` | The run is stored, or it was already held under its key with the same files (below). | JSON: `accepted` true, `stored` (`"new"`, or `"held"` for a run held already), `run_key`, `run_id`, `check_verdict`, `pages` | done, or done before | `src/onetrace_console/serve.py:2714` |
+| `400` | `Content-Length` is not a whole number, or is negative; on a local console, not exactly one `Host`, or more than one `Origin` or `Sec-Fetch-Site`. | text | refused | `src/onetrace_console/serve.py:2057`, `src/onetrace_console/serve.py:2061`, `src/onetrace_console/serve.py:898` |
+| `401` | Sign-in is on and the request carries no token, or an unknown or revoked one. | text | refused | `src/onetrace_console/serve.py:1382` |
+| `403` | A credential that is not an ingester's (a browser session); a console with teams and a token bound to none (JSON, with `accepted` false); a public console, which refuses every delivery; with sign-in off, a console listening on an address that is not loopback; on a local console, a write that names another origin or site; a session cookie from another origin. | text, or JSON for teams | refused | `src/onetrace_console/serve.py:1346`, `src/onetrace_console/serve.py:2636`, `src/onetrace_console/serve.py:2030`, `src/onetrace_console/serve.py:916`, `src/onetrace_console/serve.py:920`, `src/onetrace_console/serve.py:962`, `src/onetrace_console/serve.py:2050` |
+| `408` | The body did not arrive in full within `request_timeout_seconds`, or the connection closed before it had. | text | try again later | `src/onetrace_console/serve.py:2082` |
+| `409` | The console holds a run under this key and its files are not the delivery's, byte for byte (deliver a changed run under a new run id). Or it cannot read the held record, or the record names an object the store is missing (an admin must act on the store). A held record is never repaired. | JSON: `accepted` false, `rows`, `body` | refused | `src/onetrace_console/ingest.py:245`, `src/onetrace_console/ingest.py:956`, `src/onetrace_console/ingest.py:963` |
+| `413` | The body's `Content-Length` is over `max_request_body`. | text | refused | `src/onetrace_console/serve.py:2069` |
+| `421` | A local console, and the request's `Host` is not its own loopback address. | text | refused | `src/onetrace_console/serve.py:908` |
+| `422` | A damaged delivery: not a readable archive, a path outside the run, a link, over the archive's limits, a file not matching `SHA256SUMS` or not listed in it, no `MANIFEST.json`, a format the console does not store, or the verifier's refusal. | JSON: `accepted` false, `rows`, `body`, `from_verifier` (true where `body` is the verifier's own words) | refused | `src/onetrace_console/ingest.py:220` |
+| `500` | An error the console did not expect. Its log holds the cause under the reference the body names. | text, with a reference | try again later, a few times; then report it with the reference | `src/onetrace_console/serve.py:4123` |
+| `503` | Another replica is writing this run now; the store's folder stayed in use by another process; or the audit record could not be written, and the run was taken back. | `Retry-After: 1` on each: JSON for the first two (`src/onetrace_console/serve.py:2664`); text for the third (`src/onetrace_console/serve.py:1183`) | try again later | `src/onetrace_console/ingest.py:989`, `src/onetrace_console/ingest.py:1023`, `src/onetrace_console/serve.py:1183` |
 
 A run whose checks find it contradicted is still stored and answered 200, with its verdict in `check_verdict`: a
-422 is for a damaged delivery, never for a verdict (`src/onetrace_console/ingest.py:205`).
+422 is for a damaged delivery, never for a verdict (`src/onetrace_console/ingest.py:206`).
 
 Before any route, the HTTP server itself answers a request it cannot read: 400 for a malformed request line or
 header, 414 for a request line too long, 431 for a header line too long or too many headers, and 505 for an HTTP
@@ -91,30 +91,30 @@ version it does not speak. Each is refused; fix the sender.
 ## Idempotence
 
 A run is keyed by its run id and chain head, both read from its `MANIFEST.json`, and by its team where the console
-has teams (`src/onetrace_console/ingest.py:946`). Sending a run whose key is held already, with the held run's files
-byte for byte, is answered 200 and stores none of them (`src/onetrace_console/ingest.py:966`), so a sender may retry
+has teams (`src/onetrace_console/ingest.py:947`). Sending a run whose key is held already, with the held run's files
+byte for byte, is answered 200 and stores none of them (`src/onetrace_console/ingest.py:967`), so a sender may retry
 any delivery without making a second copy. Both answers are 200; the answer's `stored` says which it was, `"new"`
-for a run stored now and `"held"` for one held already (`src/onetrace_console/serve.py:2511`). The held run is
-checked again, as on its first delivery, and that check is recorded on it (`src/onetrace_console/serve.py:2472`);
+for a run stored now and `"held"` for one held already (`src/onetrace_console/serve.py:2717`). The held run is
+checked again, as on its first delivery, and that check is recorded on it (`src/onetrace_console/serve.py:2678`);
 the answer's `check_verdict` is that check's.
 
 The files are compared, not the archive: each path and the sha256 of its bytes, against the held record, which keeps
 every file by that sha256. The same folder packed again, by any tool and in any order, is the same delivery. A
 delivery under a held key whose files differ in any way (one file more, one file fewer, or one changed) is refused
 409, with `accepted` false and `body` saying the run is held with other bytes
-(`src/onetrace_console/ingest.py:244`). The held run is kept as it was. A changed run is delivered under a new run
+(`src/onetrace_console/ingest.py:245`). The held run is kept as it was. A changed run is delivered under a new run
 id.
 
 With replicas, two replicas given the same run at once store it once: one writes it, and the other answers it as
-held (or 409 where its files differ), or 503 while the first is still writing (`src/onetrace_console/ingest.py:986`).
+held (or 409 where its files differ), or 503 while the first is still writing (`src/onetrace_console/ingest.py:987`).
 
 ## TLS
 
 The console expects to be reached over TLS. It either serves HTTPS itself, with `sign_in.tls_cert_path` and
 `sign_in.tls_key_path` both set (`src/onetrace_console/config.py:57`), or listens on loopback behind a proxy that
-terminates TLS (`src/onetrace_console/signin.py:54`). With sign-in on, a plain-HTTP listener on any other address
-refuses to start, in words, with its fix (`src/onetrace_console/serve.py:4346`). With sign-in off it starts
-(`src/onetrace_console/signin.py:36`), over plain HTTP, with the warning above, and takes no delivery on an address
+terminates TLS (`src/onetrace_console/signin.py:59`). With sign-in on, a plain-HTTP listener on any other address
+refuses to start, in words, with its fix (`src/onetrace_console/serve.py:4616`). With sign-in off it starts
+(`src/onetrace_console/signin.py:39`), over plain HTTP, with the warning above, and takes no delivery on an address
 that is not loopback. The token is a bearer credential:
 send it only over HTTPS, or to a loopback address.
 

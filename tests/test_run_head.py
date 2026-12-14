@@ -40,7 +40,7 @@ def head_problems(page: str, run_id: str, label: str, baseline: str | None) -> l
     if h1 != run_id:
         out.append(f"h1 {h1!r}")
     brow = re.search(r'<p class="eyebrow" data-eyebrow="runs">(.*?)</p>', head, re.S)
-    if (brow and _text(brow.group(1))) != label:
+    if not brow or not re.match(r"Run( · ran \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC)?$", _text(brow.group(1))):
         out.append(f"eyebrow {brow and _text(brow.group(1))!r}")
     if page.count("<h1") != 1:
         out.append("more than one h1")

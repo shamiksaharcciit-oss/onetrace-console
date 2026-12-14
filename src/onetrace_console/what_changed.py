@@ -33,9 +33,9 @@ BUTTON = "What changed?"
 #: The two benchmark rules, by name: each comes before the rule it narrows.
 BENCHMARK_INPUTS, BENCHMARK_EARLIER = "benchmark-inputs", "benchmark-earlier"
 RULES = {
-    BENCHMARK_INPUTS: "the nearest earlier benchmark with the same inputs",
+    BENCHMARK_INPUTS: "the nearest earlier run with the same inputs that is marked as a benchmark",
     2: "the nearest earlier run with the same inputs",
-    BENCHMARK_EARLIER: "the nearest earlier benchmark of this pipeline",
+    BENCHMARK_EARLIER: "the nearest earlier run of this pipeline that is marked as a benchmark",
     3: "the most recent earlier run whose final output differs",
     4: "the most recent earlier run of this pipeline",
 }
@@ -49,9 +49,23 @@ NOT_COMPARED = "not compared"
 #: On a public console, which compares nothing: the rule walks its candidates in order and takes the
 #: first whose comparison is held, and says so.
 HELD_ONLY = "that this demo compared"
-PUBLIC_ONLY = "This demo compares nothing; it offers the comparisons it holds."
-#: Where the comparison the rule picks is not held: said once, first, with the run it would use named as only that.
-NOT_HELD = "Not compared. The run it would be compared with is {run}, {rule}."
+#: On a public console: where two runs of the pipeline are compared on request, its page's form (`visitor_compare`).
+COMPARE_TWO = "Compare two runs of {pipeline}"
+#: Where the comparison the rule picks is not held: one run and one reason, said as at sealing (the card is on the run's
+#: sealed page, drawn once), with the run's page as it is now beside it.
+NOT_HELD = "Not compared when this page was sealed. Suggested: {run}, {rule}."
+AS_NOW = "As it is now"
+#: Folded under the card: why a benchmark was suggested, and what would be without it.
+WHY = "Why this run?"
+WHY_BENCHMARK = "Runs marked as benchmarks are suggested first. Without them, the suggestion would be {run}."
+#: On every card: another run, one press away (`baseline_picker`, opened at its anchor on the run's "As it is now").
+CHOOSE_ANOTHER = "Choose another run"
+CHOOSE_HREF = "compared.html#choose-baseline"
+#: The run's baseline list, served on its own beside the run's pages (`serve`'s `runs/<key>/compare-with.part`).
+COMPARE_WITH_PART = "compare-with.part"
+#: Runs whose records don't agree are never suggested, nor named here: their number is said.
+LEFT_OUT = "{n} earlier {runs} left out: {their} records don't agree."
+NONE_AGREE = "No earlier run of {pipeline} has records that agree, so none is suggested."
 
 
 def _receipts(run, store) -> list[dict]:
@@ -99,7 +113,8 @@ def candidates(run, store, *, with_benchmarks: bool = True) -> list | None:
     keys = [r.key for r in ordered]
     if run.key not in keys:
         return None
-    earlier = ordered[: keys.index(run.key)][::-1]  # nearest first
+    #: Never a run whose records don't agree (`left_out` counts them), as "Choose a baseline" leaves them out.
+    earlier = [r for r in ordered[: keys.index(run.key)][::-1] if _agrees(r, store)]  # nearest first
     if not earlier:
         return []
     mine = _receipts(run, store)
@@ -121,6 +136,50 @@ def candidates(run, store, *, with_benchmarks: bool = True) -> list | None:
             seen.add(r.key)
             once.append((r, rule))
     return once
+
+
+def _agrees(run, store) -> bool:
+    from onetrace_console import records
+
+    return records.state(run, store) == records.YES
+
+
+def left_out(run, store) -> int:
+    """How many earlier runs of `run`'s pipeline are never suggested, their records not agreeing."""
+    from onetrace_console.overview import declared_list
+    from onetrace_console.store import arrival_order
+
+    ordered = [r for r in arrival_order(store.runs(), newest_first=False) if declared_list(r) == declared_list(run)]
+    keys = [r.key for r in ordered]
+    if run.key not in keys:
+        return 0
+    return sum(1 for r in ordered[: keys.index(run.key)] if not _agrees(r, store))
+
+
+def _left_line(run, store) -> str:
+    n = left_out(run, store)
+    if not n:
+        return ""
+    said = LEFT_OUT.format(n=n, runs="run is" if n == 1 else "runs are", their="its" if n == 1 else "their")
+    return f'<p data-what-changed="left-out">{escape(said)}</p>'
+
+
+def _choose_another(*, public: bool = False) -> str:
+    """ "Choose another run": on a local console, a press opens the run's baseline list in place, fetched as asked
+    (`compare_with_script`); elsewhere the link opens the run's compared page at its list. A public console's page
+    carries the link alone: its policy names no such script. A static export takes it out (`compare_script.exported`)."""
+    from onetrace_console.compare_with_script import COMPARE_WITH_SCRIPT
+
+    if public:
+        return (
+            f'<div data-what-changed="choose-another-place"><p><a href="{CHOOSE_HREF}" '
+            f'data-what-changed="choose-another">{escape(CHOOSE_ANOTHER)}</a></p></div>'
+        )
+    return (
+        f'<div data-what-changed="choose-another-place"><p><a href="{CHOOSE_HREF}" data-what-changed="choose-another" '
+        f'data-compare-with="{COMPARE_WITH_PART}">{escape(CHOOSE_ANOTHER)}</a></p>'
+        f"<div data-compare-with-list hidden></div></div>{COMPARE_WITH_SCRIPT}"
+    )
 
 
 def _public(public) -> bool:
@@ -228,10 +287,13 @@ def section(run, store, *, public: bool, up: str = "../../") -> str:
 
         pipeline = pipeline_of(run, store)
         said = NO_EARLIER_IN.format(pipeline=pipeline.label) if pipeline is not None else NO_EARLIER
+        if left_out(run, store):
+            #: Earlier runs there are, but none whose records agree: said so, and why, with their number.
+            said = NONE_AGREE.format(pipeline=pipeline.label if pipeline is not None else "this pipeline")
         return (
             '<section data-section="what-changed" class="what-changed none">'
             f'<h2>{escape(BUTTON)}</h2><p class="none-tag" data-what-changed="tag">{escape(NONE_TAG)}</p>'
-            f'<p data-what-changed="none">{escape(said)}</p>'
+            f'<p data-what-changed="none">{escape(said)}</p>{_left_line(run, store)}'
             f"{same_inputs_line(run, store, up=up)}</section>"
         )
     other, rule, held_only = got
@@ -246,10 +308,15 @@ def section(run, store, *, public: bool, up: str = "../../") -> str:
         if c is not None
         else NOT_HELD.format(run=other.run_id, rule=rule_words(rule, held_only))
     )
+    why = ""
     if rule in (BENCHMARK_INPUTS, BENCHMARK_EARLIER):
         over = without_benchmarks(run, store, public=public)
         if over is not None and over.key != other.key:
-            words += f" A benchmark, taken over {over.run_id}, which the rules take without benchmarks."
+            why = (
+                f'<details data-what-changed="why"><summary>{escape(WHY)}</summary>'
+                f"<p>{escape(WHY_BENCHMARK.format(run=over.run_id))}</p></details>"
+            )
+    as_now = f' <a href="compared.html" data-what-changed="as-now">{escape(AS_NOW)}</a>' if c is None else ""
     if c is not None:
         from onetrace_console.render import short_headline
         from onetrace_console.views import INVESTIGATE
@@ -260,8 +327,17 @@ def section(run, store, *, public: bool, up: str = "../../") -> str:
             f'<a href="{up}diff/{escape(c.key)}.html" data-what-changed="open">{escape(INVESTIGATE)}</a>'
         )
     elif public:
-        #: "Not compared" is said once, in the line above: here, only what a public console offers instead.
-        act = f'<span data-what-changed="not-held">{escape(PUBLIC_ONLY)}</span>'
+        #: "Not compared" is said once, in the line above: here, where two runs of the pipeline are compared on request.
+        from onetrace_console.pipeline_pages import page_href
+        from onetrace_console.verdicts import pipeline_of
+
+        pipeline = pipeline_of(run, store)
+        act = (
+            f'<a href="{up}{escape(page_href(pipeline.label))}#visitor-compare" data-what-changed="compare-two">'
+            f"{escape(COMPARE_TWO.format(pipeline=pipeline.label))}</a>"
+            if pipeline is not None
+            else ""
+        )
     else:
         from onetrace_console.compare_script import COMPARE_SCRIPT
 
@@ -287,8 +363,10 @@ def section(run, store, *, public: bool, up: str = "../../") -> str:
     from onetrace_console.benchmarks import badge
 
     return (
-        head + f'<p data-what-changed="rule" data-rule="{rule}"{mark}>{escape(words)}{badge(store, other.key)}</p>'
-        f"<p>{act}</p>{listing}{same_inputs_line(run, store, up=up)}</section>"
+        head
+        + f'<p data-what-changed="rule" data-rule="{rule}"{mark}>{escape(words)}{badge(store, other.key)}{as_now}</p>'
+        f"{why}<p>{act}</p>{listing}{_left_line(run, store)}{_choose_another(public=public)}{same_inputs_line(run, store, up=up)}"
+        "</section>"
     )
 
 

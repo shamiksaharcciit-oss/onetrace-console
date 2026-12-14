@@ -43,7 +43,7 @@ OTHER_DIGEST = "its named files hash to {got}, not {want}"
 MISSING = "{name} is not a file in it"
 TOO_BIG = "{name} is {size} bytes, over the {most} this console reads"
 NO_JSON = "none of its named files is tokenizer.json, the one form this console decodes"
-NO_PACKAGE = "the tokenizers package is not installed (the console's [neighbours] extra installs it)"
+NO_PACKAGE = "the tokenizers package is not installed (it comes with the console)"
 NOT_READ = "its tokenizer.json is not one the tokenizers package reads ({why})"
 NOT_DECODED = "not decoded: {why}"
 

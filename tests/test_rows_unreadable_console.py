@@ -57,7 +57,7 @@ def test_the_forged_run_is_stored_as_contradicts_and_every_surface_says_so(uploa
     assert status == 200
     home = home.decode("utf-8")
     tally = {
-        slug: re.search(rf'<li data-tally="{slug}"><a [^>]*>(\d+)', home).group(1)
+        slug: re.search(rf'<li data-tally="{slug}"><a [^>]*>(?:<[^>]+>)*(\d+)', home).group(1)
         for slug in ("records-agree", "contradicts", "could-not-check")
     }
     examined(3, "surfaces read")

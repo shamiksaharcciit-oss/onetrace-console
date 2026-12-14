@@ -1,6 +1,6 @@
 """The frame's sidebar as the mockups draw it (`frame.nav`, `frame.SIDEBAR_CSS`).
 
-1. The brand keeps its words, with the mark before them; a "Workspace" label heads the links, each link as it was.
+1. The brand keeps its words, with the mark before them; three labels head the links, "Investigate", "Oversight" and "Reference", each link as it was.
 2. Each item has its own line icon, a file the console ships and serves, drawn in the link's own colour.
 3. Incidents carries its count: every incident the rules raise from the stored runs, as the Incidents page lists them.
 4. The foot says "Local mode", and "example data" beside it only where the store is the demo's own build.
@@ -31,11 +31,12 @@ def test_a_label_heads_the_links_and_each_link_is_as_it_was(examined):
     nav = _served()
     examined(1, "served frame")
     assert '<div class="brand">onetrace</div>' in nav
-    label = nav.index(f'<p class="nav-label" data-frame="label">{frame.WORKSPACE}</p>')
     links = re.findall(r'<a href="([^"]+)"( aria-current="page")?>([^<]*)</a>', nav)
     assert [t for _h, _c, t in links][: len(frame.items(False))] == [label_ for label_, _h, _p in frame.items(False)]
-    assert label < nav.index('<a href="/"')
-    assert frame.WORKSPACE == "Workspace"
+    #: Three groups, each label straight before the first link it heads.
+    heads = re.findall(r'<p class="nav-label" data-frame="label">([^<]*)</p><a href="[^"]*"[^>]*>([^<]*)</a>', nav)
+    assert heads == [("Investigate", "Overview"), ("Oversight", "Incidents"), ("Reference", "Settings")]
+    assert nav.count('class="nav-label"') == 3
 
 
 @pytest.mark.parametrize("onedoor", [False, True])
@@ -103,6 +104,11 @@ def test_the_list_is_compact_and_set_off_in_either_theme(examined):
     sheet = stylesheet().decode("utf-8")
     examined(1, "stylesheet")
     assert "nav.frame{border-right:1px solid var(--line)}" in sheet
-    assert re.search(r":is\(nav\.frame>a,nav\.frame \[data-frame-fold=menu\]>a\)\{[^}]*padding:6px 12px", sheet)
+    #: Each row as tall as the density pass's one setting (`viewer.tokens.DENSITY["nav-row"]`).
+    assert re.search(
+        r":is\(nav\.frame>a,nav\.frame \[data-frame-fold=menu\]>a\)\{[^}]*padding:0 12px;\s*box-sizing:border-box;"
+        r"min-height:var\(--nav-row\)",
+        sheet,
+    )
     assert re.search(r"nav\.frame \.brand::before\{[^}]*mask:url\(/static/icons/mark\.svg\)", sheet)
     assert re.search(r"nav\.frame \.brand\{[^}]*font-family:var\(--font-mono\)", sheet)

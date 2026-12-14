@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 
+from onetrace_console import run_href
 from onetrace_console.words import escape
 
 PATH = "jump"
@@ -221,17 +222,19 @@ def found(index: dict | None, q: str, *, onedoor: bool) -> dict[str, list[tuple[
     low = q.lower()
     runs = select(index) if index is not None else []
     named = {r["key"]: r["run_id"] for r in runs}
+    opens = run_href.indexed(index)
     labels = sorted({r["pipeline_label"] for r in runs if r.get("pipeline_label")}, key=_pipeline_order)
     out: dict[str, list[tuple[str, str, str]]] = {"runs": [], "comparisons": [], "pipelines": [], "pages": []}
     if not low:
-        out["runs"] = [(r["run_id"], f"runs/{r['key']}/case.html", r.get("pipeline_label") or "") for r in runs][
-            :NEWEST
-        ]
+        out["runs"] = [
+            (r["run_id"], f"runs/{r['key']}/{opens.get(r['key'], run_href.RECORD)}", r.get("pipeline_label") or "")
+            for r in runs
+        ][:NEWEST]
         out["pipelines"] = [(label, page_href(label), "") for label in labels]
         out["pages"] = [(words, href, "") for words, href in _pages(onedoor)]
         return out
     out["runs"] = [
-        (r["run_id"], f"runs/{r['key']}/case.html", r.get("pipeline_label") or "")
+        (r["run_id"], f"runs/{r['key']}/{opens.get(r['key'], run_href.RECORD)}", r.get("pipeline_label") or "")
         for r in runs
         if low in r["run_id"].lower() or _by_key(r["key"], low)
     ]

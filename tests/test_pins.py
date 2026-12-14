@@ -36,12 +36,12 @@ PINNED_VERIFY_VERSION = "0.11.0"
 ONETRACE_LOCK_KEY = "onetrace==0.11.0"
 ONETRACE_VERIFY_LOCK_KEY = "onetrace-verify==0.11.0"
 
-_REQ = re.compile(r"^(?P<req>\S+)\s*\\?\s*$\n\s*--hash=sha256:(?P<sha>[0-9a-f]{64})", re.MULTILINE)
+_REQ = re.compile(r"^(?P<req>\S+)(?:\s*;[^\\\n]*)?\s*\\?\s*$\n\s*--hash=sha256:(?P<sha>[0-9a-f]{64})", re.M)  # fmt: skip
 
 
-def lock_entries() -> dict[str, str]:
-    """{requirement (as written) -> pinned sha256}, parsed rather than assumed."""
-    text = LOCK.read_text(encoding="utf-8")
+def lock_entries(lock=None) -> dict[str, str]:
+    """{requirement (as written) -> pinned sha256}, parsed rather than assumed; of requirements.lock, or `lock`."""
+    text = (lock or LOCK).read_text(encoding="utf-8")
     return {m.group("req"): m.group("sha") for m in _REQ.finditer(text)}
 
 
@@ -65,10 +65,10 @@ def test_the_lock_file_pins_exactly_these_things_by_hash(examined):
             ONETRACE_VERIFY_LOCK_KEY,
             PYJWT_LOCK_KEY,
         }
-        | CRYPTO_PINS
+        | CRYPTO_AND_EXPLAIN_PINS
     ), (
-        f"the lock file pins {sorted(entries)}; the SDK's two distributions, the crypto extra's five and PyJWT "
-        f"are expected"
+        f"the lock file pins {sorted(entries)}; the SDK's two distributions, the crypto extra's five, PyJWT, "
+        f"onetrace-explain with its keyring extra, and neighbours by input's are expected"
     )
 
 
@@ -103,7 +103,7 @@ def test_the_console_takes_any_0_11_release_and_the_lock_holds_the_one_tested(ex
     """pyproject.toml takes onetrace and onetrace-verify `>=0.11,<0.12`; the lock holds 0.11.0 of each."""
     deps = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
     examined(2, "the SDK's two ranges")
-    sdk = [d for d in deps if d.startswith("onetrace")]
+    sdk = [d for d in deps if d.startswith(("onetrace>", "onetrace-verify"))]  # onetrace-explain: tests below
     assert sdk == ["onetrace>=0.11,<0.12", "onetrace-verify[crypto]>=0.11,<0.12"], deps
     assert {ONETRACE_LOCK_KEY, ONETRACE_VERIFY_LOCK_KEY} <= set(lock_entries())
 
@@ -420,3 +420,31 @@ def test_cffi_is_pinned_for_each_python_on_linux_and_windows(lock, examined):
     pinned = re.findall(r"--hash=sha256:([0-9a-f]{64})", block)
     examined(len(CFFI_WHEELS), "cffi wheels, by Python and platform")
     assert sorted(pinned) == sorted(CFFI_WHEELS.values()), sorted(set(CFFI_WHEELS.values()) - set(pinned))
+
+
+#: onetrace-explain 0.3.4 with its keyring extra (1.2), installed with the console: keyring and what it asks for on
+#: Python 3.12 and later, pywin32-ctypes on Windows only, SecretStorage and jeepney on Linux only. (Here at the file's
+#: end, so the lines `tools/role_noun_exceptions.tsv` names above keep their numbers.)
+EXPLAIN_PINS = {
+    "onetrace-explain==0.3.4",
+    "keyring==25.7.0",
+    "jaraco.classes==3.4.0",
+    "jaraco.functools==4.6.0",
+    "jaraco.context==6.1.2",
+    "more-itertools==11.2.1",
+    "pywin32-ctypes==0.2.3",
+    "secretstorage==3.5.0",
+    "jeepney==0.9.0",
+}
+#: Neighbours by input's embedder and what it asks for, the console's own since 1.2: exactly what
+#: requirements-neighbours.lock pins, each at the hash it gives, so the two locks never part.
+NEIGHBOURS_LOCK = LOCK.parent / "requirements-neighbours.lock"
+#: Every pin beside the SDK's and PyJWT (the name kept from before neighbours by input joined them).
+CRYPTO_AND_EXPLAIN_PINS = CRYPTO_PINS | EXPLAIN_PINS | set(lock_entries(NEIGHBOURS_LOCK))
+
+
+def test_the_lock_holds_neighbours_by_input_s_pins_as_its_own_lock_gives_them(examined):
+    entries = lock_entries()
+    theirs = lock_entries(NEIGHBOURS_LOCK)
+    examined(len(theirs), "neighbours by input's pins")
+    assert {k: entries[k] for k in theirs} == theirs

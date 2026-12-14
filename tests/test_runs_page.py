@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from tests.test_format_03 import _tar
+from tests.whole_list import whole
 
 HERE = Path(__file__).resolve().parent
 FORMATS = {
@@ -146,7 +147,7 @@ def test_a_run_of_each_format_is_listed_with_the_runs_list_s_words(tmp_path, exa
         row = re.search(rf'<tr data-run="[^"]*" data-key="{key}">.*?</tr>', page, re.S).group(0)
         assert f'data-state="{run_answers(run, store)["records-agree"]}"' in row, fmt
         assert f'data-ending="{closing.state(run.ending)}"' in row, fmt
-        more = re.search(rf'<tr [^>]*data-more-of="{key}">.*?</tr>', page, re.S).group(0)
+        more = re.search(rf'<td [^>]*data-more-of="{key}">.*?</td>', page, re.S).group(0)
         assert "How far it got" in more and "Received by this console" in more, fmt
         assert "Signed by a known recorder" in more and "Ran as approved" in more, fmt
 
@@ -156,14 +157,14 @@ def test_the_columns_and_more_hold_the_words_the_runs_list_shows_for_the_same_ru
 
     store, index = demo
     page = runs_page.body(index, {"page": "all"}, public=True)
-    listed = (Path(store.root).parent / "pages" / "executions-all.html").read_text(encoding="utf-8")
+    listed = whole(Path(store.root).parent / "pages", "executions-all.html")
     runs = store.runs()
     examined(len(runs), "runs on both lists")
     assert sorted(_keys(page)) == sorted(r.key for r in runs)
     for run in runs:
         theirs = re.search(rf'<tr data-run="[^"]*" data-key="{run.key}">.*?</tr>', listed, re.S).group(0)
         mine = re.search(rf'<tr data-run="[^"]*" data-key="{run.key}">.*?</tr>', page, re.S).group(0)
-        more = re.search(rf'<tr [^>]*data-more-of="{run.key}">.*?</tr>', page, re.S).group(0)
+        more = re.search(rf'<td [^>]*data-more-of="{run.key}">.*?</td>', page, re.S).group(0)
         for answer in ("records-agree",):
             state = re.search(rf'data-answer="{answer}"><span [^>]*data-state="([^"]+)"', theirs).group(1)
             assert f'data-state="{state}"' in mine, run.run_id
@@ -172,7 +173,7 @@ def test_the_columns_and_more_hold_the_words_the_runs_list_shows_for_the_same_ru
             assert re.search(rf'data-answer="{answer}"><span [^>]*data-state="{state}"', more), (run.run_id, answer)
         ending = re.search(r'data-ending="([^"]+)"', theirs).group(1)
         assert f'data-ending="{ending}"' in mine, run.run_id
-        row = re.search(rf'<tr class="verdict-row" data-verdict-of="{run.key}">.*?</tr>', listed, re.S)
+        row = re.search(rf'<td [^>]*data-verdict-of="{run.key}">.*?</td>', listed, re.S)
         word = re.search(r'data-verdict-word="([^"]+)"', row.group(0)) if row else None
         assert (f'data-verdict-word="{word.group(1)}"' in mine) if word else "data-verdict-word=" not in mine
 

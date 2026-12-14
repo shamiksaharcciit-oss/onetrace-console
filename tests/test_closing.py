@@ -67,11 +67,11 @@ def test_a_run_s_head_and_its_row_say_how_it_ended_in_the_verifier_s_words(versi
     ]
     assert any(want in _text(h) for h in heads), [_text(h) for h in heads]
     row = re.search(r"<tr data-run=.*?</tr>", pages["the run list"], re.S).group(0)
-    cell = re.search(r'<td[^>]* data-answer="closed"[^>]*>(.*?)</td>', row, re.S)
+    cell = re.search(r'<dd data-answer="closed"[^>]*>(.*?)</dd>', row, re.S)
     assert cell and _text(cell.group(1)).strip() == want, row
 
 
-def test_the_runs_list_has_a_column_of_its_own_for_it(tmp_path, examined):
+def test_the_runs_list_says_it_under_each_run_s_more(tmp_path, examined):
     from onetrace_console import closing, pages
 
     _run, drawn, _store = _drawn("0.7.1", "refund-killed", tmp_path)
@@ -82,8 +82,8 @@ def test_the_runs_list_has_a_column_of_its_own_for_it(tmp_path, examined):
             0
         ),
     )
-    assert closing.COLUMN in heads and list(pages.RUN_COLUMNS) == heads, heads
-    assert heads.index(closing.COLUMN) == heads.index("How far it got") + 1
+    assert list(pages.RUN_COLUMNS) == heads and len(heads) == 7 and heads[-1] == "More", heads
+    assert f'<dt>{closing.COLUMN}</dt><dd data-answer="closed"' in drawn["the run list"]
 
 
 @pytest.mark.parametrize("version, name", [("0.7.1", "refund-killed"), ("0.6.1", "refund-closed")])

@@ -1,12 +1,12 @@
 """A run page's head as the run screens draw it (`run_head`): the pipeline over the title, the title the run alone,
 and the run's declared stages under it.
 
-1. On "What changed", the pipeline's label is the head's eyebrow, with the Runs icon; the title is the run's id and
-   nothing after it. ("Proof" has its own title line, the run's name its eyebrow: tests/test_compact_run_head.py.)
+1. On "What changed", the head's eyebrow is "Run" and when it ran, with the Runs icon; the title is the run's id and
+   nothing after it; the pipeline is in the crumbs. ("Proof" has its own title line, the run's name its eyebrow: tests/test_compact_run_head.py.)
 2. Under the title, the stages the run's receipts declare, in order, joined by arrows. They are read from the
    record's contents, so a run whose record does not hold up shows them on "Proof" and not on "What changed".
-3. On the demo: p9-46 (records agree) reads "P9" over "p9-46-torque-baseline" and
-   "read_tool_log → torque_check → station_decision"; p7-41 (contradicts its record) reads "P7" over its id, and
+3. On the demo: p9-46 (records agree) reads "p9-46-torque-baseline" over
+   "read_tool_log → torque_check → station_decision"; p7-41 (contradicts its record) reads its id, and
    its stages "fill_gaps → excursion_check → release" on "Proof" only.
 """
 
@@ -59,13 +59,19 @@ def _stages(head: str) -> str | None:
     return _text(m.group(1)) if m else None
 
 
-def test_the_pipeline_is_the_eyebrow_and_the_title_is_the_run_alone(heads, examined):
+def test_the_eyebrow_says_when_it_ran_and_the_title_is_the_run_alone(heads, examined):
     examined(len(heads) // 2, "run heads")
     for (run_id, view), head in heads.items():
         if view != "case.html":
             continue
+        icon, brow = _eyebrow(head)
+        assert icon == "runs" and re.fullmatch(r"Run · ran \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC", brow), (run_id, brow)
+        #: Its pipeline is in the crumbs.
         label = "P9" if run_id == P9_46 else "P7"
-        assert _eyebrow(head) == ("runs", label), (run_id, view)
+        assert re.search(
+            rf"^Runs / {label} .*/ {re.escape(run_id)}$",
+            _text(re.search(r'<p class="crumbs">(.*?)</p>', head).group(1)),
+        )
         assert _title(head) == run_id, (run_id, view)
         assert head.index('class="eyebrow"') < head.index('class="run-title"')
 

@@ -10,6 +10,7 @@ every press where "Always stop before sending" is on. The line says the address 
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.request
 from html import unescape
@@ -183,6 +184,7 @@ def test_the_line_names_the_address_as_it_sends(pair, base_url, host):
             "model": "m",
             "host": explain.host(explain.endpoint(explain.model_config())),
             "step": "preparing",
+            "pid": os.getpid(),
         },
     )
     assert explain.state(store, comparison.key)["words"] == f"Sending to {host}…"

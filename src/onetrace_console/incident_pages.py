@@ -27,7 +27,16 @@ from __future__ import annotations
 import re
 
 from onetrace_console import chips
-from onetrace_console.incidents import NOT_BUILT, RULE_TABLE_DIGEST, RULES, Incident, by_rule, derive, rule_table_digest
+from onetrace_console.incidents import (
+    NOT_BUILT,
+    RULE_TABLE_DIGEST,
+    RULES,
+    SHOWN_RULES,
+    Incident,
+    by_rule,
+    derive,
+    rule_table_digest,
+)
 from onetrace_console.store import Store
 from onetrace_console.viewer.page import fingerprint_html, fingerprints_in_text
 
@@ -57,6 +66,7 @@ def rule_href(rule_id: str) -> str:
 #: Each rule's chip, in the page's own words (an extension's rule: its id).
 RULE_CHIP = {
     "I-CONTRADICTS": "Contradicts itself",
+    "I-RULE-BROKEN": "Rule broken",
     "I-HEADER-DISAGREES": "Header disagrees",
     "I-COULD-NOT-CHECK": "Couldn't check",
     "I-RUNID-REUSED": "Run id reused",
@@ -526,9 +536,12 @@ def render_incidents(
     """
     from onetrace_console.render import _document, _limit_sentence, underived_note
 
-    rules = RULES + tuple(extra_rules)
-    incidents = derive(store, rules=rules, extra_incidents=tuple(extra_incidents))
-    grouped = by_rule(incidents, rules=rules)
+    #: Raised by the whole table (`derive` keeps one reading of it), listed as drawn: a rule held in this build
+    #: raises nothing and is not shown (`incidents.SHOWN_RULES`).
+    every = RULES + tuple(extra_rules)
+    incidents = derive(store, rules=every, extra_incidents=tuple(extra_incidents))
+    grouped = by_rule(incidents, rules=every)
+    rules = SHOWN_RULES + tuple(extra_rules)
     totals = {"run": len(store.runs()), **(extra_totals or {})}
 
     groups, quiet = [], []

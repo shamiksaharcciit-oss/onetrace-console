@@ -56,11 +56,13 @@ def test_the_finding_card_names_the_frontier_never_no_recorded_change(pair, exam
     assert first.index("<code>zeta</code>") < first.index("<code>alpha</code>")
 
 
-def test_the_trail_s_step_1_reads_the_frontier_first(pair, examined):
-    found, store, _c = pair
-    line = trail.step_1(found["R"], store, sealed=False)
-    examined(1, "R's trail")
-    assert "these 2 steps, in no order in time" in line and line.index("zeta") < line.index("alpha")
+def test_the_headline_the_trail_leads_to_reads_the_frontier_first(pair, examined):
+    found, store, c = pair
+    line = trail.step_1(found["R"], store)
+    said = render.short_headline(c, store)
+    examined(2, "R's trail, and its comparison's headline")
+    assert line == f'<a href="compared.html#comparisons">{trail.ONE}</a>'
+    assert "these 2 steps, in no order in time" in said and said.index("zeta") < said.index("alpha")
 
 
 def _read(report_data: dict, tmp_path):

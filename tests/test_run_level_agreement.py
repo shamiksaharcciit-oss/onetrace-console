@@ -30,7 +30,7 @@ def _rung(page: str, key: str) -> str:
 
 
 def _tally(home: str, slug: str) -> str:
-    return re.search(rf'<li data-tally="{slug}"><a [^>]*>([^<]*)</a>', home).group(1)
+    return re.sub(r"<[^>]+>", "", re.search(rf'<li data-tally="{slug}"><a [^>]*>(.*?)</a>', home, re.S).group(1))
 
 
 def test_a_run_without_artifacts_reads_as_the_verifier_says_on_every_surface(server, files, examined):
@@ -75,7 +75,7 @@ def test_a_run_without_artifacts_reads_as_the_verifier_says_on_every_surface(ser
     status, overview = _get(base, "/")
     listed = [
         kind
-        for kind, item in re.findall(r'<li data-attention="([a-z-]+)">(.*?)</li>', overview.decode("utf-8"), re.S)
+        for kind, item in re.findall(r'<tr data-attention="([a-z-]+)"[^>]*>(.*?)</tr>', overview.decode("utf-8"), re.S)
         if key in item
     ]
     counted["Overview attention"] = listed[0] if len(listed) == 1 else listed

@@ -56,8 +56,9 @@ h1{font-size:var(--fs-h1);margin:2px 0 0;font-weight:600}
   padding:14px 16px;margin-bottom:22px}
 .strip.ok{border-color:var(--line);background:var(--ok-bg)}
 .strip.bad{border-color:var(--line);background:var(--bad-bg)}
+.strip.cc{border-color:var(--line);background:var(--cc-bg)}
 .strip .lead{font-size:15px;font-weight:600}
-.strip.ok .lead{color:var(--ok-ink)} .strip.bad .lead{color:var(--bad-ink)}
+.strip.ok .lead{color:var(--ok-ink)} .strip.bad .lead{color:var(--bad-ink)} .strip.cc .lead{color:var(--cc-ink)}
 .strip .beside{color:var(--ink);margin-top:6px}
 section{margin:0 0 24px}
 h2{font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-muted);

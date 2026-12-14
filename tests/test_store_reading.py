@@ -196,7 +196,7 @@ def runs_page_keys(root) -> set[str]:
     import re
 
     page = (root / "pages" / "executions-all.html").read_text(encoding="utf-8")
-    return set(re.findall(r"runs/([0-9a-f]{64})/case\.html", page))
+    return set(re.findall(r"runs/([0-9a-f]{64})/(?:case|compared)\.html", page))
 
 
 def test_a_run_written_after_a_request_read_the_store_is_on_the_next_requests_pages(server, examined):

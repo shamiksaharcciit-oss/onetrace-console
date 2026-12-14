@@ -38,8 +38,9 @@ import json
 import re
 from dataclasses import dataclass
 
-from onetrace_console.viewer.record import Record, RecordUnreadable, Step, stage_names, unshowable
-from onetrace_console.viewer.report import CLI_COMMAND, SOURCE_TEXT, Finding, Report, ReportUnreadable, parse
+from onetrace_console.viewer.record import Record, RecordUnreadable, Step, newer_than_checked, stage_names, unshowable
+from onetrace_console.viewer.report import (CLI_COMMAND, SOURCE_TEXT, Finding, Report, ReportUnreadable, parse,
+                                            rule_name)
 from onetrace_console.viewer.sentences import STEP_WORDS, template
 from onetrace_console.viewer.verbs import (DagNode, Failure, LadderRow, Reproduce, ReproduceRow, SingleRun, SingleRunDag, TwoRun, boundary_covers)
 
@@ -173,7 +174,7 @@ class VerbSaid:
 
 @dataclass(frozen=True, slots=True)
 class Strip:
-    state: str                       # "holds" | "not_checked" | "contradicts" | "none"
+    state: str                       # "holds" | "not_checked" | "contradicts" | "rule_broken" | "none"
     sentence: Line
     beside: tuple[Line, ...]
     tone: str                        # "ok" | "bad" | "neutral"
@@ -516,7 +517,25 @@ def _ran(step: Step) -> Line:
     return line("card.ran_as", id=ident, version=version)
 
 
-def _check_lines(report: Report | None, subject: str) -> tuple[Line, ...]:
+def _newer_label(label) -> str:
+    """The label itself where it is newer than this console's verifier checks, else empty."""
+    return label if newer_than_checked(label) else ""
+
+
+def newer_labels(record: Record) -> str:
+    """Each label newer than this console's verifier checks, once, in the record's order: the manifest's, then the
+    receipts'. Empty where there is none."""
+    seen: list[str] = []
+    for label in [record.manifest.get("format")] + [s.data.get("format") for s in record.receipts]:
+        if newer_than_checked(label) and label not in seen:
+            seen.append(label)
+    return ", ".join(seen)
+
+
+def _check_lines(report: Report | None, subject: str, newer: str = "") -> tuple[Line, ...]:
+    """The check's lines for one receipt. `newer`: its own label is newer than the check reads
+    (`newer_than_checked`), so a check that held there names the parts it doesn't check instead of saying "Checked — it
+    holds"; in the state's own words only on rung 1, so a run that contradicts its record never shows them."""
     if report is None:
         return ()
     mine = [f for f in report.findings if f.subject == subject]
@@ -526,7 +545,7 @@ def _check_lines(report: Report | None, subject: str) -> tuple[Line, ...]:
         out.append(line("check.fail",
                         reason=(f.property + (f" — {f.detail}" if f.detail else ""), "check")))
     if not fails and any(f.outcome == "pass" for f in mine):
-        out.append(line("check.pass"))
+        out.append(line("check.newer_parts", label=(newer, "record")) if newer else line("check.pass"))
     for f in mine:
         if f.outcome == "not_run":
             out.append(line("check.not_run.originality") if f.property == "originality"
@@ -563,6 +582,8 @@ def _strip(record: Record, report: Report | None, problem: str | None) -> Strip:
         return Strip("holds", line("strip.rows_unread_pass", date=date), beside, "ok")
     by_file = {s.file: s for s in record.steps}
     whole = _whole_run(record, report)
+    if report.broken_rules():
+        return Strip("rule_broken", line("strip.rule_broken", date=date), beside, "cc")
     fails = [f for f in report.findings if f.outcome == "fail" and f.subject not in whole]
     if not fails and any(f.outcome == "fail" and f.subject in whole for f in report.findings):
         return Strip("contradicts", line("strip.contradicts_run", date=date), beside, "bad")
@@ -938,7 +959,7 @@ def _step_view(record: Record, report: Report | None, step: Step) -> StepView:
         inputs=_items(d.get("inputs"))[:LIST_CAP], outputs=_items(d.get("outputs"))[:LIST_CAP],
         inputs_more=max(0, len(_items(d.get("inputs"))) - LIST_CAP),
         outputs_more=max(0, len(_items(d.get("outputs"))) - LIST_CAP),
-        sentences=_state_sentences(step), check=_check_lines(report, step.file),
+        sentences=_state_sentences(step), check=_check_lines(report, step.file, _newer_label(step.data.get("format"))),
         outcome_words=_outcome_lines(step)[1],
         boundary=bool(d.get("coverage", {}).get("boundaries")),
         instrument_id=str(inst.get("id", "")), instrument_version=str(inst.get("version", "")),
@@ -998,6 +1019,11 @@ _YES, _NO = ("yes", "rung.state.yes"), ("no", "rung.state.no")
 _NOT_REACHED = ("not-reached", "rung.state.not_reached")
 _COULDNT = ("couldnt-check", "rung.state.couldnt_check")
 _NOT_CHECKED = ("not-checked", "rung.state.not_checked")
+#: Rung 1 where the check held for every part this console's verifier reads, and the record holds parts a newer
+#: onetrace wrote (a receipt or the manifest labelled newer than `CHECKED_UP_TO`): never a yes.
+_PARTLY = ("partly-checked", "rung.state.partly_checked")
+#: Rung 1 where the record holds and the run broke a rule it declared.
+_RULE_BROKEN = ("rule-broken", "rung.state.rule_broken")
 #: Two state words of the signing rung's own. Unsigned is its own state: the record holds no
 #: signature, which is evidence not made, never a check that failed; "Signed, key not trusted" is
 #: never Yes. The anchoring rung's "Not anchored" is its own state for the same reason (0.1.1's
@@ -1062,11 +1088,36 @@ def _records_agree(record: Record, report: Report | None, strip: Strip,
                 return _rung("records-agree", _NOT_CHECKED, line("rung.records.outputs_not_kept")
                              + (Text(" "), Text(kept_none, "check")))
             return _rung("records-agree", _NOT_CHECKED, line("rung.records.no_artifacts"))
+        #: A receipt labelled newer than the check reads may hold members it passed unread: not a yes.
+        labels = newer_labels(record)
+        if labels:
+            return _rung("records-agree", _PARTLY, line("rung.records.partly_checked", labels=(labels, "record")))
+        #: Decision rows the pinned verifier can't check (non-ASCII text): never a yes.
+        if report.decision_limited:
+            return _rung("records-agree", _PARTLY, line("rung.records.decision_limit"))
         n = count_findings(report, "pass")
         return _rung("records-agree", _YES, line("checks.held_one") if n == 1
                      else line("checks.held", n=(str(n), "value")))
+    if strip.state == "rule_broken":
+        return _rung("records-agree", *_rule_broken(record, report))
     state = _NO if strip.state == "contradicts" else _COULDNT
     return _rung("records-agree", state, strip.sentence)
+
+
+def _rule_broken(record: Record, report: Report) -> tuple:
+    """Rung 1 where every row that failed is about the run: the same evidence a yes needs, for the record. Something held
+    about every step and the list of steps, and the run's output files were required and only the same rules failed.
+    Where those files differ it is a no; where they were not required, the line says so."""
+    subjects = [s.file for s in record.receipts] + ["manifest"]
+    if not all(count_findings(report, "pass", subject) for subject in subjects):
+        return _COULDNT, line("rung.records.partial")
+    names = Text(", ".join(f'"{rule_name(f)}"' for f in report.broken_rules()), "check")
+    broke = line("rung.records.rule_broken") + (Text(" "), names)
+    if report.outputs_required is None:
+        return _RULE_BROKEN, broke, line("rung.records.no_artifacts")
+    if not report.outputs_broke_rules_only:
+        return _NO, line("rung.records.outputs_differ")
+    return _RULE_BROKEN, broke
 
 
 @dataclass(frozen=True, slots=True)
@@ -1084,9 +1135,12 @@ def records_agree_reading(record: Record, report: Report | None,
     `report` is the parsed report, or None with `problem` where it could not be parsed."""
     rung = _records_agree(record, report, _strip(record, report, problem), problem, True)
     no_outputs = (rung.evidence == (line("rung.records.no_artifacts"),)
+                  or (rung.state == "rule-broken" and line("rung.records.no_artifacts") in rung.evidence)
                   or (len(rung.evidence) == 1
                       and rung.evidence[0][:len(line("rung.records.outputs_not_kept"))]
                       == line("rung.records.outputs_not_kept")))
+    if rung.state == "partly-checked":
+        return AgreeReading(rung.state, "newer-format")
     return AgreeReading(rung.state, "no-outputs" if no_outputs else "")
 
 
@@ -1806,7 +1860,7 @@ def refuse_unreadable_parts(record: Record) -> None:
 
 def build_model(record: Record, envelope: dict | None, generated_at: str,
                 verbs: dict | None = None, *, own_check: bool,
-                checker: str | None = None) -> PageModel:
+                checker: str | None = None, decision_export: list | None = None) -> PageModel:
     """Both views, decided. `envelope` is the check's report as captured, or None if absent.
 
     `own_check` is True only when `envelope` is the caller's own run of the check over this
@@ -1824,6 +1878,9 @@ def build_model(record: Record, envelope: dict | None, generated_at: str,
     if envelope is not None:
         try:
             report = parse(envelope)
+            from onetrace_console import decision_limit
+
+            report = decision_limit.reread(report, [s.data for s in record.receipts], decision_export)
             if report.rows_readable:
                 checked, not_checked = _checked_lists(record, report)
         except ReportUnreadable as e:

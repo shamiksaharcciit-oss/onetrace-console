@@ -125,6 +125,7 @@ def body(index: dict | None, q: str, run_key: str, store, *, public: bool, found
 
 def _body(index: dict | None, q: str, run_key: str, store, *, public: bool, found: str | None = None) -> str:
     """`found`: where `index` is None, the format the store root's index states, if it states one."""
+    from onetrace_console import run_href
     from onetrace_console.benchmarks import BADGE
     from onetrace_console.run_index import QueryError, parse, query
 
@@ -145,6 +146,7 @@ def _body(index: dict | None, q: str, run_key: str, store, *, public: bool, foun
     )
     if not results:
         return head + said + f'<p data-search="none">{escape(NONE_FOUND)}</p>'
+    opens = run_href.indexed(index)
     rows = []
     for r in results:
         run, matched = r.run, r.matched
@@ -156,7 +158,7 @@ def _body(index: dict | None, q: str, run_key: str, store, *, public: bool, foun
         fields = "".join(f"<li><code>{escape(m)}</code></li>" for m in matched)
         rows.append(
             f'<tr data-run="{escape(run["run_id"])}" data-key="{escape(run["key"])}">'
-            f'<td><a href="runs/{escape(run["key"])}/case.html"><span class="mono">{escape(run["run_id"])}</span>'
+            f'<td><a href="runs/{escape(run["key"])}/{opens.get(run["key"], run_href.RECORD)}"><span class="mono">{escape(run["run_id"])}</span>'
             f'</a>{badge}</td><td>{escape(run["pipeline_label"])}</td><td><ul class="plain">{fields}</ul></td>'
             f"<td>{_compare_cell(store, run, asked, public=public)}</td></tr>"
         )

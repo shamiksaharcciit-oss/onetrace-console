@@ -43,6 +43,25 @@ class EntraRefused(RuntimeError):
     start."""
 
 
+class DsnUnreadable(EntraRefused):
+    """A connection string that can't be read as one. Said where `EntraRefused` is, in one line, naming the setting
+    and never the string: the driver's own error quotes it, and it may hold a password."""
+
+
+def readable(which: str, dsn: str) -> None:
+    """`DsnUnreadable`, naming `which`'s setting, where `dsn` can't be read as a PostgreSQL connection string."""
+    import psycopg
+    from psycopg.conninfo import conninfo_to_dict
+
+    try:
+        conninfo_to_dict(dsn)
+    except psycopg.ProgrammingError:
+        raise DsnUnreadable(
+            f"{which}.dsn ({VARIABLES[which]}) can't be read as a PostgreSQL connection string; its text isn't shown, "
+            f"as it may hold a password"
+        ) from None
+
+
 def _credential(client_id: str, environ):
     """The platform's identity named by `client_id`: a workload identity where its token file is named, else a
     managed identity. Raises EntraRefused where azure-identity isn't installed."""
@@ -110,6 +129,7 @@ def connect(which: str, dsn: str, **kwargs):
     password."""
     import psycopg
 
+    readable(which, dsn)
     if _methods.get(which) != "entra":
         return psycopg.connect(dsn, **kwargs)
     return psycopg.connect(dsn, password=_token_source(os.environ).token(), **kwargs)
@@ -129,10 +149,14 @@ def _has_password(dsn: str) -> bool:
 def start(config, environ=None) -> list[str]:
     """At start: for each connection with "entra" and a connection string, refuse a password in it, make the
     identity's credential and fetch one token, so a console that can't sign in says why before serving. The lines to
-    say, one per such connection; EntraRefused, naming the setting, where it can't."""
+    say, one per such connection; EntraRefused, naming the setting, where it can't. First, for each connection string
+    set, whatever its sign-in: DsnUnreadable where it can't be read."""
     environ = os.environ if environ is None else environ
     use(config)
     said = []
+    for which, variable in VARIABLES.items():
+        if environ.get(variable):
+            readable(which, environ[variable])
     for which, variable in VARIABLES.items():
         if getattr(config, which)["auth"] != "entra" or not environ.get(variable):
             continue

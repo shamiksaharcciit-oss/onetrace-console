@@ -104,7 +104,8 @@ def test_the_neighbours_page_shows_the_python_as_given(monkeypatch, name):
     assert PYTHONS[name].replace("\\", "\\\\") not in html.unescape(page)
 
 
-INSTALL = ' -m pip install "onetrace-console[neighbours]"'
+#: The console again, from where it was installed (`install_from`): from source here, so as PyPI names it.
+INSTALL = " -m pip install onetrace-console"
 CMD, POWERSHELL = "In Command Prompt:", "In PowerShell:"
 
 

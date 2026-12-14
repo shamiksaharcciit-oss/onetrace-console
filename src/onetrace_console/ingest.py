@@ -27,6 +27,7 @@ grammar would make the report unreadable rather than be quietly displayed.
 from __future__ import annotations
 
 import errno
+import hashlib
 import io
 import json
 import os
@@ -1047,12 +1048,17 @@ def bundle(run: StoredRun, store: Store, *, public: bool = False) -> bytes:
         if public
         else set()
     )
+    from onetrace_console.decisions import bundle_files
+
+    decided = bundle_files(store, run)
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
         for path, key in run.listing:
             if path in left_out:
                 continue
             blob = store.get(key)
+            if decided and same_file(path) == same_file(SUMS_NAME):
+                blob = _summed_with(blob, decided)
             if public and same_file(path) == same_file(SUMS_NAME):
                 gone = {same_file(p) for p in left_out}
                 blob = b"".join(
@@ -1068,10 +1074,9 @@ def bundle(run: StoredRun, store: Store, *, public: bool = False) -> bytes:
             info.uname = info.gname = ""
             tar.addfile(info, io.BytesIO(blob))
         #: The decisions this console made about the run (`decisions`), kept beside it in the store, go with it as
-        #: `decisions/<n>.json`, after any the delivery carried: onetrace-verify reads them as any decision.
-        from onetrace_console.decisions import bundle_files
-
-        for path, blob in bundle_files(store, run):
+        #: `decisions/<n>.json`, after any the delivery carried, each listed in its `SHA256SUMS` (`_summed_with`), so
+        #: another console takes the download as it takes any delivery: onetrace-verify reads them as any decision.
+        for path, blob in decided:
             info = tarfile.TarInfo(name=path)
             info.size = len(blob)
             info.mtime = 0
@@ -1086,6 +1091,19 @@ def _under(path: str, folder: str) -> bool:
     """`path` is `folder` or inside it, as this host resolves names."""
     p, f = same_file(path), same_file(folder)
     return p == f or p.startswith(f + os.sep)
+
+
+def _summed_with(sums: bytes, files: list[tuple[str, bytes]]) -> bytes:
+    """`SHA256SUMS` with a line for each of `files` added at its end, as its own lines are written: the same
+    separator and line ending as its last line (two spaces and a newline where it has none)."""
+    lines = sums.splitlines(keepends=True)
+    last = lines[-1] if lines else b""
+    ending = b"\r\n" if last.endswith(b"\r\n") else b"\n"
+    sep = b" *" if _summed_name(last) and last.split(b" ", 1)[1][:1] == b"*" else b"  "
+    out = sums if not sums or sums.endswith((b"\n", b"\r")) else sums + ending
+    for path, blob in files:
+        out += hashlib.sha256(blob).hexdigest().encode() + sep + path.encode("utf-8") + ending
+    return out
 
 
 def _summed_name(line: bytes) -> str:

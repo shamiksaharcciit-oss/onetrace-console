@@ -21,7 +21,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 #: The folder console's required dependencies, as console 0.9.x ships them.
-FOLDER_DEPENDENCIES = ["onetrace", "onetrace-verify", "pyjwt"]
+#: Since 1.2: Explain's command (a command, never imported) and neighbours by input's in-process embedder, which reads
+#: files and runs on this machine.
+FOLDER_DEPENDENCIES = ["onetrace", "onetrace-verify", "pyjwt", "onetrace-explain", "onnxruntime", "tokenizers", "numpy"]
 
 #: Libraries a service backend may bring in, and the folder console must never import.
 SERVICE_LIBRARIES = (

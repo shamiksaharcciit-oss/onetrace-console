@@ -61,6 +61,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
+from onetrace_console import install_from
 from onetrace_console.bounded_json import load_json_bounded
 
 FOLDER = "forwarding"
@@ -116,7 +117,13 @@ def named_for_forwarding(env: str) -> bool:
 _ID = re.compile(r"^[0-9a-f]{16}$")
 
 #: The check's words, by the runs list's records-agree state (`records.state`).
-CHECK_WORDS = {"yes": "records agree", "not-checked": "not checked", "couldnt-check": "couldn't check"}
+CHECK_WORDS = {
+    "yes": "records agree",
+    "rule-broken": "rule broken",
+    "not-checked": "not checked",
+    "partly-checked": "partly checked",
+    "couldnt-check": "couldn't check",
+}
 
 
 class Refused(ValueError):
@@ -478,7 +485,8 @@ def test_trace() -> bytes:
 
 #: The `[otlp]` extra's line, as the setup page shows it where protobuf is chosen and the extra is missing.
 OTLP_EXTRA = "opentelemetry-proto"
-INSTALL = 'pip install "onetrace-console[otlp]"'
+#: From where this console was installed (`install_from`): a private wheel's file, or PyPI.
+INSTALL = install_from.line("otlp")
 
 
 def protobuf_installed() -> bool:

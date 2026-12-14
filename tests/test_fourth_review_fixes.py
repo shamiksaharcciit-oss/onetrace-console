@@ -178,7 +178,7 @@ def test_a_run_that_stopped_early_is_missing_a_stage_on_home_as_on_its_own_page(
     tally = _text(re.search(r'data-tally="missing-a-declared-stage"[^>]*>(.*?)</li>', pages[COUNTS], re.S).group(1))
     assert tally.startswith("1 run of 1"), tally
     attention = _text(_section(home, "needs-attention"))
-    assert "Needs attention first · 1 of 1" in attention and "A declared stage missing" in attention
+    assert "Runs needing attention · 1 of 1" in attention and "A declared stage missing" in attention
     recent = _text(re.search(r'<tr data-recent="[^"]*">(.*?)</tr>', home, re.S).group(1))
     assert "2 of 3" in recent, recent
     pipeline = _text(re.search(r'<tr data-pipeline="[^"]*">(.*?)</tr>', pages[PIPELINES], re.S).group(1))

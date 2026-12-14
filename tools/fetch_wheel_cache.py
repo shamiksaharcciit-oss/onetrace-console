@@ -60,7 +60,7 @@ WHEELS = {
 }
 
 
-#: A command the tests run, never a dependency of the console and never in the lock: the published
+#: A command the tests run (since 1.2 also the console's own dependency, in the lock): the published
 #: onetrace-explain, whose wheel the explanation panel's tests install, with what it asks for, into a folder of
 #: their own (tests/conftest.py, `explain_command`). 0.3.4, the one a reader installs beside the console. Typed
 #: here once, like WHEELS.
@@ -100,9 +100,10 @@ EARLIER_EXPLAIN = {
 
 
 #: The keychain's library, for the tests of the console's Set up Explain form (console 0.7.0): `keyring`
-#: and what it needs on Python 3.12, from PyPI, typed here once from PyPI's JSON. Never a dependency of the
-#: console and never in the lock: a reader installs it with `onetrace-explain[keyring]`. The tests install
-#: these into a folder of their own (tests/keychain.py), as the explanation panel's do the command.
+#: and what it needs on Python 3.12 and later, on Linux and on Windows, from PyPI, typed here once from PyPI's JSON.
+#: Since 1.2 the console's own dependency, with onetrace-explain, and in the lock; cached so a test can install the
+#: console as `pip install onetrace-console` does, with no network. The keychain tests install these into a folder of
+#: their own (tests/keychain.py), as the explanation panel's do the command.
 KEYCHAIN = {
     "keyring==25.7.0": (
         "keyring-25.7.0-py3-none-any.whl",
@@ -124,6 +125,18 @@ KEYCHAIN = {
         "more_itertools-11.2.1-py3-none-any.whl",
         "35a7377edd1dd6608dcb2cdf534ded55ea32d49448875ad042cd3f879fb1ded0",
     ),
+    "secretstorage==3.5.0": (
+        "secretstorage-3.5.0-py3-none-any.whl",
+        "0ce65888c0725fcb2c5bc0fdb8e5438eece02c523557ea40ce0703c266248137",
+    ),
+    "jeepney==0.9.0": (
+        "jeepney-0.9.0-py3-none-any.whl",
+        "97e5714520c16fc0a45695e5365a2e11b81ea79bba796e26f9f1d178cb182683",
+    ),
+    "pywin32-ctypes==0.2.3": (
+        "pywin32_ctypes-0.2.3-py3-none-any.whl",
+        "8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8",
+    ),
 }
 
 
@@ -133,6 +146,17 @@ KEYCHAIN = {
 CRYPTO = ("asn1crypto", "cffi", "cryptography", "pycparser", "rfc3161-client")
 #: The console's own dependency for sign-in through Microsoft Entra ID, cached the same way, from the lock.
 SIGN_IN = ("pyjwt",)
+#: Neighbours by input's in-process embedder and what it asks for, the console's own dependencies since 1.2, cached
+#: the same way: each name requirements-neighbours.lock pins, at the version and hashes requirements.lock gives it.
+NEIGHBOURS = tuple(
+    sorted(
+        {
+            line.split("==")[0].lower()
+            for line in (REPO / "requirements-neighbours.lock").read_text(encoding="utf-8").splitlines()
+            if "==" in line and not line.startswith(("#", " "))
+        }
+    )
+)
 
 
 def pinned() -> dict[str, tuple[str, str]]:
@@ -149,7 +173,7 @@ def crypto_pins() -> dict[str, set[str]]:
     for m in re.finditer(
         r"^([A-Za-z0-9_.-]+==[^\s;]+)[^\n]*\\\n((?:\s+--hash=sha256:[0-9a-f]{64}[^\n]*\n?)+)", lock, re.M
     ):
-        if m.group(1).split("==")[0].lower() in (*CRYPTO, *SIGN_IN):
+        if m.group(1).split("==")[0].lower() in (*CRYPTO, *SIGN_IN, *NEIGHBOURS):
             pins[m.group(1)] = set(re.findall(r"sha256:([0-9a-f]{64})", m.group(2)))
     return pins
 

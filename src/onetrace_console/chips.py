@@ -37,18 +37,27 @@ COLOURS = {
     "none": "Not recorded, not run, not checked",
 }
 
+#: The chips whose colour alone would say another thing, and the legend's words for each, beside its icon and word.
+OWN_LEGEND = {"rule-broken": "The run broke a rule; its record is intact"}
+
 CHIPS = (
     Chip("records-agree", "Records agree", "check", "held",
          "The verifier's check held: every receipt matches its digest."),
     Chip("contradicts", "Contradicts its record", "alert", "bad",
          "The verifier found a file or row that differs from what the record says."),
+    Chip("rule-broken", "Rule broken", "flag", "differs",
+         "The record is intact, and the run broke a rule it declared."),
     Chip("not-checked", "Not checked", "dashed", "none", "The check did not run on this run."),
+    Chip("partly-checked", "Partly checked", "half", "none",
+         "The check held for what this console reads; parts of the record it can't check were not checked."),
     Chip("couldnt-check", "Couldn't check", "question", "none",
          "The check ran but had nothing it could check, for a stated reason."),
     Chip("same", "Same", None, "held", "Same as the baseline."),
     Chip("differs", "Differs", None, "differs", "Differs from the baseline."),
     Chip("stopped-by-policy", "Stopped by policy", "ban", "policy", "A gated step was refused by a decision."),
     Chip("not-recorded", "Not recorded", "eye-off", "none", "The record holds no value for this."),
+    Chip("not-observed", "Not observed", "eye-closed", "none",
+         "The record says the recorder could not see this, and the reason stands beside it."),
     Chip("did-not-run", "Did not run", "dashed", "none", "The step was declared but did not run."),
     Chip("not-time-anchored", "Not time-anchored", "clock", "none",
          "No outside service recorded when the record was made."),
@@ -68,9 +77,11 @@ ICONS = {
     "check": '<circle cx="8" cy="8" r="6"/><path d="M5.5 8.2l1.7 1.7 3.3-3.6"/>',
     "alert": '<path d="M8 1.8l5.2 2v4c0 3-2.3 5.3-5.2 6.4C5.1 13.1 2.8 10.8 2.8 7.8v-4z"/><path d="M8 5v3.2M8 10.6v.1"/>',
     "dashed": '<circle cx="8" cy="8" r="6" stroke-dasharray="2.2 2"/>',
+    "half": '<circle cx="8" cy="8" r="6"/><path d="M8 2v12"/>',
     "question": '<circle cx="8" cy="8" r="6"/><path d="M6.4 6.3a1.7 1.7 0 1 1 2.4 1.6c-.5.3-.8.6-.8 1.2M8 11v.1"/>',
     "ban": '<circle cx="8" cy="8" r="6"/><path d="M3.8 3.8l8.4 8.4"/>',
     "eye-off": '<path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z"/><circle cx="8" cy="8" r="1.8"/><path d="M2.5 2.5l11 11"/>',
+    "eye-closed": '<path d="M2 6.5c1.4 2.4 3.5 3.7 6 3.7s4.6-1.3 6-3.7"/><path d="M8 10.2v2.6M4.4 9.2l-1.3 2.1M11.6 9.2l1.3 2.1"/>',
     "clock": '<circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/>',
     "key": '<circle cx="5.2" cy="10.8" r="2.6"/><path d="M7.1 8.9L13 3M11 5l1.6 1.6"/>',
     "flag": '<path d="M3.5 14V2.5M3.5 3h8l-1.6 3 1.6 3h-8"/>',
@@ -80,6 +91,7 @@ ICONS = {
 KIND_COLOUR = {
     tones.HELD: "held",
     tones.FAILED: "bad",
+    tones.BROKE_RULE: "differs",
     tones.NOT_DONE: "none",
     tones.NOT_MADE: "none",
     tones.DECLINED: "policy",
@@ -154,8 +166,8 @@ MARK_ORDER = ("same", "differs", "first-difference", "noise-only")
 #: Answers on the evidence ladder, and the run's answers drawn beside it: each keeps its own words, with its kind's
 #: colour and icon. A "Yes" answers its own rung's question; it is never "Records agree" off that rung.
 LADDER = (
-    Chip("yes", "Yes", "check", "held", "The rung's question is answered yes by the record."),
-    Chip("no", "No", "alert", "bad", "The rung's question is answered no: a check ran and failed."),
+    Chip("yes", "Yes", "check", "held", "The question is answered yes by the record."),
+    Chip("no", "No", "alert", "bad", "The question is answered no: a check ran and failed."),
     Chip("verified", "Verified", "check", "held", "The run's record verifies: the verifier's checks held."),
     Chip("contradicts-itself", "Contradicts itself", "alert", "bad",
          "The run's records disagree with each other."),
@@ -233,6 +245,20 @@ def beside(text: str, *, attrs: str = "") -> str:
     return f' <span class="beside"{attrs}>{escape(text)}</span>' if text else ""
 
 
+#: The record's own words for a value its recorder could not see, alone or with a reason after a colon.
+NOT_OBSERVED = "not observed"
+
+
+def not_observed(said: str) -> str | None:
+    """`said`, a record's words, as the chip with the record's reason beside it, where they say "not observed"; None for
+    any other words. The one way a page says it, so it is said only where a record does: a value the record does not
+    hold was not recorded, and a row the verifier did not run was not run."""
+    head, colon, reason = said.partition(":")
+    if head != NOT_OBSERVED:
+        return None
+    return pill("Not observed") + beside(reason.strip(), attrs=' data-words="record"')
+
+
 def icon_svg(icon: str) -> str:
     """The icon's file, as the console ships it under `static/icons/chip-<icon>.svg` (a test holds the two the same)."""
     return (
@@ -245,8 +271,10 @@ def icon_svg(icon: str) -> str:
 RUNG_WORD = {
     "yes": "Yes",
     "no": "No",
+    "rule-broken": "Rule broken",
     "couldnt-check": "Couldn't check",
     "not-checked": "Not checked",
+    "partly-checked": "Partly checked",
     "signed-untrusted": "Signed, key not trusted",
     "unsigned": "Unsigned",
     "not-anchored": "Not anchored",

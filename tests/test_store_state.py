@@ -56,14 +56,14 @@ def test_present_each_entry_the_kept_values_the_cut_and_the_head(tmp_path, exami
     lookup = _text(_section(stage_pages["stage-2.html"]))
     assert "orders_db.orders ( postgres ) key sha256:57225e68" in lookup
     assert "version 0/16B3748 ( lsn ) sql-rows/1 · sha256:42846907" in lookup
-    assert "kb.articles ( document )" in lookup and "version not observed docs/1" in lookup
+    assert "kb.articles ( document )" in lookup and "version Not observed docs/1" in lookup
     assert (
-        "replies.cache ( kv ) key A-1001 , kept in plain version not observed found: false , the read found nothing"
+        "replies.cache ( kv ) key A-1001 , kept in plain version Not observed found: false , the read found nothing"
         in lookup
     )
     assert lookup.count(KEPT_LABEL) == 2 and '{"columns":["id","status"],"rows":[["A-1001","shipped"]]}' in lookup
     search = _text(_section(stage_pages["stage-3.html"]))
-    assert "version 42 ( declared ) not observed: the search gave its first page, not the whole result" in search
+    assert "version 42 ( declared ) Not observed the search gave its first page, not the whole result" in search
     note = _text(_section(stage_pages["stage-5.html"]))
     assert "Written tickets.notes ( document )" in note and KEPT_LABEL in note
     cut_section = _section(cut["stage-1.html"])

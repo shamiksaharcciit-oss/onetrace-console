@@ -86,13 +86,11 @@ def test_the_left_menu_links_the_pipelines_page_after_runs():
     assert current and _text(current.group(1)) == "Pipelines", drawn
 
 
-def test_the_pipeline_count_tile_opens_the_cards(ten_runs):  # noqa: F811
+def test_the_runs_tile_names_its_pipelines_and_the_cards_keep_their_anchor(ten_runs):  # noqa: F811
     store = _two_pipelines(ten_runs)
     home = render_all(store, generated_at=GENERATED_AT)[HOME]
-    tile = re.search(r'<a [^>]*data-card="pipelines"[^>]*>', home) or re.search(
-        r'data-card="pipelines".*?href="([^"]+)"', home, re.S
-    )
-    assert tile and "#pipeline-cards" in tile.group(0), tile
+    tile = re.search(r'<div data-card="runs">(.*?)<details', home, re.S)
+    assert tile and '<a href="pipelines.html">In 2 pipelines</a>' in tile.group(1), tile
     assert 'id="pipeline-cards"' in home
 
 

@@ -1,8 +1,8 @@
-"""The operator README says in words what the container image leaves out, and the image's files bear it out.
+"""The operator README says in words what the container image includes, and the image's files bear it out.
 
-"Nothing leaves the container" says the image includes neither onetrace-explain nor the `[neighbours]`
-extra. That holds while each Dockerfile installs `requirements.lock` alone, through
-`tools/install_pinned.py`, and the lock pins neither. Each rule has its own sabotage below.
+"Nothing leaves the container" says the image includes onetrace-explain and neighbours by input's embedder, both
+installed with the console since 1.2. That holds while each Dockerfile installs `requirements.lock` alone, through
+`tools/install_pinned.py`, and the lock pins both. Each rule has its own sabotage below.
 """
 
 from __future__ import annotations
@@ -15,11 +15,11 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 DOCKERFILES = ["Dockerfile", "deploy/fly/Dockerfile"]
 CLAUSE = (
-    "The image includes neither onetrace-explain nor the `[neighbours]` extra: both Dockerfiles install "
-    "`requirements.lock` alone, which pins neither."
+    "The image includes onetrace-explain, with its keyring extra, and neighbours by input's embedder: both Dockerfiles "
+    "install `requirements.lock` alone, which pins both."
 )
-#: The distributions the clause says the image leaves out: the command, and the extra's three.
-LEFT_OUT = ("onetrace-explain", "onetrace_explain", "onnxruntime", "tokenizers", "numpy")
+#: The distributions the clause says the image includes: the command, and the embedder's three.
+INCLUDED = ("onetrace-explain", "onnxruntime", "tokenizers", "numpy")
 
 
 def clause_problems(readme: str, dockerfiles: dict[str, str], lock: str) -> list[str]:
@@ -31,7 +31,9 @@ def clause_problems(readme: str, dockerfiles: dict[str, str], lock: str) -> list
         installs = [l.strip() for l in text.splitlines() if re.match(r"\s*RUN\b.*\b(pip|install_pinned)\b", l)]
         if installs != ["RUN python tools/install_pinned.py"]:
             out.append(f"{name} installs {installs}, not requirements.lock alone")
-    out += [f"requirements.lock pins {d}" for d in LEFT_OUT if re.search(rf"^{re.escape(d)}\s*==", lock, re.M | re.I)]
+    out += [
+        f"requirements.lock pins no {d}" for d in INCLUDED if not re.search(rf"^{re.escape(d)}\s*==", lock, re.M | re.I)
+    ]
     return out
 
 
@@ -43,7 +45,7 @@ def _read() -> tuple[str, dict[str, str], str]:
     )
 
 
-def test_the_operator_readme_says_what_the_image_leaves_out_and_the_image_bears_it_out(examined):
+def test_the_operator_readme_says_what_the_image_includes_and_the_image_bears_it_out(examined):
     readme, dockerfiles, lock = _read()
     examined(1 + len(dockerfiles) + 1, "files: the operator README, the Dockerfiles and the lock")
     assert clause_problems(readme, dockerfiles, lock) == []
@@ -53,12 +55,13 @@ def test_the_operator_readme_says_what_the_image_leaves_out_and_the_image_bears_
 def test_sabotage_each_rule_is_caught(planted, examined):
     readme, dockerfiles, lock = _read()
     if planted == "readme":
-        readme = readme.replace("The image includes neither onetrace-explain", "The image can include onetrace-explain")
+        readme = readme.replace("and neighbours by input's embedder:", "and not neighbours by input's embedder:")
     elif planted == "dockerfile":
         dockerfiles["Dockerfile"] = dockerfiles["Dockerfile"].replace(
             "RUN python tools/install_pinned.py", "RUN python tools/install_pinned.py\nRUN pip install onetrace-explain"
         )
     else:
-        lock += "\nonetrace-explain==0.1.0 \\\n    --hash=sha256:" + "0" * 64 + "\n"
+        #: The embedder's runtime taken out of the lock: the clause would then claim what the image lacks.
+        lock = re.sub(r"(?m)^onnxruntime==.*\n(?:\s+--hash=.*\n)*", "", lock)
     examined(1, f"planted {planted}")
     assert clause_problems(readme, dockerfiles, lock) != []

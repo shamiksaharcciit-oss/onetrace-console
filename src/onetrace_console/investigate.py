@@ -8,6 +8,7 @@ pick, the head says no comparison and the pair holds the column alone, or nothin
 
 from __future__ import annotations
 
+from onetrace_console import run_href
 from onetrace_console.words import escape, named, record_href, rest
 
 TITLE = "Investigate this run"
@@ -31,7 +32,7 @@ def head(run, store, comparison) -> str:
         name = other.run_id if other is not None else comparison.run_a[:12]
         with_ = (
             f'<p class="investigate-with" data-investigate="with">{escape(COMPARED_WITH)} '
-            f'<a href="../{escape(comparison.run_a, quote=True)}/case.html">'
+            f'<a href="../{escape(comparison.run_a, quote=True)}/{run_href.page(store, comparison.run_a)}">'
             f'<span class="mono" data-words="record">{named(name)}</span></a></p>'
         )
     return (

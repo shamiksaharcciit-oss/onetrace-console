@@ -267,7 +267,7 @@ class StoredRun:
 #: The field types a run's record is written in. The verdicts are `checks.VERDICTS` and the rung
 #: states `viewer.model`'s own, each with the empty string for "none recorded"; spelled here
 #: because `checks` imports this module (tests/test_fourth_review_fixes.py holds them in step).
-_VERDICTS = ("", "holds", "contradicts", "could_not_check")
+_VERDICTS = ("", "holds", "contradicts", "rule_broken", "could_not_check")
 _RUNG_STATES = ("", "yes", "no", "couldnt-check", "not-checked", "not-reached")
 _ANCHOR_READINGS = ("", "yes", "couldnt-check", "failed", "not-anchored")
 _SIGNATURE_READINGS = ("", "yes", "untrusted", "failed", "unsigned", "not-installed", "couldnt-check", "unreadable")
@@ -725,6 +725,8 @@ class Store:
         "benchmarks": "run",
         "beside": "run",
         "expectations-after": "run",
+        #: The checks a run held before it was checked again (`check_again`).
+        "checks-earlier": "run",
         "decisions": "run",
         "x": "comparison",
     }

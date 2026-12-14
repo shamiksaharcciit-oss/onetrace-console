@@ -79,6 +79,8 @@ CLOSED_SAID = "Follow-up {n} closed."
 NOT_SAVED = "Not saved: {why}."
 PUBLIC = "This console draws the run's follow-ups. A run is flagged on a local console."
 NO_SIGN_IN = "this console's user (sign-in is off)"
+#: The report's line on the comparison the flag is about.
+COMPARED_WITH = "Compared with {run}: {headline}"
 BACK = "Back to the run"
 
 _lock = threading.Lock()
@@ -535,7 +537,6 @@ def prefill(run, store) -> tuple[str, str, Any]:
     from onetrace_console import noise, records, what_changed
     from onetrace_console.compare_view import NOISE_POINTS_TO
     from onetrace_console.render import short_headline
-    from onetrace_console.trail import COMPARED_WITH
 
     other = against_of(run, store)
     c = what_changed.named(run, store) if other is not None else None

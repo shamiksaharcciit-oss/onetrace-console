@@ -18,14 +18,14 @@ def _text(part: str) -> str:
 
 def test_the_rules_that_raised_nothing_share_one_card(shared_demo, examined):
     from onetrace_console import incident_pages
-    from onetrace_console.incidents import RULES, by_rule, derive
+    from onetrace_console.incidents import SHOWN_RULES, by_rule, derive
     from onetrace_console.store import Store
 
     store = Store(shared_demo["folder"] / "store" / "store")
     page = (shared_demo["folder"] / "store" / "pages" / "incidents.html").read_text(encoding="utf-8")
     grouped = by_rule(derive(store))
-    quiet = [r for r in RULES if not grouped[r.id]]
-    loud = [r for r in RULES if grouped[r.id]]
+    quiet = [r for r in SHOWN_RULES if not grouped[r.id]]
+    loud = [r for r in SHOWN_RULES if grouped[r.id]]
     cards = re.findall(r'<section class="quiet-rules" data-section="quiet-rules">.*?</section>', page, re.S)
     examined(len(quiet), "rules that raised nothing")
     assert quiet and len(cards) == 1, len(cards)

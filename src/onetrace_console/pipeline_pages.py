@@ -17,7 +17,7 @@ follows the one rule (`tones.RUNG`); the words are always beside or behind it.
 
 from __future__ import annotations
 
-from onetrace_console import chips, records, tones
+from onetrace_console import chips, records, run_href, tones
 from onetrace_console.render import _document, _tag
 from onetrace_console.store import Store
 from onetrace_console.words import escape, generated_footer, record_href, rest, scroll_region, shown_name, time_html
@@ -31,7 +31,9 @@ MARK_SHAPES = {
     records.YES: '<circle class="f" cx="7" cy="7" r="6"/>',
     records.NO: '<rect class="s" x="1.5" y="1.5" width="11" height="11"/>'
     '<path class="s" d="M4.5 4.5L9.5 9.5M9.5 4.5L4.5 9.5"/>',
+    records.RULE_BROKEN: '<path class="s" d="M7 1.5L12.8 12H1.2Z"/><path class="s" d="M7 5.5V8.5"/>',
     records.NOT_CHECKED: '<circle class="s" cx="7" cy="7" r="5.2"/>',
+    records.PARTLY_CHECKED: '<circle class="s" cx="7" cy="7" r="5.2"/><path class="s" d="M7 1.8V12.2"/>',
     records.COULDNT: '<path class="s" d="M7 1.5L12.5 7L7 12.5L1.5 7Z"/>',
     records.NO_VERDICT: '<path class="s" d="M2 7H12"/>',
 }
@@ -292,7 +294,7 @@ def _row(i: int, run, store: Store) -> str:
     return (
         f'<tr data-run="{_tag(run.key)}" data-state="{_tag(records.state(run, store))}">'
         f'<td class="n">{i}</td>'
-        f'<td><a href="runs/{_tag(run.key)}/case.html"><span class="mono" data-words="record">'
+        f'<td><a href="runs/{_tag(run.key)}/{run_href.page(store, run.key)}"><span class="mono" data-words="record">'
         f"{escape(run.run_id[:NAME_CAP])}</span></a>"
         + rest(run.run_id, record_href(run))
         + badge(store, run.key)
@@ -512,7 +514,7 @@ def render_pipeline(pipeline, store: Store, *, generated_at: str, which: str = "
         )
         + "</section>",
         #: Where the model identity its runs' model-call records state changed, run to run (`fingerprint_change`).
-        fingerprint_change.section(pipeline.runs, store, lambda r: f"runs/{_tag(r.key)}/case.html"),
+        fingerprint_change.section(pipeline.runs, store, lambda r: f"runs/{_tag(r.key)}/{run_href.page(store, r.key)}"),
         _picker(pipeline),
         _local_picker(pipeline),
         f'<p data-section="filters">Show: {filters}</p>',
@@ -602,7 +604,7 @@ def _caught(run, line: str, signing: bool, store: Store) -> str:
         else ""
     )
     return (
-        f'<tr data-planted="{_tag(run.key)}"><td><a href="runs/{_tag(run.key)}/case.html">'
+        f'<tr data-planted="{_tag(run.key)}"><td><a href="runs/{_tag(run.key)}/{run_href.page(store, run.key)}">'
         f'<span class="mono" data-words="record">{escape(run.run_id[:NAME_CAP])}</span></a>'
         f"{rest(run.run_id, record_href(run))}</td><td>{escape(line)}</td>"
         f'<td><span data-reading="{_tag(state)}">{mark(state)} {escape(records.said(run, store))}</span>'
@@ -641,12 +643,12 @@ def _planted_table(group: str, label: str, rows: str) -> str:
     )
 
 
-def _not_planted(run, line: str) -> str:
+def _not_planted(run, line: str, store: Store) -> str:
     """One run a check flags with nothing planted: its link, and the builder's line on why the flag is real."""
     from onetrace_console.viewer.model import NAME_CAP
 
     return (
-        f'<p data-not-planted="{_tag(run.key)}"><a href="runs/{_tag(run.key)}/case.html">'
+        f'<p data-not-planted="{_tag(run.key)}"><a href="runs/{_tag(run.key)}/{run_href.page(store, run.key)}">'
         f'<span class="mono" data-words="record">{escape(run.run_id[:NAME_CAP])}</span></a>'
         f"{rest(run.run_id, record_href(run))}: {escape(line)}</p>"
     )
@@ -701,7 +703,7 @@ def way_in(store: Store) -> str:
     if real:
         out.append(
             f'<section data-section="not-planted"><h2>{escape(NOT_PLANTED_HEAD)}</h2>'
-            + "".join(_not_planted(r, line) for r, line in real)
+            + "".join(_not_planted(r, line, store) for r, line in real)
             + "</section>"
         )
     from onetrace_console.visitor_compare import PER_MINUTE

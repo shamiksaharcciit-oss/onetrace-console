@@ -57,11 +57,12 @@ INPUTS_NOTE = (
     "input's content only where its bytes match a stored output of an earlier stage."
 )
 #: The step detail's parts as tabs, in their order: each (the part's id on the page, its label). A tab is drawn only
-#: where the page holds its part; "Steps inside" is a sub-agent's steps, which no stage page draws yet.
+#: where the page holds its part; "Steps inside" is the step's children and nested runs.
 STEP_TABS = (
     ("step-io", "Inputs and outputs"),
     ("step-store", "Store data"),
     ("step-spans", "Spans"),
+    ("step-model", "Model call"),
     ("step-inside", "Steps inside"),
     ("step-other", "In other runs"),
 )
@@ -75,15 +76,6 @@ FACTS = ("Instrument", "Configuration fingerprint", "Kind of step", "Agent", "Ag
 FACT_NOT_RECORDED = "Not recorded"
 FACT_NOT_COMPARED = "Not compared"
 FACT_FAILED = "The verifier's check of it failed: see below"
-#: Each part's opening on the page. Where the part is drawn, an empty element carrying its tab's id is set just before
-#: it, so the part's own markup stays as it was.
-_PART_OPENINGS = {
-    "step-store": '<section data-section="store-state"',
-    "step-spans": '<section data-section="span-context"',
-    "step-other": '<section data-section="other-runs"',
-}
-
-
 #: "This step in the other runs": the same step as each other run of the pipeline recorded it.
 OTHER_RUNS = "This step in the other runs"
 OTHER_RUNS_COLUMNS = ("Run", "Outcome", "Settings", "Instrument", "Outputs")
@@ -471,23 +463,14 @@ def _facts(receipt: dict, receipt_file: str, rows: list[dict], compared, stage: 
     return f'<table data-section="step-facts">{rows_html}</table>'
 
 
-def _with_parts(blocks: str) -> tuple[str, list[str]]:
-    """The page with each part's tab target set just before the part's first opening; and the parts so marked."""
-    given = []
-    for part, opening in _PART_OPENINGS.items():
-        if opening in blocks:
-            blocks = blocks.replace(opening, f'<div id="{part}"></div>' + opening, 1)
-            given.append(part)
-    return blocks, given
-
-
-def _tabs(parts: list[str]) -> str:
+def _tabs(parts) -> str:
     """The parts the page holds, as tabs in their order, each a link to its part."""
     links = " ".join(f'<a href="#{part}">{escape(label)}</a>' for part, label in STEP_TABS if part in parts)
     return f'<nav class="step-tabs" data-section="step-tabs" aria-label="This step\'s parts">{links}</nav>'
 
 
 def _crumbs(run: StoredRun, store: Store) -> str:
+    from onetrace_console import run_href
     from onetrace_console.overview import pipelines
     from onetrace_console.pipeline_pages import named
     from onetrace_console.viewer.page import _named
@@ -498,7 +481,7 @@ def _crumbs(run: StoredRun, store: Store) -> str:
     return (
         '<p class="crumbs" data-section="crumbs"><a href="../../executions-all.html">Runs</a>'
         + (f" / {named(mine)}" if mine is not None else "")
-        + f' / <a href="case.html"><span class="mono" data-words="record">{_named(run.run_id)}</span></a>'
+        + f' / <a href="{run_href.page(store, run.key)}"><span class="mono" data-words="record">{_named(run.run_id)}</span></a>'
         + f" / {escape(CRUMB)}</p>"
     )
 
@@ -739,10 +722,11 @@ def render_stage_pages(run: StoredRun, store: Store, *, generated_at: str, ancho
         run.key,
         (service_link.held_runs(store), store),
         verifier_notes.of_run(run, store),
+        _k_steps,
     )
     #: The inputs each step's decoded words are searched for in (`token_text`).
     #: Read only where a local console names a tokenizer: elsewhere no word is decoded to search for.
-    from onetrace_console import token_text
+    from onetrace_console import step_parts, token_text
     from onetrace_console.frame import tokenizers
 
     searched = (
@@ -811,7 +795,13 @@ def render_stage_pages(run: StoredRun, store: Store, *, generated_at: str, ancho
             searched.get(position),
             kinds,
         ) + _in_other_runs(store, stage, receipt, label, others, total)
-        blocks, parts = _with_parts(blocks)
+        parts = step_parts.split(blocks)
+        parts[step_parts.IO] = (
+            (f'<p data-section="model-call-pages">{call_links}</p>' if call_links else "")
+            + f'<p data-section="banner" class="notice"><strong>{escape(SHOWN)}</strong> {escape(banner)}</p>'
+            + io_html
+            + parts.get(step_parts.IO, "")
+        )
         body = (
             '<div class="cp" data-view="stage">'
             + _crumbs(run, store)
@@ -819,15 +809,9 @@ def render_stage_pages(run: StoredRun, store: Store, *, generated_at: str, ancho
             f"{escape(step['index'])} of {len(steps)}</p>"
             + f"<h1>{title}</h1>"
             + f'<p class="sub" data-section="step-sub">{escape(STEP_SUB)}</p>'
-            + _tabs(["step-io", *parts])
-            + '<section id="step-io" data-section="step-io">'
             + _facts(receipt, step["file"], kinds[0], compared, stage)
-            + (f'<p data-section="model-call-pages">{call_links}</p>' if call_links else "")
-            + f'<p data-section="banner" class="notice"><strong>{escape(SHOWN)}</strong> '
-            f"{escape(banner)}</p>"
-            + io_html
-            + "</section>"
-            + blocks
+            + _tabs(parts)
+            + step_parts.draw(parts, STEP_TABS)
             + _badges(anchored, signed)
             + '<p data-section="back"><a href="case.html">The run, step by step</a></p>'
             + generated_footer(generated_at)

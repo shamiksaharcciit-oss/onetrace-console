@@ -19,6 +19,7 @@
 !requirements-s3.lock
 !requirements-azure.lock
 !requirements-postgres.lock
+!requirements-approvals.lock
 # deploy/fly/ as a whole: the hosted demo's Dockerfile copies it, so its build reads deploy/fly/kept/.
 !deploy/fly/
 # Byte-code and an editable install's metadata are never part of an image, even inside src/.

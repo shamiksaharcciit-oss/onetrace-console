@@ -21,7 +21,7 @@ import pytest
 from onetrace_console.config import Config
 
 REPO = Path(__file__).resolve().parent.parent
-RELEASE = "1.1.0"
+RELEASE = "1.2.0"
 #: The package's own version: the next release, whose heading says "(not released)" until the release
 #: step drops it. Every other version's heading is plain.
 VERSION = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
@@ -117,7 +117,8 @@ CLAIMS_050 = [
     ("A run's verdict against its pipeline's reference", "feature", "- **The reference.**"),
     ("Every verdict names its reference", "feature", 'beside "against the reference" and the seal'),
     ("The mark says what it does", "feature", "the page says so beside the mark and its undo"),
-    ("Neighbours by input", "extra", "## Neighbours by input (optional, local only)"),
+    #: 1.2.0's heading names on by default ("## Neighbours by input: with the console, on by default on this machine").
+    ("Neighbours by input", "extra", "## Neighbours by input"),
     ("The Overview opens with its four count cards", "feature", "the Overview opens with its four count cards"),
     ("A run's span context", "feature", "- **Span context:**"),
     (
@@ -403,7 +404,8 @@ CLAIMS_070: list = [
     (
         "onetrace-explain 0.3.0 beside the console, as released",
         "pins",
-        'pip install "onetrace-explain[keyring]>=0.3.2"',
+        #: Since 1.2 installed with the console: the same sentence's place.
+        "onetrace-explain, with its `keyring` extra, is installed with the console",
     ),
     ("The sign-in limit counts a rolling window", "fix", None),
     ("A locked keychain refuses a Save with no key", "fix", None),
@@ -444,7 +446,7 @@ CLAIMS_101: list = [
 #: This release's (1.1.0). The README's "What 1.1 adds" holds each feature and option, and "What 1.0 adds" the extra's
 #: limit; how a page is drawn, the demo's data, the fixes and the known
 #: issues need no words there.
-CLAIMS: list = [
+CLAIMS_110: list = [
     ("What 1.1 adds.", "wording", None),
     ("Upgrading: the device key.", "upgrade note", "A store that already holds a key starts as before."),
     ("onetrace 0.11.", "pins", "`onetrace` 0.11.0 and `onetrace-verify` 0.11.0"),
@@ -525,7 +527,51 @@ CLAIMS: list = [
     ("Each check job gives itself 360 minutes,", "fix", None),
     ('1.0\'s "Where it was tested" says how', "wording", None),
 ]
+#: This release's (1.2.0): what 1.2 adds, each feature, extra and option with its README words; the rest need none.
+CLAIMS: list = [
+    ("What 1.2 adds.", "wording", None),
+    ("Upgrading: the index.", "upgrade note", None),
+    (
+        "Upgrading: the approvals extra and its wheel.",
+        "extra",
+        "the approvals extra, oneloop-verify, which isn't on PyPI; its wheel ships among the release's assets",
+    ),
+    ("onetrace 0.11.", "pins", None),
+    ("The deploy templates, and what has been tested.", "deploy", None),
+    (
+        "The `[azure]` extra is supported on Linux only.",
+        "extra",
+        "the `[azure]` extra is still supported on Linux only",
+    ),
+    ("Known limit: a client that writes more than 1 MiB", "known limit", None),
+    ("The release files' bytes.", "wording", None),
+    ("The 1.1 known issues.", "fix", None),
+    ("Nothing sealed changes.", "wording", None),
+    ("The Azure database's size and its admin group's name are inputs:", "option", "`postgres_sku`"),
+    ("Explain installed with the console.", "feature", "**Explain installed with the console:**"),
+    (
+        "Neighbours by input, on by default on this machine.",
+        "feature",
+        "**Neighbours by input, on by default on this machine:**",
+    ),
+    ("Check again.", "feature", "**Check again:**"),
+    ("Each stored check names the verifier that made it", "feature", "**The verifier on each check:**"),
+    ('"Not observed"', "feature", '**"Not observed":**'),
+    ("What changed?", "feature", "**What changed?** names one run"),
+    ("One console per store folder.", "feature", "**One console per store folder:**"),
+    ("Growth approvals: the governed workflow's copy.", "feature", "**Growth approvals:**"),
+    ("The access log's check reads it line by line", "fix", None),
+    ("Microsoft Agent Framework:", "demo", None),
+    ('A run with a receipt labelled format 0.8 reads "Partly checked"', "feature", '**"Partly checked":**'),
+    ("Presentation only.", "wording", None),
+    ("What changes.", "page", None),
+    ("Sealed pages stay as they were.", "wording", None),
+    ("Signing in with the console's own accounts in Edge and other Chromium browsers", "fix", None),
+    ("The look of every page", "page", None),
+]
+
 EARLIER = {
+    "1.1.0": CLAIMS_110,
     "1.0.1": CLAIMS_101,
     "1.0.0": CLAIMS_100,
     "0.9.1": CLAIMS_091,

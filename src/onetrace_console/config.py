@@ -388,7 +388,11 @@ class Config:
     #: coordination (`ONETRACE_CONSOLE_REPLICAS__DSN`), each its own `auth`: "password", the connection string's own
     #: (the default), or "entra", a Microsoft Entra ID token from the platform's managed identity (`pg_auth`).
     index: dict = field(default_factory=lambda: {"auth": "password"})
-    replicas: dict = field(default_factory=lambda: {"auth": "password"})
+    replicas: dict = field(default_factory=lambda: {"auth": "password", "enabled": False})
+    #: Growth approvals' settings. `cli_decide`: whether `onetrace-console admin growth decide --as <person>` may record
+    #: a person's answer to a request from the command line. Off unless set: while it's on, anyone who can run admin
+    #: commands can answer for a person, and the console says so at every start.
+    growth: dict = field(default_factory=lambda: {"cli_decide": False})
     #: The one folder an expectations file declared after a run (`expectations_after`) may be read from, on a local
     #: console: a file named outside it is refused, and the refusal names this setting. Empty: none is read.
     expectations_folder: str = ""
@@ -714,13 +718,36 @@ def _validate_pg_auth(which: str, value: object, *, source: str) -> dict:
     )
     if not isinstance(value, dict):
         raise ConfigError(f"{source}: {which} must be an object with one key, auth, got {value!r}", fix=fix)
-    unknown = sorted(set(value) - {"auth"})
+    #: The replicas' own switch (`replicas.enabled`): the console runs as one of several instances sharing a database.
+    known = ["auth", "enabled"] if which == "replicas" else ["auth"]
+    unknown = sorted(set(value) - set(known))
     if unknown:
-        raise ConfigError(f"{source}: unknown {which} key(s) {unknown}. Known keys: ['auth'].", fix=fix)
+        raise ConfigError(f"{source}: unknown {which} key(s) {unknown}. Known keys: {known}.", fix=fix)
     auth = value.get("auth", "password")
     if auth not in METHODS:
         raise ConfigError(f"{source}: {which}.auth must be one of {list(METHODS)}, got {auth!r}", fix=fix)
-    return {"auth": auth}
+    if which != "replicas":
+        return {"auth": auth}
+    enabled = value.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ConfigError(f"{source}: replicas.enabled must be true or false, got {enabled!r}", fix=fix)
+    #: Always there, false by default: a setting the environment can give (`ONETRACE_CONSOLE_REPLICAS__ENABLED`) must be
+    #: one the shipped defaults hold.
+    return {"auth": auth, "enabled": enabled}
+
+
+def _validate_growth(value: object, *, source: str) -> dict:
+    """`growth`: an object whose one key, `cli_decide`, is true or false (false by default)."""
+    fix = f'give growth as {{"cli_decide": false}} in {source}, or remove it'
+    if not isinstance(value, dict):
+        raise ConfigError(f"{source}: growth must be an object with one key, cli_decide, got {value!r}", fix=fix)
+    unknown = sorted(set(value) - {"cli_decide"})
+    if unknown:
+        raise ConfigError(f"{source}: unknown growth key(s) {unknown}. Known keys: ['cli_decide'].", fix=fix)
+    on = value.get("cli_decide", False)
+    if not isinstance(on, bool):
+        raise ConfigError(f"{source}: growth.cli_decide must be true or false, got {on!r}", fix=fix)
+    return {"cli_decide": on}
 
 
 def _validate_tls_proxy(value: object, *, source: str) -> dict:
@@ -1080,6 +1107,8 @@ def _from_mapping(data: dict, *, source: str) -> Config:
     for which in ("index", "replicas"):
         if which in data:
             data = {**data, which: _validate_pg_auth(which, data[which], source=source)}
+    if "growth" in data:
+        data = {**data, "growth": _validate_growth(data["growth"], source=source)}
     if "tls_proxy" in data:
         data = {**data, "tls_proxy": _validate_tls_proxy(data["tls_proxy"], source=source)}
         _check_tls_proxy_origin(data["tls_proxy"], data.get("sign_in") or {}, source=source)

@@ -1,7 +1,9 @@
 """No keychain: keyring not importable in the console's Python, or no keychain that works (a server with no
-desktop login). The Set up Explain page says so, gives the install line for the Python the console runs
-from (as the neighbours page does, with Windows' two lines where either shell quotes that Python), and
-keeps today's way: the variable `key_env` names. The form then has no key field, and a Save that carries
+desktop login). The Set up Explain page says so and keeps today's way: the variable `key_env` names. keyring comes
+with the console (1.2), so where it is missing the page gives the line installing the console again, as it came
+(`install_from`: the wheel file it was installed from, never another build from an index), for the Python the console
+runs from (as the neighbours page does, with Windows' two lines where either shell quotes that Python); where keyring is
+there and finds no keychain, installing changes nothing, and the page gives no line. The form then has no key field, and a Save that carries
 a key anyway stores nothing and writes nothing.
 """
 
@@ -21,7 +23,11 @@ from tests.test_explain_setup_form import _forms, _post
 #: Every file each test here writes is searched for the planted key afterwards (tests/keychain.py).
 pytestmark = pytest.mark.usefixtures("planted_key_searched")
 
-INSTALL = 'pip install "onetrace-explain[keyring]"'
+
+def _install() -> str:
+    from onetrace_console import install_from
+
+    return install_from.line()
 
 
 @pytest.fixture
@@ -52,7 +58,7 @@ def _section(page: str) -> str:
         ("no_backend", "keyring finds no keychain that works for this user here"),
     ],
 )
-def test_the_page_says_there_is_no_keychain_and_gives_the_install_line_and_today_s_way(
+def test_the_page_says_there_is_no_keychain_and_today_s_way_with_a_line_only_where_keyring_is_missing(
     local, request, which, why, examined
 ):
     request.getfixturevalue(which)
@@ -62,8 +68,11 @@ def test_the_page_says_there_is_no_keychain_and_gives_the_install_line_and_today
     examined(1, "page")
     assert status == 200 and said, _main(page)[:3000]
     assert f"No keychain here: {why}." in said
-    assert f"This console runs from: {sys.executable}" in said
-    assert INSTALL in said and f"{sys.executable} -m {INSTALL}" in said
+    if which == "no_keyring":
+        assert f"This console runs from: {sys.executable}" in said
+        assert _install() in said and f"{sys.executable} -m {_install()}" in said
+    else:
+        assert "pip install" not in said and "This console runs from" not in said, said
     assert "Until then, set the key in the variable key_env names, as in the example above." in said
     model = [f for f in _forms(_main(page)) if 'data-setup-form="model"' in f]
     assert len(model) == 1 and 'type="password"' not in model[0]
@@ -83,9 +92,21 @@ def test_on_windows_the_install_line_is_given_for_each_shell(local, no_keyring, 
     }
     examined(len(lines), "shells")
     assert lines == {
-        "cmd": f'In Command Prompt: "{python}" -m {INSTALL}',
-        "powershell": f'In PowerShell: & "{python}" -m {INSTALL}',
+        "cmd": f'In Command Prompt: "{python}" -m {_install()}',
+        "powershell": f'In PowerShell: & "{python}" -m {_install()}',
     }, section
+
+
+def test_installed_from_a_wheel_file_the_line_names_that_file_never_an_index(local, no_keyring, monkeypatch, examined):
+    from onetrace_console import install_from
+
+    wheel = "file:///C:/Users/reader/Downloads/onetrace_console-1.2.0.dev1-py3-none-any.whl"
+    monkeypatch.setattr(install_from, "wheel_url", lambda: wheel)
+    base, _, _, _, _ = local
+    _, page = _get(f"{base}/explain/setup")
+    said = _text(_section(page))
+    examined(1, "page")
+    assert f'pip install "onetrace-console @ {wheel}"' in said, said
 
 
 def test_with_a_keychain_there_is_no_such_section(local, keychain, examined):

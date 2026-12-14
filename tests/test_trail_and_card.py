@@ -63,19 +63,14 @@ def test_every_page_of_a_run_carries_the_trail_with_its_own_step_current(demo, e
         assert steps[2][2].endswith("Records agree"), (name, steps[2])
 
 
-def test_step_1_names_the_picked_comparison_where_the_page_is_not_sealed(demo, examined):
+def test_step_1_reads_the_same_on_a_run_s_sealed_page_and_on_the_others(demo, examined):
     pages, _store, runs = demo
     folder = pages / "runs" / runs[MISREAD].key
     unsealed = _trail((folder / "stage-1.html").read_text(encoding="utf-8"))[0][2]
     sealed = _trail((folder / "case.html").read_text(encoding="utf-8"))[0][2]
     examined(2, "step 1 lines")
-    assert unsealed.startswith(
-        f"1 Locate the change Where runs first differ Compared with {GOOD}: The runs first differ at"
-    ), unsealed
-    assert unsealed.endswith("1 comparison"), unsealed
-    assert sealed == "1 Locate the change Where runs first differ The run step by step · Comparisons of this run", (
-        sealed
-    )
+    assert unsealed == "1 Locate the change 1 comparison", unsealed
+    assert sealed == unsealed, sealed
 
 
 def test_a_withheld_pair_says_its_record_state_and_no_headline(demo, examined):
@@ -86,10 +81,7 @@ def test_a_withheld_pair_says_its_record_state_and_no_headline(demo, examined):
         r'<section class="finding-card".*?</section>', (folder / "compared.html").read_text(encoding="utf-8"), re.S
     )
     examined(2, "a withheld pair's step 1 and card")
-    assert (
-        step_1
-        == f"1 Locate the change Where runs first differ Compared with {A}: Couldn't check; no verdict is shown · 1 comparison"
-    ), step_1
+    assert step_1 == "1 Locate the change Compared: Couldn't check", step_1
     assert card and 'data-finding="headline"' not in card.group(0)
     said = _text(card.group(0))
     assert "No verdict is shown" in said and "No recorded change" not in said and "first differ" not in said
@@ -152,12 +144,13 @@ def test_the_trail_sits_right_under_the_run_head_or_the_crumbs(demo, examined):
         )
         assert head, path.name
         end = _element(page, head.start(), "section" if head.group(0).startswith("<section") else "p")
-        #: A compact run head: the trail straight under its title block, before its "About this run's record".
-        about = page.find('<details class="about-record"', head.start(), end)
-        if about >= 0:
-            trail = page.rfind('<nav class="trail" data-section="trail"', head.start(), about)
-            assert trail >= 0 and page[trail:about].endswith("</ol></nav>"), (path.name, page[about - 80 : about])
-            assert page[trail:about].count("<nav") == 1, path.name
+        #: A run's head: the trail straight under its crumbs, before its title.
+        if head.group(0).startswith("<section"):
+            crumbs = page.index("</p>", page.index('<p class="crumbs">', head.start(), end)) + len("</p>")
+            assert page[crumbs:].startswith('<nav class="trail" data-section="trail"'), (
+                path.name,
+                page[crumbs : crumbs + 80],
+            )
         else:
             assert page[end:].startswith('<nav class="trail" data-section="trail"'), (path.name, page[end : end + 80])
         checked += 1
@@ -178,7 +171,7 @@ def test_the_trail_is_a_bar_of_four_numbered_steps(demo, examined):
         assert nav, path.name
         steps = re.findall(
             r'<li data-trail-step="(\d)"(?: aria-current=step)?><span class="trail-num">(\d)</span> '
-            r'<span class="trail-txt"><span class="trail-name">([^<]*)</span> <span class="trail-line">[^<]*</span> '
+            r'<span class="trail-txt"><span class="trail-name">([^<]*)</span> '
             r'<span class="trail-status">',
             nav.group(1),
         )
@@ -223,23 +216,25 @@ def test_each_step_s_number_is_drawn_once(demo, examined):
     examined(checked, "steps on the pages of one run")
 
 
-def test_each_step_carries_the_mockup_s_short_line_and_keeps_its_own_status(demo, examined):
-    """1.1 (map 03 #7, #8; phone-run #5): under each step's name, its short fixed line in the mockup's words, on every
-    page of a run, sealed or not; the step's own status line, read from the record, stays under it."""
-    from onetrace_console import trail
-
+def test_each_step_is_its_name_and_one_short_line(demo, examined):
+    """On every page of a run, sealed or not: the step's name, then one line of at most 40 characters holding at most one
+    link."""
     pages, _store, runs = demo
-    folder = pages / "runs" / runs[MISREAD].key
-    want = ["Where runs first differ", "What the call recorded", "What it can prove", "A signed decision"]
     checked = 0
-    for path in sorted(folder.glob("*.html")):
-        nav = re.search(r'<nav class="trail" data-section="trail"[^>]*>(.*?)</nav>', path.read_text("utf-8"), re.S)
-        assert nav, path.name
-        got = re.findall(
-            r'<span class="trail-line">([^<]*)</span> <span class="trail-status">(.*?)</span></span></li>', nav.group(1)
-        )
-        assert [g[0] for g in got] == want, (path.name, nav.group(1)[:400])
-        assert all(re.sub(r"<[^>]+>", "", g[1]).strip() for g in got), path.name
-        checked += 1
-    assert list(trail.LINES) == want
-    examined(checked, "pages of one run")
+    for run in runs.values():
+        for path in sorted((pages / "runs" / run.key).glob("*.html")):
+            nav = re.search(
+                r'<nav class="trail" data-section="trail" data-lines="2"[^>]*>(.*?)</nav>',
+                path.read_text("utf-8"),
+                re.S,
+            )
+            if nav is None:
+                assert 'data-section="trail"' not in path.read_text("utf-8"), path.name
+                continue
+            lines = re.findall(r'<span class="trail-status">(.*?)</span></span></li>', nav.group(1))
+            assert len(lines) == 4, path.name
+            for line in lines:
+                said = html.unescape(re.sub(r"<[^>]+>", "", line)).strip()
+                assert 0 < len(said) <= 40 and line.count("<a ") <= 1, (run.run_id, path.name, said)
+            checked += 1
+    examined(checked, "pages of runs")

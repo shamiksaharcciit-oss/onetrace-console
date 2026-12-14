@@ -24,6 +24,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_pins import EXPLAIN_PINS
+
 REPO = Path(__file__).resolve().parents[1]
 LOCK = REPO / "requirements-demo-langgraph.lock"
 APP = REPO / "examples" / "langgraph-demo" / "app.py"
@@ -45,7 +47,17 @@ def test_the_extra_is_what_its_lock_pins_with_every_hash_and_the_console_s_own_p
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert project["optional-dependencies"].get("demo-langgraph") == EXTRA
     pins = _pins(LOCK.read_text(encoding="utf-8"))
-    console = _pins((REPO / "requirements.lock").read_text(encoding="utf-8"))
+    #: The console's own pins the demo's environment shares: the SDK, the verifier and what they need. Explain's command
+    #: and its keychain library, and neighbours by input's embedder, the console's own since 1.2, are not the demo's:
+    #: that environment records runs and installs no console.
+    not_the_demo = {p.split("==")[0].lower() for p in EXPLAIN_PINS} | {
+        p.split("==")[0].lower() for p in _pins((REPO / "requirements-neighbours.lock").read_text(encoding="utf-8"))
+    }
+    console = {
+        p: h
+        for p, h in _pins((REPO / "requirements.lock").read_text(encoding="utf-8")).items()
+        if p.split("==")[0].lower() not in not_the_demo
+    }
     examined(len(pins), "pins in requirements-demo-langgraph.lock")
     assert set(EXTRA) <= set(pins), sorted(set(EXTRA) - set(pins))
     assert all(pins.values()), [p for p, h in pins.items() if not h]

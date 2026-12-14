@@ -19,6 +19,7 @@ them. Nothing here is the console's own reading: every value is the record's.
 
 from __future__ import annotations
 
+from onetrace_console import chips, run_href
 from onetrace_console.words import escape, time_html
 
 PAGE = "memory.html"
@@ -28,7 +29,7 @@ LEAD = (
     "What each step read from a store and wrote to one, in the run's order, as its record holds it, and the other runs "
     "that wrote what it read, by an equal digest or version."
 )
-NOT_OBSERVED = "not observed"
+NOT_RECORDED = "not recorded"
 
 
 def holds_state(receipts: list[dict]) -> bool:
@@ -49,8 +50,8 @@ def _value(e: dict) -> str:
         form = f" ({escape(str(e['digest_form']))})" if e.get("digest_form") else ""
         return f'<span class="mono">{fingerprint_html(str(e["digest"]))}</span>{form}'
     if e.get("digest_status"):
-        return escape(str(e["digest_status"]))
-    return NOT_OBSERVED
+        return chips.not_observed(str(e["digest_status"])) or escape(str(e["digest_status"]))
+    return NOT_RECORDED
 
 
 def _key(e: dict) -> str:
@@ -71,13 +72,14 @@ def _breakable(name: str) -> str:
 
 
 def _row(step: dict, side: str, e: dict, href: str) -> str:
-    version = str(e.get("version", NOT_OBSERVED))
+    version = str(e.get("version", NOT_RECORDED))
+    shown = chips.not_observed(version) or time_html(version)
     kind = f" ({escape(str(e['version_kind']))})" if e.get("version_kind") else ""
     return (
         f'<tr data-memory="{side}"><td><a href="{escape(href, quote=True)}">{escape(str(step["index"]))} · '
         f'<span class="mono">{_breakable(step["name"])}</span></a></td><td>{"read" if side == "read" else "written"}</td>'
         f'<td><span class="mono">{_breakable(str(e.get("store", "")))}</span> ({escape(str(e.get("store_kind", "")))})</td>'
-        f"<td>{_key(e)}</td><td>{_value(e)}</td><td>{time_html(version)}{kind}</td></tr>"
+        f"<td>{_key(e)}</td><td>{_value(e)}</td><td>{shown}{kind}</td></tr>"
     )
 
 
@@ -117,7 +119,7 @@ def render_memory(run, store, *, generated_at: str, links: str = "") -> str | No
     body = (
         '<div class="cp" data-view="memory">'
         f'<p class="crumbs" data-section="crumbs"><a href="../../executions-all.html">Runs</a> / '
-        f'<a href="case.html"><span class="mono">{escape(run.run_id)}</span></a> / {escape(TITLE)}</p>'
+        f'<a href="{run_href.page(store, run.key)}"><span class="mono">{escape(run.run_id)}</span></a> / {escape(TITLE)}</p>'
         f'<h1>{escape(TITLE)} · <span class="mono">{escape(run.run_id)}</span></h1>'
         f"<p>{escape(LEAD)}</p>{links}"
         f'<section data-section="memory"><h2>The timeline</h2>{table}</section>'

@@ -29,6 +29,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from onetrace_console import run_href
 from onetrace_console.store import Store, StoreError
 
 DRIFT_FORMAT = "onetrace-console/drift/0.1"
@@ -211,17 +212,22 @@ def report_of(record: dict, store: Store) -> dict | None:
     return rep
 
 
-def ensure_all(store: Store) -> None:
-    """Every pipeline's two reports, made where none is kept: what a public demo's build keeps."""
+def ensure_all(store: Store, *, stop=None) -> None:
+    """Every pipeline's two reports, made where none is kept: what a public demo's build keeps. `stop`: an event looked
+    at between records, never during one, so each is kept whole or not begun (`startup_progress.Stopped`); None, as
+    everywhere but the demo's build, looks at nothing."""
     from onetrace_console.overview import pipelines
+    from onetrace_console.startup_progress import stop_here
 
     for p in pipelines(store):
         for against in AGAINST:
+            stop_here(stop)
             record = drift_record(store, p, against, compute=True)
             if record is None:
                 continue
             rep = report_of(record, store)
             if rep is not None:
+                stop_here(stop)
                 noise_record(store, p, record, rep, compute=True)
 
 
@@ -310,6 +316,7 @@ def render_drift(
             return f'<a href="{_tag(href)}">{escape(text)}</a>'
 
         from onetrace_console import fingerprint_change
+        from onetrace_console.finding_card import TAG as FINDING_TAG
 
         #: The runs where the model identity their model-call records state changed, marked with the day
         #: (`fingerprint_change`).
@@ -334,7 +341,7 @@ def render_drift(
             run = by_index.get(r["index"])
             c = by_cand.get(r["index"])
             name = (
-                f'<a href="runs/{_tag(run.key)}/case.html" class="mono">{escape(run.run_id)}</a>'
+                f'<a href="runs/{_tag(run.key)}/{run_href.page(store, run.key)}" class="mono">{escape(run.run_id)}</a>'
                 if run is not None
                 else escape(str(r.get("run_id") or ""))
             )
@@ -343,6 +350,17 @@ def render_drift(
                 f"<td data-line>{said(c)}"
                 + (fingerprint_change.mark(changed[run.key]) if run is not None and run.key in changed else "")
                 + "</td></tr>"
+            )
+        #: The finding leads, in a card: the newest run the report gives a first difference for, in its row's words.
+        left = [(by_index[i], c) for i, c in by_cand.items() if i in by_index and c.get("first_difference")]
+        if left:
+            newest, c = left[-1]
+            #: Above the command, which is the line before.
+            body.insert(
+                -1,
+                f'<section class="page-finding" data-section="finding"><p class="finding-tag">{escape(FINDING_TAG)}</p>'
+                f'<p><a href="runs/{_tag(newest.key)}/{run_href.page(store, newest.key)}" class="mono">'
+                f"{escape(newest.run_id)}</a></p><p>{said(c)}</p></section>",
             )
         body.append(
             scroll_region(

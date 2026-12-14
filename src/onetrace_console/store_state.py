@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import PurePosixPath
 
+from onetrace_console import chips
 from onetrace_console.step_kinds import _fail_block, failed, holds_members, prose
 from onetrace_console.viewer.page import fingerprint_html
 from onetrace_console.words import escape
@@ -44,6 +45,7 @@ WROTE_NOTHING = "recorded, nothing written"
 LINEAGE_HEADING = "Other runs that wrote what this step read"
 BY_KEY_DIGEST = "the key matched by its digest: one side keeps it in plain, the other as a digest"
 NOT_INDEXED = "not indexed for lineage: the run index these pages were drawn with holds no store writes"
+NOT_RECORDED = "not recorded"
 NO_WRITER = "No other run in the index wrote, for this step's reads' stores and keys, an equal version or digest."
 #: A writer whose write was recorded after this step's read: the same value, written later; never where it came from.
 WROTE_LATER = "wrote the same value later: its write was recorded after this step's read"
@@ -70,7 +72,9 @@ def _rec(text: str) -> str:
 def _version(e: dict) -> str:
     v = e.get("version")
     if not isinstance(v, str):
-        return ""
+        return NOT_RECORDED
+    if (unseen := chips.not_observed(v)) is not None:
+        return unseen
     kind = e.get("version_kind")
     from onetrace_console.words import time_html
 
@@ -83,7 +87,7 @@ def _value(e: dict) -> str:
     if e.get("found") == "false":
         return f"{_rec('found: false')}, the read found nothing"
     if isinstance(e.get("digest_status"), str):
-        return _rec(e["digest_status"])
+        return chips.not_observed(e["digest_status"]) or _rec(e["digest_status"])
     if isinstance(e.get("digest"), str):
         form = e.get("digest_form")
         return (f"{_rec(form)} · " if isinstance(form, str) else "") + fingerprint_html(e["digest"], words="record")

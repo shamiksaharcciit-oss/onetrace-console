@@ -44,7 +44,9 @@ def stage_problems(page: str, receipt: dict, run_id: str) -> list[str]:
 
     out = []
     stage = receipt["stage"]["name"]
-    if f'<a href="case.html"><span class="mono" data-words="record">{run_id}' not in page:
+    if not re.search(
+        rf'<a href="(case|compared)\.html"><span class="mono" data-words="record">{re.escape(run_id)}', page
+    ):
         out.append("crumbs")
     h1 = _text(re.search(r"<h1>(.*?)</h1>", page, re.S).group(1))
     if h1 != f"Stage {stage} · inputs and outputs":

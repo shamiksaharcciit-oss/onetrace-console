@@ -28,6 +28,7 @@ LEAD = (
 HOOKS = "Libraries"
 BOUNDARY = "Boundary"
 BOUNDARIES = "Boundaries"
+BOUNDARY_COLUMNS = ("Step", "Status", "What is outside the record")
 GAPS = "Gaps"
 NO_GAP = "The record names no gap."
 ROWS_LEAD = "onetrace-verify's own rows about it:"
@@ -92,6 +93,19 @@ def _words(text: str) -> str:
     return f'<span data-words="record">{escape(text)}</span>'
 
 
+def _status(boundary: dict) -> str:
+    """A boundary's kind, in the table's Status column: the glossary's chip where the record says it could not see it,
+    any other kind as written. The record's note stands in its own column."""
+    kind = _s(boundary.get("kind"))
+    return chips.pill("Not observed") if kind == chips.NOT_OBSERVED else _words(kind)
+
+
+def _kind(boundary: dict) -> str:
+    """A boundary's kind and note: what the recorder says it could not see as the glossary's chip, any other as written."""
+    kind, note = _s(boundary.get("kind")), _s(boundary.get("note"))
+    return chips.not_observed(f"{kind}: {note}") or f"{_words(kind)}: {_words(note)}"
+
+
 def run_section(manifest: dict, receipts: list[dict], envelope: dict | None) -> str:
     """The run page's zero-configuration section; empty for a run whose manifest has no `auto` block,
     no boundaries and no gaps. `receipts` is every receipt of the chain, the close receipt included."""
@@ -111,12 +125,17 @@ def run_section(manifest: dict, receipts: list[dict], envelope: dict | None) -> 
         )
         parts.append(f'<h3>{escape(HOOKS)}</h3><ul class="plain" data-auto="hooks">{hooks}</ul>')
     if bounds:
+        #: One row each, the record's own sentence in two lines, the whole of it on a press.
         items = "".join(
-            f"<li data-auto-boundary><code>{_words(_s(b.get('name')))}</code> — "
-            f"{_words(_s(b.get('kind')))}: {_words(_s(b.get('note')))}</li>"
+            f"<tr data-auto-boundary><td><code>{_words(_s(b.get('name')))}</code></td><td>{_status(b)}</td>"
+            f'<td><details><summary><span class="two">{_words(_s(b.get("note")))}</span></summary></details></td></tr>'
             for b in bounds
         )
-        parts.append(f'<h3>{escape(BOUNDARIES)}</h3><ul class="plain" data-auto="boundaries">{items}</ul>')
+        head = "".join(f'<th scope="col">{c}</th>' for c in BOUNDARY_COLUMNS)
+        parts.append(
+            f'<h3>{escape(BOUNDARIES)}</h3><table class="auto-boundaries" data-auto="boundaries"><thead><tr>{head}</tr></thead>'
+            f"<tbody>{items}</tbody></table>"
+        )
     items = "".join(
         f"<li data-auto-gap><code>{_words(_s(g.get('stage')))}</code> #{_words(_s(g.get('index')))} — "
         f"{_words(_s(g.get('reason')))}</li>"

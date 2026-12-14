@@ -16,6 +16,7 @@ the command's output, not the console's reading of the file.)
 from __future__ import annotations
 
 import json
+import os
 import time
 import urllib.request
 
@@ -113,7 +114,13 @@ def test_sabotage_the_model_named_with_its_endpoint_is_named(pair, monkeypatch, 
     folder.mkdir(parents=True, exist_ok=True)
     explain._set_state(
         folder,
-        {"kind": "explain", "started_at": explain._now(), "model": explain.configured_model(), "step": "waiting"},
+        {
+            "kind": "explain",
+            "started_at": explain._now(),
+            "model": explain.configured_model(),
+            "step": "waiting",
+            "pid": os.getpid(),
+        },
     )
     examined(1, "planted reading")
     assert leaks({"the page": explain.panel(comparison, store, public=False)}) != []

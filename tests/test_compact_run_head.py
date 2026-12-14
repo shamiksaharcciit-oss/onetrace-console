@@ -1,9 +1,9 @@
-"""A run page's compact head, as the run screens draw it (`run_head`, `trail`): an eyebrow, the page's title line, and
-the trail as the step bar directly under it; the rest of the old head in one closed "About this run's record".
+"""A run page's compact head, as the run screens draw it (`run_head`, `trail`): its crumbs, the
+trail as the step bar directly under them, an eyebrow and the page's title line; the rest of the old head in one closed "About this run's record".
 
-1. "What changed" and the answer page: the pipeline as the eyebrow, the run's id as the title, its declared stages
-   under it. "Proof": the run's name as the eyebrow and "Verification & coverage" as the title.
-2. The trail comes straight after the title block, before anything else of the head.
+1. "What changed": when it ran as the eyebrow, the run's id as the title, its declared stages under it. "Proof" and the
+   answer page: the run's name as the eyebrow and the page's own title.
+2. The trail comes straight after the crumbs, before anything else of the head.
 3. The rest of the old head moves, whole, into one closed `<details>`: the sub lines, the four rungs, the run's tabs,
    and the row of the page's views. Nothing is removed: every tab's address is still on the page.
 """
@@ -53,20 +53,24 @@ def test_the_eyebrow_and_title_line_of_each_view(pages, examined):
     for (run_id, view), page in pages.items():
         brow = _text(re.search(r'<p class="eyebrow" data-eyebrow="runs">(.*?)</p>', page, re.S).group(1))
         title = _text(re.search(r'<h1 class="run-title">(.*?)</h1>', page, re.S).group(1))
-        if view == "proof.html":
-            assert (brow, title) == (run_id, run_head.PROOF_TITLE), (run_id, view)
+        own = {"proof.html": run_head.PROOF_TITLE, "answer.html": run_head.ANSWER_TITLE}.get(view)
+        if own:
+            assert (brow, title) == (run_id, own), (run_id, view)
         else:
-            assert (brow, title) == ("P12" if run_id == PZZ_67 else "P9", run_id), (run_id, view)
+            assert brow.startswith("Run · ran ") and title == run_id, (run_id, view)
 
 
-def test_the_trail_comes_straight_after_the_title_block(pages, examined):
+def test_the_trail_comes_straight_after_the_crumbs(pages, examined):
     examined(len(pages), "run pages")
     for (run_id, view), page in pages.items():
         title = page.index('class="run-title"')
         trail = page.index('<nav class="trail" data-section="trail"')
         about = page.index('data-section="about-record"')
-        assert title < trail < about, (run_id, view)
-        between = page[title:trail]
+        assert trail < title < about, (run_id, view)
+        assert page[:trail].endswith("</p>") and page.rindex('<p class="crumbs">', 0, trail) == page.rindex(
+            "<p ", 0, trail
+        )
+        between = page[title:about]
         assert 'class="sub"' not in between and 'class="seals"' not in between and 'class="tabs"' not in between
 
 

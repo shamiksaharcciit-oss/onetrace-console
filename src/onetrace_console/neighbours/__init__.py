@@ -1,7 +1,7 @@
 """Neighbours by input: runs of one configuration whose kept inputs are near, and the nearness ladder.
 
-An optional extra, `onetrace-console[neighbours]`, on a local console only. Without the extra the
-feature does not exist: no tab, no route, no word on any page (`installed`). On a public console it
+Installed with the console since 1.1.1 (`onetrace-console[neighbours]` stays, empty), on a local console only. Where its
+packages are missing the feature does not exist: no tab, no route, no word on any page (`installed`). On a public console it
 does not exist either, the extra installed or not (`exists`): no embedder, no route, no page names it.
 With the extra on a local console it is off until a person turns it on and confirms, on its setup
 page; the default embedder's files are fetched then, and only then (`embedder`).
@@ -36,7 +36,8 @@ FOLDER = "neighbours"
 NON_CLAIMS = (
     "Similarity of inputs is a suggestion for which runs to compare, and a drop in the nearness ladder "
     "is a suggestion of where to look; neither is evidence of anything and neither is a verdict.",
-    "The embedder reads kept inputs; the console says so, and the feature is off by default.",
+    "The embedder reads kept inputs; the console says so. On by default, it reads them on this machine and sends them "
+    "nowhere; they go to an endpoint only where you name one and confirm it.",
     "Nothing about hosted embedders: none is offered.",
     'No fitted threshold: the similarity is shown as a number, ordered, with no cut-off claimed to mean "the same".',
 )

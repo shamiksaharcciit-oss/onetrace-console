@@ -28,7 +28,7 @@ ORDER_NOTE_NEAR = (
 WHY = {
     "benchmark": "The pipeline's benchmark: the run a person marked",
     "same-inputs": "The same recorded inputs at its first step, by fingerprint",
-    "near-inputs": "Near inputs at step {step} ({name}), as the embedding model you turned on suggests; "
+    "near-inputs": "Near inputs at step {step} ({name}), as the embedding model neighbours runs suggests; "
     "the comparison itself is exact",
     "earlier": "An earlier run of this pipeline",
 }
@@ -39,6 +39,9 @@ NONE = "No run is offered as a baseline for this run here."
 OPEN = "Open the comparison"
 COMPARE = "Compare with this run"
 NOT_HELD = "not compared on this console"
+#: On a public console, a run of the list not compared there: a plain form, the visitor's Compare by run id
+#: (`visitor_compare`), which loads the comparison as a new page; no script, so its content policy is unchanged.
+COMPARE_WITH = "Compare with this run"
 
 CSS = """
 .cp [data-section=baseline-picker] ol{list-style:none;margin:8px 0 0;padding:0;display:grid;
@@ -155,7 +158,13 @@ def section(run, store, *, public: bool, up: str = "../../") -> str:
         if held is not None:
             action = f'<a href="{escape(up)}diff/{escape(held.key)}.html" data-picker="open">{escape(OPEN)}</a>'
         elif public:
-            action = f'<span data-picker="not-held">{escape(NOT_HELD)}</span>'
+            action = (
+                '<form method="post" action="/compare" data-visitor-compare-with>'
+                f'<input type="hidden" name="a" value="{escape(s.run.run_id)}">'
+                f'<input type="hidden" name="b" value="{escape(run.run_id)}">'
+                '<button class="btn-secondary" data-busy="Comparing…" data-busy-wait="the comparison" type="submit">'
+                f"{escape(COMPARE_WITH)}</button></form>"
+            )
         else:
             pressed = True
             action = (
@@ -171,6 +180,6 @@ def section(run, store, *, public: bool, up: str = "../../") -> str:
     listed = f"<ol>{''.join(items)}</ol>" if items else f"<p>{escape(NONE)}</p>"
     said = f'<p data-picker="left-out">{left} {escape(LEFT_WORDS)}.</p>' if left else ""
     return (
-        f'<section data-section="baseline-picker"><h2>{escape(HEADING)}</h2><p>{escape(note)}</p>'
+        f'<section data-section="baseline-picker" id="choose-baseline"><h2>{escape(HEADING)}</h2><p>{escape(note)}</p>'
         f"{listed}{said}{COMPARE_SCRIPT if pressed else ''}</section>"
     )

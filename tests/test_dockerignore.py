@@ -7,6 +7,9 @@ them; the last pattern that matches decides, `!` letting a path back in) to ever
 - every file a COPY source names, or holds, reaches the build;
 - `.dockerignore` names no path under the export's `NEVER`, so it carries no internal name;
 - no tracked file under `NEVER` reaches the build.
+
+A Dockerfile with its own ignore file beside it (`<name>.dockerignore`, BuildKit's rule) is built with that file's
+rules in place of `.dockerignore`'s, and each check reads the rules that build uses.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 try:
@@ -83,6 +87,16 @@ def dockerfiles() -> dict[str, str]:
     return {p: (REPO / p).read_text(encoding="utf-8") for p in tracked() if p.rsplit("/", 1)[-1] == "Dockerfile"}
 
 
+def ignore_file(dockerfile: str) -> str:
+    """The ignore file a build of this Dockerfile reads: its own beside it where there is one, else the root's."""
+    own = dockerfile + ".dockerignore"
+    return own if (REPO / own).is_file() else ".dockerignore"
+
+
+def ignore_files() -> list[str]:
+    return sorted({".dockerignore", *(ignore_file(d) for d in dockerfiles())})
+
+
 def test_there_are_dockerfiles_and_each_copies_something():
     found = dockerfiles()
     assert "Dockerfile" in found and "deploy/fly/Dockerfile" in found, sorted(found)
@@ -90,10 +104,10 @@ def test_there_are_dockerfiles_and_each_copies_something():
 
 
 def test_every_copy_source_of_every_dockerfile_reaches_the_build(examined):
-    rules = patterns((REPO / ".dockerignore").read_text(encoding="utf-8"))
     files = tracked()
     missing, checked = [], 0
     for name, text in sorted(dockerfiles().items()):
+        rules = patterns((REPO / ignore_file(name)).read_text(encoding="utf-8"))
         for src in copy_sources(text):
             held = [f for f in files if f == src or f.startswith(src + "/")]
             assert held, f"{name}: COPY {src} names no tracked file"
@@ -108,7 +122,8 @@ def test_every_copy_source_of_every_dockerfile_reaches_the_build(examined):
 def test_the_dockerignore_names_no_path_the_export_never_ships():
     named = [
         line.strip()
-        for line in (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines()
+        for name in ignore_files()
+        for line in (REPO / name).read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.startswith("#")
     ]
     bare = [n.lstrip("!").strip("/") for n in named]
@@ -122,6 +137,16 @@ def test_the_dockerignore_names_no_path_the_export_never_ships():
 
 
 def test_nothing_the_export_never_ships_reaches_the_build():
-    rules = patterns((REPO / ".dockerignore").read_text(encoding="utf-8"))
-    leaked = [f for f in tracked() if f.startswith(tuple(NEVER)) and in_context(f, rules)]
+    leaked = []
+    for name in ignore_files():
+        rules = patterns((REPO / name).read_text(encoding="utf-8"))
+        leaked += [f"{name}: {f}" for f in tracked() if f.startswith(tuple(NEVER)) and in_context(f, rules)]
     assert not leaked, leaked
+
+
+def test_a_dockerfile_s_own_ignore_file_is_the_one_its_build_reads(tmp_path, monkeypatch):
+    (tmp_path / "job").mkdir()
+    (tmp_path / "job" / "Dockerfile.dockerignore").write_text("*\n", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "REPO", tmp_path)
+    assert ignore_file("job/Dockerfile") == "job/Dockerfile.dockerignore"
+    assert ignore_file("Dockerfile") == ".dockerignore"

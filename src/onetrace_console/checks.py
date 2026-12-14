@@ -47,11 +47,13 @@ from pathlib import Path
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.store import SameFileError, Store, StoredRun, StoreError, create_exclusively
 
-#: A check's verdict, `checks.verdict`: these three and no other.
+#: A check's verdict, `checks.verdict`: these four and no other. `RULE_BROKEN`: the check failed, and every row that did
+#: is about what the run did, so its record holds (`viewer.report.Report.broken_rules`).
 HOLDS = "holds"
 CONTRADICTS = "contradicts"
 COULD_NOT_CHECK = "could_not_check"
-VERDICTS = (HOLDS, CONTRADICTS, COULD_NOT_CHECK)
+RULE_BROKEN = "rule_broken"
+VERDICTS = (HOLDS, CONTRADICTS, RULE_BROKEN, COULD_NOT_CHECK)
 
 #: What a reader types to repeat the check without us. The console script the pinned
 #: `onetrace-verify` distribution installs.
@@ -405,6 +407,10 @@ def check(
         )
 
     verdict = verdict_for(report.exit_status, report.overall)
+    from onetrace_console import held
+
+    if held.RULE_BROKEN and verdict == CONTRADICTS and report.broken_rules():
+        verdict = RULE_BROKEN
     return CheckResult(
         envelope=envelope,
         verdict=verdict,
@@ -477,8 +483,11 @@ def nothing_missing_state(folder: Path, envelope: dict | None = None) -> str:
 #:  12. adds the kinds and agents a format 0.5 run records (`step_kinds.summary`);
 #:  13. adds each step's mark and recorded times (`step_marks.of_attempts`);
 #:  14. adds what the run is where it is a re-run or a check's run (`rerun_label.kept`);
-#:  15. adds each step's effect label to its kept steps (`effect_label.kept`).
-DERIVED = "derivation-15"
+#:  15. adds each step's effect label to its kept steps (`effect_label.kept`);
+#:  16. rung 1 is "Not checked" where a receipt is labelled newer than the check reads (format 0.8).
+#:  17. rung 1 is "Partly checked" where a receipt or the manifest is labelled newer than the check reads, naming
+#:      each newer label; never a yes.
+DERIVED = "derivation-17"
 
 
 def _reading(folder: Path, envelope: dict | None, read) -> str:
@@ -553,7 +562,7 @@ def anchored_state(folder: Path, envelope: dict | None) -> str:
     return read.kind if read is not None else ""
 
 
-def agree_state(folder: Path, envelope: dict | None) -> dict:
+def agree_state(folder: Path, envelope: dict | None, decision_export: list | None = None) -> dict:
     """ "Records agree", rung 1, as the run's own page decides it from this console's own check
     (`viewer.model.records_agree_reading`), for every list and count (`records.state`): its state
     and why. Empty -- no own check read -- where there is no report or the viewer refuses the
@@ -571,6 +580,9 @@ def agree_state(folder: Path, envelope: dict | None) -> dict:
             report, problem = parse(envelope), None
         except ReportUnreadable as e:
             report, problem = None, str(e)
+        from onetrace_console import decision_limit
+
+        report = decision_limit.reread(report, [s.data for s in record.receipts], decision_export)
         read = records_agree_reading(record, report, problem)
     except RecordError:
         return {"agree": "", "agree_why": ""}
@@ -582,7 +594,7 @@ def agree_state(folder: Path, envelope: dict | None) -> dict:
     return {"agree": read.kind, "agree_why": read.why}
 
 
-def derived_from(folder: Path, envelope: dict | None = None) -> dict:
+def derived_from(folder: Path, envelope: dict | None = None, decision_export: list | None = None) -> dict:
     """What the console keeps about a run beside its check, read once from its laid-out folder:
     rung 3 (`nothing_missing_state`); the list's row, or why the viewer refused it; the recorded
     digests Home's markers read; and the receipts delivered (the files the chain names that
@@ -673,7 +685,7 @@ def derived_from(folder: Path, envelope: dict | None = None) -> dict:
         "anchored": anchored_state(folder, envelope),
         "signed": signed_state(folder, envelope),
         "approved": approved_state(folder, envelope),
-        **agree_state(folder, envelope),
+        **agree_state(folder, envelope, decision_export),
         "list_row": json.dumps(kept_row),
         "recorded_count": len(receipts),
         **delivered_and_retries(attempts, seen),
@@ -735,8 +747,12 @@ def rederive(run: StoredRun, store: Store) -> StoredRun:
             envelope = None
     with tempfile.TemporaryDirectory(prefix="onetrace-derive-") as tmp:
         try:
+            from onetrace_console import decision_limit
+
             fields = derived_from(
-                materialise(run, store, Path(tmp) / "run"), envelope if isinstance(envelope, dict) else None
+                materialise(run, store, Path(tmp) / "run"),
+                envelope if isinstance(envelope, dict) else None,
+                decision_limit.export_rows(store, run.key),
             )
         except (SameFileError, StoreError) as e:
             fields = {
@@ -753,6 +769,20 @@ def rederive(run: StoredRun, store: Store) -> StoredRun:
     updated = replace(run, **fields)
     store.put_run(updated)
     return updated
+
+
+#: A check whose report names no verifier: stored before a report kept it.
+EARLIER_VERIFIER = "verifier version not recorded (checked by console 1.1 or earlier)"
+
+
+def checked_by(record: dict | None) -> str | None:
+    """The verifier a stored check names as the one that made it, `onetrace-verify 0.12.0`; None where it names none in
+    full. Never the installed one: a check is named by what made it."""
+    made_by = record.get("verifier") if isinstance(record, dict) else None
+    if not isinstance(made_by, dict):
+        return None
+    name, version = made_by.get("name"), made_by.get("version")
+    return f"{name} {version}" if isinstance(name, str) and isinstance(version, str) and name and version else None
 
 
 def run_and_record(
@@ -802,7 +832,9 @@ def run_and_record(
             )
             result.envelope["recipients_file"] = trust_record(given_recipients)
             _keep_export(run, store, folder)
-            derived = derived_from(folder, result.envelope)
+            from onetrace_console import decision_limit
+
+            derived = derived_from(folder, result.envelope, decision_limit.export_rows(store, run.key))
             shutil.rmtree(folder, ignore_errors=True)
             report_key = store.put(
                 json.dumps(result.envelope, indent=1, sort_keys=True, ensure_ascii=False).encode("utf-8")

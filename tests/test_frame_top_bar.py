@@ -37,7 +37,8 @@ def test_the_breadcrumb_sits_in_the_bar_and_wraps_short_of_the_controls(examined
     crumbs = re.search(r">main>\.cp>p\.crumbs\[data-section=crumbs\]\{([^}]*)\}", wide.group(1))
     assert crumbs, "the console page's breadcrumb"
     body = crumbs.group(1)
-    assert "font-family:var(--font-mono)" in body and "font-size:var(--fs-small)" in body
+    #: The small sans face: the breadcrumb names places, not identifiers (density A, monospace for identifiers only).
+    assert "font-family:var(--font-sans)" in body and "font-size:var(--fs-small)" in body
     assert "max-width:calc(100% - 380px)" in body and "position:relative" in body and "z-index:1" in body
 
 

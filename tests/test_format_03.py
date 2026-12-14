@@ -666,6 +666,9 @@ def earlier_reading(root: Path, store) -> dict:
             for p in root.glob(g)
             #: The later-minor runs (format 0.7, read as 0.6) are held by their own test, not this table's.
             if "tests/fixtures/format07/" not in p.relative_to(root).as_posix()
+            and "tests/fixtures/agent_framework/" not in p.relative_to(root).as_posix()
+            and "tests/fixtures/hermes/" not in p.relative_to(root).as_posix()
+            and "tests/fixtures/step_lists/" not in p.relative_to(root).as_posix()
         }
     )
     out = {}

@@ -131,6 +131,19 @@ def cell(steps: list | None) -> str:
     if not steps:
         return f'<span class="note">{escape(NO_STEPS)}</span>'
     marks = "".join(mark_svg(s["mark"]) for s in steps)
+    return (
+        f'<span class="step-marks" data-steps="{len(steps)}">{marks}</span>'
+        f'<span class="note" data-steps-said>{said_of(steps)}</span>'
+    )
+
+
+def said_of(steps: list | None) -> str:
+    """The marks in words: how many steps ran, then each that did not simply run; "" where there are none."""
+    from onetrace_console.words import escape
+
+    steps = [s for s in steps or [] if isinstance(s, dict) and s.get("mark") in SHAPES]
+    if not steps:
+        return ""
     plain = sum(1 for s in steps if s["mark"] == "plain")
     n = len(steps)
     parts = [f"{n} step{'' if n == 1 else 's'}: {plain} ran" if n > 1 else ("1 step: ran" if plain else "1 step")]
@@ -144,10 +157,7 @@ def cell(steps: list | None) -> str:
 
     if labelled := effect_words(steps):
         parts.append(labelled)
-    return (
-        f'<span class="step-marks" data-steps="{n}">{marks}</span>'
-        f'<span class="note" data-steps-said>{escape("; ".join(parts))}</span>'
-    )
+    return escape("; ".join(parts))
 
 
 def seconds(ran: str) -> float | None:

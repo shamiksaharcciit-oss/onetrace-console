@@ -675,7 +675,7 @@ def close_calls(record: dict, doc: dict | None, margin: float, *, shown: bool = 
 def _verified(run, store) -> bool:
     from onetrace_console import records
 
-    return records.state(run, store) == records.YES
+    return records.state(run, store) in (records.YES, records.RULE_BROKEN)
 
 
 def _steps_not_kept(step: dict, name: str) -> bool:

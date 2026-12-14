@@ -1,0 +1,76 @@
+"""Files that hold a secret, made so that only the console's own user can read them, on any file system the store
+sits on.
+
+A key file is created exclusively with mode 0600, then set to 0600 again before a byte of it is written (the
+creation mode passes through the umask, and some file systems ignore it). Where the file system refuses modes
+(`chmod` fails with EPERM or ENOTSUP, as an Azure Files share mounted over SMB does), the mode the file actually has
+decides: no access for group or other, and the key is written, with one line saying the file system doesn't take
+modes; anything broader, and the empty file is removed and the write refused, naming the mount options that make
+files come out private. A key that others can read is never written.
+"""
+
+from __future__ import annotations
+
+import errno
+import os
+import stat
+import sys
+from pathlib import Path
+
+#: The SMB mount options under which a new file comes out 0600 and a new folder 0700, owned by the console's user.
+MOUNT_OPTIONS = "file_mode=0600,dir_mode=0700,uid=<the console's user id>,gid=<its group id>"
+#: What `chmod` fails with where the file system doesn't take modes.
+_NO_MODES = frozenset({errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP})
+_said = False
+
+
+class TooOpen(OSError):
+    """A key file would be readable by others, and the file system won't make it private."""
+
+
+def open_private(path: Path) -> int:
+    """Create `path`, which must not exist, so only this user can read it, and return its descriptor for writing,
+    the file still empty. Raises `TooOpen`, with the empty file removed, where others could read it."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        hold_private(path)
+    except BaseException:
+        os.close(fd)
+        Path(path).unlink(missing_ok=True)
+        raise
+    return fd
+
+
+def hold_private(path: Path) -> None:
+    """Make `path` 0600, or show that it already gives group and other no access; `TooOpen` where it does."""
+    global _said
+    try:
+        os.chmod(path, 0o600)
+    except OSError as e:
+        if e.errno not in _NO_MODES:
+            raise
+        _refuse_if_open(path)
+        if not _said:
+            _said = True
+            print(
+                f"note: the file system under {Path(path).parent} doesn't take file modes; its key files are "
+                f"{oct(_mode(path))[2:].zfill(4)}, which no other user can read",
+                file=sys.stderr,
+            )
+        return
+    #: A file system can report a mode change it didn't make.
+    _refuse_if_open(path)
+
+
+def _mode(path: Path) -> int:
+    return stat.S_IMODE(os.stat(path).st_mode)
+
+
+def _refuse_if_open(path: Path) -> None:
+    mode = _mode(path)
+    if mode & 0o077:
+        raise TooOpen(
+            f"refusing to write a key into {path}: the file system makes it {oct(mode)[2:].zfill(4)}, readable by "
+            f"other users, and won't change it. Mount the store so files come out private, e.g. for an SMB share "
+            f"(Azure Files): {MOUNT_OPTIONS}",
+        )

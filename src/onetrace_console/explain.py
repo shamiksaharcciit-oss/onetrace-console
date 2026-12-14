@@ -64,6 +64,56 @@ NOT_INSTALLED = "onetrace-explain is not installed with this console, so no expl
 NOT_SET_UP_DEMO = "Explanations are not set up on this demo."
 ALL_DROPPED = "No suggestion could be tied to the record"
 UNREACHED = "The model couldn't be reached, or replied with nothing usable: no explanation was written."
+#: What a failed press was, told apart from the line the command printed (`error_class`), each with what to do. The
+#: command (onetrace-explain 0.3.4) keeps an HTTP reply's status and not its body: the provider's own words for it come
+#: with a later onetrace-explain.
+ERRORS = {
+    "unreachable": "The model couldn't be reached: no answer from its address (the network, the name, or a time-out). "
+    "Check this machine's network and the address in Set up Explain, then try again.",
+    "key": "The provider refused the key (HTTP {status}). Check the key stored for this model in Set up Explain, or "
+    "store it again.",
+    "rejected": "The provider refused the request (HTTP {status}). A common cause: your credit balance is too low. Add "
+    "credit in your provider's billing page, or choose a model on this machine in Set up Explain. The provider's own "
+    "words come with a later onetrace-explain.",
+    "not-found": "The provider has no such model or address (HTTP {status}). Check the model's name in Set up Explain: "
+    "a retired model's name is a common cause.",
+    "busy": "The provider is busy, or limits how often you ask (HTTP {status}). Try again in a few minutes.",
+    "server": "The provider had an error of its own (HTTP {status}). Try again later.",
+    "refused": "The provider refused the request (HTTP {status}).",
+    "nothing": "The model replied with nothing usable: no explanation was written. Try again, or choose another model in "
+    "Set up Explain.",
+}
+_HTTP = re.compile(r"\bHTTPError: (\d{3})\b")
+_UNREACHABLE = re.compile(
+    r"\b(URLError|TimeoutError|timed out|ConnectionRefusedError|ConnectionResetError|gaierror|Name or service not known|"
+    r"Temporary failure in name resolution|Network is unreachable|No route to host)\b"
+)
+
+
+def error_class(line: str) -> tuple[str, str]:
+    """(kind, what to say) for the command's line of a failed press: an HTTP reply by its status, never "couldn't be
+    reached"; a network failure as unreachable; anything else as a reply with nothing usable."""
+    if m := _HTTP.search(line):
+        status = int(m.group(1))
+        kind = (
+            "key"
+            if status in (401, 403)
+            else "rejected"
+            if status == 400
+            else "not-found"
+            if status == 404
+            else "busy"
+            if status in (429, 529)
+            else "server"
+            if 500 <= status < 600
+            else "refused"
+        )
+        return kind, ERRORS[kind].format(status=status)
+    if _UNREACHABLE.search(line):
+        return "unreachable", ERRORS["unreachable"]
+    return "nothing", ERRORS["nothing"]
+
+
 #: The command's own line when no model is named.
 NO_MODEL_MARK = "no model is configured"
 #: The command's own lines before a first send, and its line when not confirmed.
@@ -399,6 +449,14 @@ STEP_TIMES = (
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 _THREADS: dict[str, SimpleThread] = {}
+#: Cancel's press while a press runs: its command stopped at its next look (`_press`).
+_CANCELS: dict[str, threading.Event] = {}
+CANCELLED_RUNNING = "cancelled while it ran: the command was stopped, and nothing came of it"
+INTERRUPTED = "the console stopped while this press ran: nothing came of it. Press Explain again."
+
+
+class _Stale(Exception):
+    """A running file no press of this console holds."""
 
 
 class Busy(ValueError):
@@ -622,18 +680,26 @@ def start(comparison, store, *, send: bool = False, done=None, in_place: bool = 
     lock = _lock(key)
     if not lock.acquire(blocking=False):
         raise Busy(BUSY)
-    folder = folder_of(store, key)
-    folder.mkdir(parents=True, exist_ok=True)
-    _set_state(
-        folder,
-        {
-            "kind": "send" if send else "explain",
-            "started_at": _now(),
-            "model": configured_model(),
-            "host": host(endpoint(model_config())),
-            "step": "preparing",
-        },
-    )
+    try:
+        folder = folder_of(store, key)
+        folder.mkdir(parents=True, exist_ok=True)
+        _set_state(
+            folder,
+            {
+                "kind": "send" if send else "explain",
+                "started_at": _now(),
+                "model": configured_model(),
+                "host": host(endpoint(model_config())),
+                "step": "preparing",
+                #: The console's own process: a running file another process left is a press that ended with it.
+                "pid": os.getpid(),
+            },
+        )
+    except BaseException:
+        #: Never left held: a press that could not start leaves the next one free to.
+        lock.release()
+        raise
+    _CANCELS[key] = threading.Event()
     finished = threading.Event()
 
     def work():
@@ -710,6 +776,15 @@ def state(store, key: str, *, settled: bool = False) -> dict:
     path = folder_of(store, key) / RUNNING_FILE
     try:
         s = load_json_bounded(path.read_text(encoding="utf-8"), RUNNING_FILE)
+        if s.get("pid") != os.getpid():
+            raise _Stale
+    except _Stale:
+        #: Left by a console that stopped during a press (or by one before 1.2, which kept no process): that press
+        #: ended with it. Kept as a failed press, said, and the file set aside, so the panel never waits on it.
+        with contextlib.suppress(OSError):
+            _keep(path.parent, str(s.get("kind", "explain")), [], None, note=INTERRUPTED, command="")
+            path.unlink(missing_ok=True)
+        return {"running": False}
     except (OSError, ValueError):
         if settled and not wait(key, timeout=SETTLE_SECONDS):
             return {"running": True, "step": "finishing", "words": FINISHING_LINE, "started": "",
@@ -789,6 +864,11 @@ def _press(comparison, store, folder: Path, send: bool) -> None:
                     proc.kill()
                     proc.wait()
                     code, note = None, LIMIT_REACHED.format(n=TIMEOUT)
+                    break
+                if (stop := _CANCELS.get(comparison.key)) is not None and stop.is_set():
+                    proc.kill()
+                    proc.wait()
+                    code, note = None, CANCELLED_RUNNING
                     break
                 time.sleep(0.1)
     except OSError as e:
@@ -890,7 +970,11 @@ def prepare(comparison, store) -> dict:
 
 
 def cancel(comparison, store) -> dict:
-    """Cancel's press: the panel back to Ready, nothing run and nothing sent; kept as a press is."""
+    """Cancel's press: while a press runs, its command stopped (`_press`, which keeps the press as cancelled); else the
+    panel back to Ready, nothing run and nothing sent; kept as a press is."""
+    if (stop := _CANCELS.get(comparison.key)) is not None and state(store, comparison.key).get("running"):
+        stop.set()
+        return {"cancelled": True, "running": True}
     folder = folder_of(store, comparison.key)
     folder.mkdir(parents=True, exist_ok=True)
     return _keep(
@@ -1078,14 +1162,14 @@ def verified(store, key: str, record: str) -> str:
 #: The panel reads what earlier presses kept; drawing it runs nothing.
 
 
-def _button(path: str, words: str, style: str = "secondary", busy: str = "Working…") -> str:
+def _button(path: str, words: str, style: str = "secondary", busy: str = "Working…", *, off: bool = False) -> str:
     """A panel's press: secondary but for the panel's main action (`style`, one of `frame.BUTTON_CSS`'s three); `busy`
-    its label while it works, until the panel's own progress takes over (`busy_script`)."""
+    its label while it works, until the panel's own progress takes over (`busy_script`). `off`: shown, not pressable."""
     from onetrace_console.words import escape
 
     return (
         f'<button class="btn-{style}" data-busy="{escape(busy)}" data-busy-handover type="button" '
-        f'data-explain-post="{escape(path)}" hidden>{escape(words)}</button>'
+        f'data-explain-post="{escape(path)}"{" disabled" if off else ""} hidden>{escape(words)}</button>'
     )
 
 
@@ -1232,6 +1316,9 @@ def _failed_line(a: dict) -> str:
     if code == "":
         return f'<p data-explain="failed">{escape(FAILED_NO_EXIT.format(why=a.get("note") or "it gave none"))}</p>'
     last = (err.strip() or out.strip()).splitlines()[-1].strip() if (err.strip() or out.strip()) else "no output"
+    #: An HTTP reply: the command's own status, never its words that call a reply unreachable (`error_class`).
+    if code == "3" and (m := _HTTP.search(last)):
+        last = f"HTTPError: {m.group(1)}"
     return f'<p data-explain="failed">{escape(FAILED.format(code=code, line=shortened(last)))}</p>'
 
 
@@ -1243,7 +1330,10 @@ def _attempt_line(a: dict) -> str:
     out, err, code = a.get("stdout", ""), a.get("stderr", ""), a.get("exit", "")
     failed = _failed_line(a)
     if code == "3":
-        return failed + f'<p data-explain="unreached">{escape(UNREACHED)}</p>'
+        line = (err.strip() or out.strip()).splitlines()[-1] if (err.strip() or out.strip()) else ""
+        kind, said = error_class(line)
+        mark = ' data-explain="unreached"' if kind in ("unreachable", "nothing") else ""
+        return failed + f'<p data-explain-error="{kind}"{mark}>{escape(said)}</p>'
     if code == "2":
         line = (err.strip() or out.strip()).splitlines()[-1] if (err.strip() or out.strip()) else ""
         link = f'<p data-explain="refused">{_format_page()}</p>' if NO_MODEL_MARK in line else ""
@@ -1255,7 +1345,10 @@ def _running_line(s: dict) -> str:
     """The press now running: its step in words, the time it started, and how long ago."""
     from onetrace_console.words import escape
 
-    return f'<p data-explain="running">{escape(s["words"])} <span data-elapsed>({s["elapsed"]} s so far)</span>.</p>'
+    return (
+        f'<p data-explain="running"><span class="working" aria-hidden="true"></span>{escape(s["words"])} '
+        f"<span data-elapsed>({s['elapsed']} s so far)</span>.</p>"
+    )
 
 
 def _steps_line(store, key: str, record: str) -> str:
@@ -1297,6 +1390,8 @@ S_NOT_SET_UP, S_READY, S_FIRST_SEND, S_PREPARED, S_RUNNING, S_DONE, S_FAILED = (
     "failed",
 )
 FLOW_STEPS = ("Prepare", "Check", "Send", "Read")
+#: A running press's stage (`STEP_WORDS`), as the panel's steps show it; the panel's script moves it as the stage does.
+RUNNING_STEP = {"preparing": "Prepare", "waiting": "Send", "checking": "Read", "verifying": "Read", "finishing": "Read"}
 NO_MODEL = "No model is configured for onetrace-explain. Set up Explain shows where to configure one."
 READY_LINE = "1 · Explain prepares what would be sent. 2 · You see it, and confirm before anything leaves this machine."
 FIRST_SEND_HEAD = "Before anything is sent"
@@ -1467,7 +1562,10 @@ def panel(
     if too_long(store):
         return head + f'<p data-explain="too-long">{escape(too_long(store))}</p></section>'
     key = comparison.key
-    head = head.replace('class="explain">', f'class="explain" data-c="{escape(key)}">', 1)
+    #: `data-cancel`: Cancel's words, for the button the panel's script adds while a press it started runs.
+    head = head.replace(
+        'class="explain">', f'class="explain" data-c="{escape(key)}" data-cancel="{escape(CANCEL)}">', 1
+    )
     try:
         tried = attempts(store, key)
     except ValueError as e:
@@ -1479,7 +1577,8 @@ def panel(
         S_READY: "Prepare",
         S_FIRST_SEND: "Check",
         S_PREPARED: "Check",
-        S_RUNNING: "Send",
+        #: While a press runs, the step its own stage is (`RUNNING_STEP`).
+        S_RUNNING: RUNNING_STEP.get(str((now or {}).get("step", "")), "Send"),
         S_DONE: "Read",
         S_FAILED: info.get("step"),
     }.get(where)
@@ -1512,7 +1611,8 @@ def panel(
         buttons = [packet_b, send_b, cancel_b]
     elif where == S_RUNNING:
         body.append(_running_line(now))
-        buttons = []
+        #: Explain shown and not pressable while a press runs; Cancel stops it.
+        buttons = [_button(f"/explain?c={key}", EXPLAIN, "primary", "Preparing…", off=True), cancel_b]
     elif where == S_DONE:
         latest = info["latest"]
         at = str(latest.get("at", ""))
@@ -1568,6 +1668,10 @@ def panel(
 #: 4.5:1 or more in both themes). "Hide the details" is a native disclosure: closed, the chips and
 #: the footer are not shown, and the cards stay.
 EXPLAIN_CSS = """
+.cp section.explain [data-explain=running] .working{display:inline-block;width:.8em;height:.8em;margin-right:.45em;
+  vertical-align:-.1em;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--accent);
+  animation:busy-spin .8s linear infinite}
+@media (prefers-reduced-motion: reduce){.cp section.explain [data-explain=running] .working{animation:none}}
 .cp .explain [data-explain=ai]{margin:0 0 8px;color:var(--ink-soft)}
 .cp .explain [data-explain=ai] .ai{font-weight:600;color:var(--cc-ink)}
 .cp .explain article+article{margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}

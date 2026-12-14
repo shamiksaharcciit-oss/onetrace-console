@@ -153,11 +153,11 @@ def page_problems(page: str, incident, store, pages) -> list[str]:
 
 def test_every_incident_row_opens_its_page_and_its_run(demo, examined):
     from onetrace_console.incident_pages import INCIDENTS, rule_href
-    from onetrace_console.incidents import RULES
+    from onetrace_console.incidents import SHOWN_RULES
 
     store, pages = demo
     rows = 0
-    for name in [INCIDENTS] + [rule_href(r.id) for r in RULES]:
+    for name in [INCIDENTS] + [rule_href(r.id) for r in SHOWN_RULES]:
         html = (pages / name).read_text(encoding="utf-8")
         found = len(re.findall(r'<tr data-incident="', html))
         if found:

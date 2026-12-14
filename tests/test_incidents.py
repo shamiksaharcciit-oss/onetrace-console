@@ -40,6 +40,7 @@ from onetrace_console.incidents import (
     NOT_BUILT,
     RULE_TABLE_DIGEST,
     RULES,
+    SHOWN_RULES,
     Incident,
     as_json,
     by_rule,
@@ -63,9 +64,16 @@ RULE_IDS = tuple(r.id for r in RULES)
 # ------------------------------------------------------------------ the rule table
 
 
-def test_the_rule_table_has_exactly_the_five_rules_that_could_be_built(examined):
+def test_the_rule_table_has_exactly_the_six_rules_that_could_be_built(examined):
     examined(len(RULES), "rules in the table")
-    assert RULE_IDS == ("I-CONTRADICTS", "I-RUNID-REUSED", "I-HEADER-DISAGREES", "I-COULD-NOT-CHECK", "I-HEAD-SHARED")
+    assert RULE_IDS == (
+        "I-CONTRADICTS",
+        "I-RULE-BROKEN",
+        "I-RUNID-REUSED",
+        "I-HEADER-DISAGREES",
+        "I-COULD-NOT-CHECK",
+        "I-HEAD-SHARED",
+    )
     assert NOT_BUILT == ("I-DIFF-REGRESSION",)
 
 
@@ -546,7 +554,9 @@ def test_the_incidents_page_shows_every_rule_including_the_ones_that_raised_noth
     #: Each rule once: its own card if it raised something, else a row of the card the quiet rules share.
     groups = re.findall(r'<(?:section|li) data-group="([^"]+)"', page)
     examined(len(groups), "rule groups on the Incidents page")
-    assert sorted(groups) == sorted(RULE_IDS) and len(groups) == len(RULE_IDS), groups
+    #: Every rule the page shows (`SHOWN_RULES`: a rule held in this build is not one).
+    shown = [r.id for r in SHOWN_RULES]
+    assert sorted(groups) == sorted(shown) and len(groups) == len(shown), groups
     assert RULE_TABLE_DIGEST in page, "the page does not carry the rule table's digest"
     assert NOT_BUILT[0] in page, "the page does not say which rule was left out"
 
@@ -556,7 +566,7 @@ def test_every_count_on_the_incidents_page_equals_the_list_it_links_to(populated
     store, *_ = populated
     pages = render_all(store, generated_at=GENERATED_AT)
     page = render_incidents(store, generated_at=GENERATED_AT)
-    grouped = by_rule(derive(store))
+    grouped = {k: v for k, v in by_rule(derive(store)).items() if k in {r.id for r in SHOWN_RULES}}
     runs_total = len(store.runs())
     examined(len(grouped), "groups whose counts are compared with their lists")
 
@@ -587,9 +597,11 @@ def test_home_has_one_count_per_rule_and_each_opens_its_list(populated, examined
     home = pages[COUNTS]  # every count, whole, moved from the Overview
     counted = incident_tallies(store)
     examined(len(counted), "incident tallies on Home")
-    assert len(counted) == len(RULES)
+    #: One count per rule a page shows (`SHOWN_RULES`): a rule held in this build has none.
+    assert len(counted) == len(SHOWN_RULES)
     for t in counted:
-        assert escape(t.sentence) in home, f"Home lacks {t.sentence!r}"
+        #: The sentence whole, as text: its number and its words are drawn in parts.
+        assert escape(t.sentence) in re.sub(r"<[^>]+>", "", home), f"Home lacks {t.sentence!r}"
         assert t.href in pages, f"Home links to {t.href}, which was not rendered"
         pages[t.href]
         assert t.count == len(t.runs)
@@ -632,7 +644,7 @@ def test_a_page_with_no_incidents_shows_no_incidents_section(store, examined):
 def test_the_incident_pages_pass_the_five_prohibitions(populated, examined):
     store, *_ = populated
     pages = {INCIDENTS: render_incidents(store, generated_at=GENERATED_AT)}
-    for rule in RULES:
+    for rule in SHOWN_RULES:
         pages[rule_href(rule.id)] = render_rule_list(store, rule.id, generated_at=GENERATED_AT)
     examined(len(pages), "incident pages checked against the five prohibitions")
     for name, page in pages.items():
@@ -663,7 +675,7 @@ def test_the_incident_pages_pass_the_five_prohibitions(populated, examined):
 def test_no_incident_page_references_a_remote_origin(populated, examined):
     store, *_ = populated
     pages = {INCIDENTS: render_incidents(store, generated_at=GENERATED_AT)}
-    for rule in RULES:
+    for rule in SHOWN_RULES:
         pages[rule_href(rule.id)] = render_rule_list(store, rule.id, generated_at=GENERATED_AT)
     examined(len(pages), "incident pages checked for a remote reference")
     for name, page in pages.items():
@@ -778,7 +790,7 @@ def test_every_per_rule_count_on_home_equals_the_incidents_on_the_page_it_opens(
         rule_id = t.label.replace("runs raising ", "")
         block = re.search(rf'<li data-tally="{re.escape(t.slug)}">.*?</li>', home, re.S)
         assert block, f"Home has no tally block for {t.slug!r}"
-        shown = re.search(r"(\d+) runs? of (\d+)", block.group(0))
+        shown = re.search(r"(\d+) runs? of (\d+)", re.sub(r"<[^>]+>", "", block.group(0)))
         assert shown, f"Home's {t.slug!r} line carries no `N of M`"
         page_runs, page_total = int(shown.group(1)), int(shown.group(2))
         assert page_total == len(store.runs()), t.slug

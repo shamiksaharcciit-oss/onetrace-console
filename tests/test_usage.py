@@ -79,12 +79,10 @@ def test_present_each_record_s_tokens_on_its_step_and_the_run_s_totals(tmp_path,
     assert NO_COST in case and prose(NON_CLAIMS) in _case(pages)
 
 
-def test_not_observed_reads_not_recorded_never_zero(tmp_path, examined):
-    from onetrace_console.usage import NOT_RECORDED
-
+def test_not_observed_reads_not_observed_never_zero(tmp_path, examined):
     step = _text(_usage(_pages(HERE / "usage-a", tmp_path)["stage-2.html"]))
     examined(1, "a call whose answer reported no tokens")
-    assert f"Input tokens: {NOT_RECORDED} · Output tokens: {NOT_RECORDED} · Total tokens: {NOT_RECORDED}" in step
+    assert "Input tokens: Not observed · Output tokens: Not observed · Total tokens: Not observed" in step
     assert not re.search(r"tokens: 0\b", step)
 
 
@@ -175,7 +173,7 @@ def test_sabotage_a_page_that_reads_not_observed_as_zero_is_named(tmp_path, monk
     from onetrace_console import usage
 
     real = usage._observed
-    monkeypatch.setattr(usage, "_observed", lambda v: real(v) or "0")
+    monkeypatch.setattr(usage, "_observed", lambda v: "0" if real(v) in (None, usage.NOT_OBSERVED) else real(v))
     step = _text(_usage(_pages(HERE / "usage-a", tmp_path)["stage-2.html"]))
     examined(1, "a page drawn with not observed read as 0")
     assert re.search(r"tokens: 0\b", step)

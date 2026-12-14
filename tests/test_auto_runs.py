@@ -60,7 +60,10 @@ def test_a_zero_configuration_run_s_page_shows_its_hooks_in_the_record_s_words(n
         assert line in text, (line, text)
     assert f"Boundary: {_manifest(name)['auto']['boundary']}" in text, text
     for b in _manifest(name).get("boundaries") or []:
-        assert f"{b['name']} — {b['kind']}: {b['note']}" in text, (b, text)
+        #: One row: the step, its status (the glossary's chip where the recorder could not see it), and the record's
+        #: own sentence, whole.
+        status = "Not observed" if b["kind"] == "not observed" else b["kind"]
+        assert f"{b['name']} {status} {b['note']}" in text, (b, text)
 
 
 def test_a_run_s_gap_is_shown_once_in_the_record_s_words(tmp_path, examined):

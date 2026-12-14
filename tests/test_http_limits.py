@@ -86,8 +86,13 @@ def test_every_request_to_a_started_console_takes_its_limit_from_the_helper(exam
     #: pipeline's Noise fields page asked of the running console adds 1 (`test_pipeline_tabs_same`). Decide's page
     #: and its press add 2 (`test_decide`). A run's Flag for follow-up page and its press add 2 (`test_follow_up`), and
     #: a press sending a typed name for who flagged 1, alike. The demo asked whether it serves, its written paths
-    #: measured, adds 1 (`test_path_lengths`), in a file the public export leaves out.
-    assert len(sites) == (102 if is_public_export() else 103)
+    #: measured, adds 1 (`test_path_lengths`), in a file the public export leaves out. The Runs page asked after a
+    #: comparison made while the index was rebuilt adds 1 (`test_index_made_during_rebuild`). A second console asked
+    #: whether the first serves adds 1 (`test_one_console_per_store`). A run's baseline list asked of the console on its
+    #: own adds 1 (`test_compare_with_in_place`).
+    #: The growth API's calls add 2 (`test_growth_api`), in a file the public export leaves out until oneloop-verify
+    #: is published.
+    assert len(sites) == (105 if is_public_export() else 108)
     assert [s for s in sites if not re.fullmatch(r"\{?limit\([0-9.]+\)\}?", s[2])] == []
 
 

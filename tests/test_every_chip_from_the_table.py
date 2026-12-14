@@ -294,7 +294,9 @@ def test_a_comparison_s_marks_on_a_step_are_same_differs_first_difference_and_no
     assert marks == {"Same", "Differs", "First difference", "Noise only"}
     for table in (compare_view.MARKS, render._RESULT_WORDS):
         assert table["downstream"] == "Differs" and table["reconverged"] == "Same"
-        assert set(table.values()) - {"Couldn't check"} <= marks
+        #: A step a comparison could not check: "Couldn't check" in the graph and the strip, "Couldn't compare this step"
+        #: on the comparison's own rows, where it is never counted as the same.
+        assert set(table.values()) - {"Couldn't check", "Couldn't compare this step"} <= marks
     assert run_strip.STATES["changed"][0] == "Differs" and run_strip.STATES["reconverged"][0] == "Same"
 
 

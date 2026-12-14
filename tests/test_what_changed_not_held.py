@@ -28,9 +28,11 @@ def test_a_run_with_no_comparison_held_says_not_compared_once_and_names_the_run_
     examined(1, "section")
     assert "Compared with" not in said, said
     assert said.count("Not compared") + said.count("not compared") == 1, said
+    #: As the card words it on the sealed page: one run and one reason, and when the page was sealed.
     assert (
-        "Not compared. The run it would be compared with is p1-02-baseline-set2, the nearest earlier benchmark" in said
-    )
+        "Not compared when this page was sealed. Suggested: p1-02-baseline-set2, the nearest earlier run with the same "
+        "inputs that is marked as a benchmark" in said
+    ), said
 
 
 def test_a_run_whose_comparison_is_held_still_says_compared_with(shared_demo, examined):

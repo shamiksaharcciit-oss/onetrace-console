@@ -241,12 +241,14 @@ def _chip(word: str, kind: str) -> str:
 
 
 def _state(state: str) -> str:
-    """A field's state on the identity table: "not recorded" is the table's Not recorded; declared, observed and not
-    observed say where a value came from, not a verdict, so they are labels."""
-    from onetrace_console.model_call import DECLARED, NOT_RECORDED_STATE
+    """A field's state on the identity table: "not recorded" and "not observed" are the glossary's chips; declared and
+    observed say where a value came from, so they are labels."""
+    from onetrace_console.model_call import DECLARED, NOT_OBSERVED, NOT_RECORDED_STATE
 
     if state == NOT_RECORDED_STATE:
         return chips.pill("Not recorded", base="chip", attrs=' data-state-of="field"')
+    if state == NOT_OBSERVED:
+        return chips.pill("Not observed", base="chip", attrs=' data-state-of="not-observed"')
     return chips.label(
         state, attrs=f' data-state-of="{"declared" if state == DECLARED else escape(state.replace(" ", "-"))}"'
     )
@@ -351,6 +353,7 @@ def _badges(agree: str, signed, anchored) -> str:
 
 
 def _head(ctx: dict, tab: str, page_title: str) -> str:
+    from onetrace_console import run_href
     from onetrace_console.model_call import DECLARED, DECLARED_MARK, named_model
 
     record = ctx["record"]
@@ -358,7 +361,7 @@ def _head(ctx: dict, tab: str, page_title: str) -> str:
     kind = record.get("call.kind")
     crumbs = (
         '<p class="crumbs" data-section="crumbs"><a href="../../executions-all.html">Runs</a>'
-        f' / <a href="case.html"><span class="mono">{escape(ctx["run_id"])}</span></a>'
+        f' / <a href="{run_href.page(ctx["store"], ctx["run"].key)}"><span class="mono">{escape(ctx["run_id"])}</span></a>'
         f' / <a href="{escape(ctx["stage_page"])}">step {escape(ctx["index"])}</a> / {escape(TITLE)}</p>'
     )
     return (

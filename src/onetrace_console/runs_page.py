@@ -8,9 +8,9 @@ What it shows, and where each comes from:
   none is on by default, so no run is hidden by a default.
 - **The table**, newest first, in the runs list's words (`pages.runs_table`), read from each run's list entry in the
   index (`run_index.LIST`): the run, its pipeline, its recorded start and how long it took, records agree, its
-  verdict against its pipeline's reference, and how it closed; a format 0.5 run's kinds where some listed run records
-  one. Under each run, "More": how far it got, when this console received it, and the three other answers the runs
-  list shows.
+  verdict against its pipeline's reference. Under each run's "More", a popover that needs no script: how it closed, a
+  format 0.5 run's kinds, its steps in words, the reference's seal, how far it got, when this console received it, and the
+  three other answers the runs list shows. What the marks and bars mean is in one fold under the table.
 - **Paged at 50 runs**: "Runs 1-50 of N", and its pages are links that keep the filters.
 - **How many of the runs listed the verifier FAILs**, with the filter that lists them, wherever they fall in the pages.
 
@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
-from onetrace_console import chips
+from onetrace_console import chips, more_of
 from onetrace_console.authorization_list import gated_words
 from onetrace_console.words import escape
 
@@ -43,8 +43,11 @@ FILTERS = (
     ("after", "after", "Started after"),
     ("before", "before", "Started before"),
 )
-COLUMNS = ("Run", "Pipeline", "Started · took", "Steps", "Records agree", "Against the reference", "Closed")
-KINDS_COLUMN = "Kinds"
+#: Seven columns at most: with one pipeline chosen, its column gives way to "Against the first run"; every other field is
+#: under the row's "More".
+COLUMNS = ("Run", "Pipeline", "Started · took", "Steps", "Records agree", "Against the reference", "More")
+HOW_TO_READ = "How to read the step marks and the bars"
+FIND_FIRST = "Find the first run to leave its reference"
 NO_TIMES = "no recorded times"
 NEEDS_CONSOLE = "Needs a running console."
 NO_VERDICT = "no verdict held"
@@ -162,7 +165,10 @@ def _form(index: dict, params: dict[str, str], q: str, *, disabled: bool) -> str
         f'<input type="search" name="q" value="{escape(q)}" spellcheck="false" autocomplete="off"></label>'
         f' <button class="btn-primary" data-busy="Listing…" type="submit">Apply</button></fieldset>'
     )
-    return f'<form method="get" action="{PATH}" role="search" data-runs="filters">{inner}</form>' + _grammar()
+    return (
+        f'<section data-section="runs-filter"><form method="get" action="{PATH}" role="search" data-runs="filters">{inner}'
+        f"</form>{_grammar()}</section>"
+    )
 
 
 def _href(params: dict[str, str], page: int) -> str:
@@ -187,11 +193,19 @@ def _verdict(entry: dict) -> str:
         )
     if not entry.get("word"):
         return f'<span class="note">{escape(NO_VERDICT)}</span>'
-    seal = entry.get("seal") or ""
     attrs = f' data-verdict-word="{escape(entry["word"])}"'
-    return chips.reference(entry["word"], entry.get("word_at") or "", attrs=attrs, tone="neu") + (
-        f" {verdicts.against_html(seal)}" if seal else ""
-    )
+    return chips.reference(entry["word"], entry.get("word_at") or "", attrs=attrs, tone="neu")
+
+
+def _sealed_reference(entry: dict) -> str:
+    """The reference the run's verdict was read against, by its seal; why there is none, for a run whose records couldn't be
+    checked; "" where the run has no verdict."""
+    from onetrace_console import verdicts
+
+    if entry.get("unchecked"):
+        return escape(verdicts.UNCHECKED)
+    seal = entry.get("seal") or ""
+    return verdicts.against_html(seal) if seal and entry.get("word") else ""
 
 
 def _started(entry: dict, longest: float, label: str = "") -> str:
@@ -223,7 +237,20 @@ def longest(shown: list[dict]) -> float:
     return max((t for r in shown for t in (seconds(r["list"].get("ran") or ""),) if t is not None), default=0.0)
 
 
-def _row(r: dict, columns: int, kinds: bool, scale: float, chosen: str, first: str | None = None) -> str:
+def _more(r: dict, inner: str, exported: bool) -> str:
+    return more_of.fold(inner) if exported else more_of.popover(escape(r["key"][:16]), inner)
+
+
+def _row(
+    r: dict,
+    kinds: bool,
+    scale: float,
+    chosen: str,
+    first: str | None = None,
+    opens: str = "case.html",
+    exported: bool = False,
+) -> str:
+    """`opens`: the page the run's link leads to (`run_href`)."""
     from onetrace_console import closing, drift_strip, rerun_label, step_kinds, step_marks
     from onetrace_console.benchmarks import BADGE
     from onetrace_console.pipeline_pages import page_href
@@ -250,14 +277,24 @@ def _row(r: dict, columns: int, kinds: bool, scale: float, chosen: str, first: s
             else ""
         )
         + "</dd>"
-        f'<dt>Received by this console</dt><dd class="value">{time_html(e["received"])}</dd>'
+        f'<dt>Closed</dt><dd data-answer="closed" data-ending="{closing.state(e["ending"])}">{closing.html(e["ending"])}</dd>'
+        + (f'<dt>Kinds</dt><dd data-answer="kinds">{step_kinds.cell(e.get("kinds") or "")}</dd>' if kinds else "")
+        + (f"<dt>Steps</dt><dd>{said}</dd>" if (said := step_marks.said_of(e.get("steps"))) else "")
+        + (f"<dt>Against the reference</dt><dd>{sealed}</dd>" if (sealed := _sealed_reference(e)) else "")
+        + (
+            f"<dt>{escape(drift_strip.COLUMN)}</dt><dd>{escape(drift_strip.line(e.get('drift')))}</dd>"
+            if chosen and "drift" not in (r.get("not_current") or ())
+            else ""
+        )
+        + (f'<dt>Pipeline</dt><dd><a href="{page_href(label)}">{escape(label)}</a></dd>' if chosen and label else "")
+        + f'<dt>Received by this console</dt><dd class="value">{time_html(e["received"])}</dd>'
         f'<dt>Signed by a known recorder</dt><dd data-answer="signed">{_chip(e["signed"])}</dd>'
         f'<dt>Committed by a known time</dt><dd data-answer="anchored">{_chip(e["anchored"])}</dd>'
         f'<dt>Ran as approved</dt><dd data-answer="approved">{_chip(e["approved"])}</dd>'
     )
     return (
         f'<tr data-run="{_named(r["run_id"])}" data-key="{escape(r["key"])}">'
-        f'<td><a href="runs/{escape(r["key"])}/case.html"><span class="mono" data-words="record">'
+        f'<td><a href="runs/{escape(r["key"])}/{opens}"><span class="mono" data-words="record">'
         f"{_named(r['run_id'])}</span></a>{badge}"
         + (f"<br>{rerun_label.pill(e.get('rerun'))}" if e.get("rerun") else "")
         #: An entry an arrival wrote alone, with parts only a rebuild writes (`index_rows.NOT_CURRENT`): said, never shown
@@ -285,13 +322,11 @@ def _row(r: dict, columns: int, kinds: bool, scale: float, chosen: str, first: s
             else ""
         )
         + "</td>"
-        + (f'<td><a href="{page_href(label)}">{escape(label)}</a></td>' if label else "<td></td>")
+        + ("" if chosen else f'<td><a href="{page_href(label)}">{escape(label)}</a></td>' if label else "<td></td>")
         + f'<td class="value" data-answer="started">{_started(e, scale, chosen)}</td>'
         f'<td data-answer="steps">{step_marks.cell(e.get("steps"))}</td>'
         f'<td data-answer="records-agree">{_chip(e["records-agree"])}</td>'
         f'<td data-answer="verdict">{_verdict(e)}</td>'
-        f'<td data-answer="closed" data-ending="{closing.state(e["ending"])}">{closing.html(e["ending"])}</td>'
-        + (f'<td data-answer="kinds">{step_kinds.cell(e.get("kinds") or "")}</td>' if kinds else "")
         + (
             (
                 '<td data-answer="drift" data-index="not-current">Not current in the index</td>'
@@ -301,9 +336,11 @@ def _row(r: dict, columns: int, kinds: bool, scale: float, chosen: str, first: s
             if chosen
             else ""
         )
-        + "</tr>"
-        f'<tr class="more-row" data-more-of="{escape(r["key"])}"><td colspan="{columns}">'
-        f'<details><summary>More</summary><dl class="more">{more}</dl></details></td></tr>'
+        + f'<td data-answer="more" data-more-of="{escape(r["key"])}">'
+        + _more(
+            r, f'<p class="mono" data-words="record">{_named(r["run_id"])}</p><dl class="more">{more}</dl>', exported
+        )
+        + "</td></tr>"
     )
 
 
@@ -320,15 +357,24 @@ def not_current_said(parts) -> str:
     )
 
 
-def _table(shown: list[dict], label: str = "", first: str | None = None) -> str:
-    from onetrace_console import drift_strip, step_kinds, step_marks, verdicts
+def _table(
+    shown: list[dict],
+    label: str = "",
+    first: str | None = None,
+    opens: dict[str, str] | None = None,
+    exported: bool = False,
+) -> str:
+    from onetrace_console import drift_strip, run_href, step_kinds, step_marks, verdicts
     from onetrace_console.words import RELATIVE_TIME_SCRIPT, scroll_region
 
     kinds = any(step_kinds.records_any(r["list"].get("kinds") or "") for r in shown)
-    columns = COLUMNS + ((KINDS_COLUMN,) if kinds else ()) + ((drift_strip.COLUMN,) if label else ())
+    columns = tuple(c for c in COLUMNS[:-1] if not (label and c == "Pipeline"))
+    columns += ((drift_strip.COLUMN,) if label else ()) + COLUMNS[-1:]
     head = "".join(f'<th scope="col">{escape(c)}</th>' for c in columns)
     scale = longest(shown)
-    body = "".join(_row(r, len(columns), kinds, scale, label, first) for r in shown)
+    body = "".join(
+        _row(r, kinds, scale, label, first, (opens or {}).get(r["key"], run_href.RECORD), exported) for r in shown
+    )
     said = (
         f'<p class="note" data-runs="scale">{escape(step_marks.SCALE.format(longest=_seconds_said(scale)))}</p>'
         if scale > 0
@@ -340,11 +386,18 @@ def _table(shown: list[dict], label: str = "", first: str | None = None) -> str:
         "runs-page",
     )
     return (
-        said
-        + table
+        table
+        + f'<details class="record-part" data-runs="how-to-read"><summary>{HOW_TO_READ}</summary>'
+        + (
+            f'<p class="note" data-runs="drift-order">{escape(drift_strip.ORDER.format(label=label))}</p>'
+            if label
+            else ""
+        )
+        + said
         + step_marks.legend()
         + (drift_strip.legend() if label else "")
         + verdicts.seals_note(r["list"].get("seal") or None for r in shown)
+        + "</details>"
         + RELATIVE_TIME_SCRIPT
     )
 
@@ -369,7 +422,9 @@ def _bisect_line(label: str) -> str:
 
     if not label:
         return f'<p class="note" data-runs="bisect">{escape(BISECT_NONE)}</p>'
-    return f'<div data-runs="bisect">{window_form(label)}</div>'
+    return (
+        f'<details class="record-part" data-runs="bisect"><summary>{FIND_FIRST}</summary>{window_form(label)}</details>'
+    )
 
 
 def _picker(index: dict, label: str, params: dict[str, str], *, public: bool) -> str:
@@ -429,6 +484,7 @@ def _body(
     """The page's content. `params`: the filters (`FILTERS`), `q` and `page` (a number from 1, or `all`). `found`:
     where `index` is None, the format the index beside the console states, if it states one. `exported`: drawn for a
     static export, its form shown disabled, every run on one page."""
+    from onetrace_console import run_href
     from onetrace_console.run_index import QueryError
 
     head = f"<h1>{escape(TITLE)}</h1>"
@@ -489,11 +545,15 @@ def _body(
         #: The pipeline's runs as `select` answers them, every page's: the first to leave and the counts are of these.
         mine = [r for r in found_runs if r.get("pipeline_label") == label]
         leaving = drift_strip.first_to_leave(mine)
-        drift = (
-            f'<p class="note" data-runs="drift-order">{escape(drift_strip.ORDER.format(label=label))}</p>'
-            f'<p data-runs="drift-counts">{escape(drift_strip.counts(mine))}</p>'
-        )
-    return head + form + count + fail_line + bisect + drift + _table(shown, label, leaving) + links
+        drift = f'<p data-runs="drift-counts">{escape(drift_strip.counts(mine))}</p>'
+    return (
+        head
+        + form
+        + bisect
+        + f'<div class="runs-said">{count}{fail_line}{drift}</div>'
+        + _table(shown, label, leaving, run_href.indexed(index), exported)
+        + links
+    )
 
 
 def page(
@@ -505,3 +565,60 @@ def page(
     said = body(index, params, public=public, found=found, exported=exported)
     skip = SKIP if f'id="{SKIP[1]}"' in said else None
     return _document(TITLE, f'<div class="cp">{said}</div>', skip=skip)
+
+
+#: The Runs page's own rules: its filters in a card, what it counts in one line, the table's two-line cells, and "More".
+CSS = """
+.cp .runs-said{display:flex;flex-wrap:wrap;gap:2px 16px}
+.cp .runs-said p{margin:0;font-size:var(--fs-small);color:var(--ink-muted)}
+.cp [data-section=runs-filter] details{margin:0}
+.cp [data-section=runs-filter] summary{font-size:var(--fs-small);color:var(--ink-muted)}
+.cp [data-runs=bisect],.cp [data-runs=how-to-read]{font-size:var(--fs-small)}
+.cp [data-section=runs-page]{font-size:var(--fs-small)}
+.cp div.scroll-frame:has([data-section=runs-page]){background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r-card);padding:0 10px 4px}
+.cp [data-section=runs-filter] fieldset.search-box{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin:10px 0}
+.cp [data-section=runs-filter] fieldset.search-box label{flex:1 1 20rem;font-size:var(--fs-small);color:var(--ink-muted)}
+.cp [data-section=runs-filter] fieldset.search-box input[type=search]{max-width:none;margin:4px 0 0}
+.cp [data-runs=held-pairs],.cp [data-runs=held-pairs] .mono,.cp .visitor-compare .compare-label{font-size:var(--fs-small)}
+.cp [data-runs=held-pairs] :is(p,li){margin:2px 0}
+.cp .scroll-frame:has([data-section=runs-page]) .scroll-label{position:absolute;width:1px;height:1px;overflow:hidden;
+  clip-path:inset(50%)}
+:is(.cp,.shell .page) button.more-of{border:0;padding:0;background:none;color:var(--accent);font:inherit;text-decoration:underline;
+  cursor:pointer}
+:is(.cp,.shell .page) button.more-of:is(:hover,:active){border:0;background:none;color:var(--accent)}
+:is(.cp,.shell .page) button.more-of:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:is(.cp,.shell .page) div.more-of{border:1px solid var(--line-strong);border-radius:var(--r-card);background:var(--surface);color:var(--ink);
+  padding:14px 18px;max-width:min(46rem,92vw);font-size:var(--fs-small)}
+:is(.cp,.shell .page) details.more-of{position:relative}
+:is(.cp,.shell .page) details.more-of>div.more-of{position:absolute;right:0;z-index:2;width:min(34rem,80vw)}
+:is(.cp,.shell .page) div.more-of>p{margin:0 0 8px;font-weight:600;overflow-wrap:anywhere}
+:is(.cp,.shell .page) div.more-of dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;margin:0}
+:is(.cp,.shell .page) div.more-of dt{color:var(--ink-muted)}
+:is(.cp,.shell .page) div.more-of dd{margin:0}
+@media (min-width:1024px){
+.cp [data-section=runs-page] :is(th,td){padding:8px}
+.cp [data-section=runs-page] th{white-space:normal}
+.cp [data-section=runs-page] td:first-child{width:26%}
+.cp [data-section=runs-page] [data-answer=started]{width:19%;font-family:var(--font-sans)}
+.cp [data-section=runs-page] [data-answer=started] time{white-space:nowrap}
+.cp [data-section=runs-page] [data-answer=steps]{width:19%}
+.cp [data-section=runs-page] :is([data-steps-said],[data-drift-said],[data-answer=verdict]>.note){display:-webkit-box;-webkit-box-orient:vertical;
+  -webkit-line-clamp:2;overflow:hidden}
+.cp [data-section=runs-page] .pill{white-space:nowrap}
+}
+:is(.cp,.shell .page) details.more-of>summary{list-style:none;white-space:nowrap;color:var(--accent);text-decoration:underline;cursor:pointer}
+:is(.cp,.shell .page) details.more-of>summary::-webkit-details-marker{display:none}
+:is(.cp,.shell .page) details.more-of>summary::before{content:none}
+.scroll-x:has(tbody tr:nth-last-child(-n+6) details.more-of[open]){padding-bottom:22rem}
+.shell .page nav[data-runs=pages] ul{display:flex;flex-wrap:wrap;gap:8px 14px;margin:12px 0}
+.shell .page nav[data-runs=pages] a[aria-current]{font-weight:600;text-decoration:none;color:var(--ink)}
+@media (min-width:1024px){
+.shell .page table[data-section=runs-table] :is(td,td .mono,td time,td .value){font-size:var(--fs-small)}
+.shell .page table.timeline[data-section=runs-table] :is(td,th){padding:8px}
+.shell .page table[data-section=runs-table] td:first-child{width:31%}
+.shell .page table[data-section=runs-table] td.value{font-family:var(--font-sans);width:17%}
+.shell .page table[data-section=runs-table] td.value time{white-space:nowrap}
+.shell .page table[data-section=runs-table] td[data-answer] .pill{white-space:nowrap}
+}
+"""

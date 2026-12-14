@@ -1,6 +1,183 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0]
+
+### Console 1.2 at a glance
+
+These are the release notes for console 1.2; every change is set out under Added, Changed and Fixed below.
+
+- **What 1.2 adds.** Growth approvals: an admin registers a governed workflow, the console keeps its record's checked
+  copy and answers its anchor over the growth API, a person approves or declines a growth request, and the
+  approver role is given and listed with who granted it, when and from where. "Partly checked", a state of its own
+  for a record this console's verifier can't check whole, in place of "Records agree". Replicas: several console
+  instances on one PostgreSQL database. Explain installed with the console, and neighbours by input on by default
+  on this machine. Check again, the verifier named on each stored check, "Not observed" as its own chip, and one
+  console per store folder.
+- **Upgrading: the index.** After upgrading, run `onetrace-console index rebuild` once. Until then, with a PostgreSQL
+  index, format 0.8 runs may show the state an earlier check gave them. Runs already stored are read again once at
+  start, from their kept bytes, with no new check.
+- **Upgrading: the approvals extra and its wheel.** Growth approvals need the `approvals` extra, oneloop-verify 0.2.2
+  (Apache-2.0), which isn't on PyPI: its wheel ships among this release's assets, beside
+  `requirements-approvals.lock`, which pins it by its sha256. Without it, governed workflows stay shrink-only, the
+  growth API answers 503 `approvals_not_installed`, and the console says so at start.
+- **onetrace 0.11.** The console takes onetrace and onetrace-verify 0.11 (`>=0.11,<0.12`). A run that onetrace 0.12
+  wrote reads "Partly checked" here, naming the parts this console's verifier doesn't check.
+- **The deploy templates, and what has been tested.**
+  - **Azure, Terraform:** checked by CI (`terraform validate`) and applied to an Azure account in test runs, each
+    torn down after.
+    - **Run 1** found that an Azure Files share refuses `chmod`, that Key Vault secrets are read when a revision
+      starts, and that an unreadable connection string printed its text: all fixed in 1.2.
+    - **Run 1b**, with 1.2's templates: the images matched their expected fingerprints; it made 21 of its 22
+      resources and stopped at the database, whose size the region refused to the subscription (`SkuNotAvailable`).
+    - **Run 1c:** the images matched; it made all 22; the role job and init-store succeeded (run 1's init-store
+      failure is fixed), the index was built, sign-in worked, and its checks passed, but only after three changes
+      made by hand, each now in 1.2: the audit heads' location given as the console reads it, the database's TLS
+      roots named in the image, and the ingress's address range among the trusted proxies.
+    - **Run 1d**, in Central US, with no change by hand, on the build with run 1c's fixes: both images matched the
+      fingerprints of two separate builds (the role image once built from no cache, the gap 1.2's role image
+      fix closes); 22 resources made; the role job and init-store succeeded, the index was built and the first
+      account made; `/healthz` and `/readyz` answered 200 and the growth API 404 in JSON; no error in the logs and
+      no secret in Terraform's state; sign-in worked, and Explain said it isn't set up.
+    - **Run 1d, part 2:** the release candidate's code (the pseudonyms in the shared database, and the guard on
+      decided runs) on run 1d's infrastructure, its images matching their fingerprints. The app restarted on the
+      new image and made the pseudonyms' tables at start; `/healthz` and `/readyz` answered 200 and the growth API
+      404 in JSON; a fresh sign-in recorded its pseudonym (`POST /signin` 303). It was deployed by updating the
+      container app, as Terraform also planned a change to the database it hadn't made; with 1.2's fix to the
+      database server, `terraform plan` against that deployment showed no changes. The resource group was then
+      deleted.
+    - **The released build against the tested one:** the release differs from the build run 1d part 2 deployed in
+      no line of the console's code, its locks or its image recipe, by a line-by-line check of every change between
+      the two: the console image's inputs differ by the version alone (its wheel's version metadata), the role
+      image's by its Dockerfile's declared build time, and the database server's template by the fix whose plan
+      showed no changes.
+  - **Azure, Bicep:** checked by CI (`bicep build`) only. No test run has deployed it.
+  - The Azure guide gives a reproducible image build, Explain's key from Key Vault, and two ways to turn on
+    neighbours by input.
+  - **AWS** (Terraform): checked by CI (`terraform validate`) only. It has never been applied to an AWS account.
+  - **Kubernetes** (Helm): checked by CI (`helm lint`, `helm template`) and installed live on a kind cluster in CI,
+    step by step as its guide gives it: the chart, the init-store Job, the console's health, and a run delivered,
+    checked and fetched. It has not been installed on a managed cluster (AKS, EKS, GKE).
+- **The `[azure]` extra is supported on Linux only.**
+- **Known limit: a client that writes more than 1 MiB of body before reading the answer** may see the connection reset
+  instead of the refusal; read as you send, or use `Expect: 100-continue`.
+- **Known issue, still present in 1.2 (a correction to the 1.1 notes, which said it is fixed in 1.2): the false
+  digest_mismatch for onedoor decision rows with non-ASCII text.** It lives in onetrace-verify 0.11, which this
+  console bundles: it re-encodes such a row otherwise than onedoor's export does. onetrace-verify 0.12, released with
+  onetrace 0.12, fixes it, and a console that bundles it (1.3) checks such rows. Until then 1.2 reads such a row as not
+  checked and the run as "Partly checked", never "Records agree"; the decision itself and the console's own Decisions
+  panels are not affected.
+- **The release files' bytes.** The sdist's and the wheel's contents are identical on every system; their compressed
+  bytes are identical only where the same zlib compresses them. Release builds are made in one pinned build
+  environment, its Python and `zlib.ZLIB_RUNTIME_VERSION` recorded beside the release hashes. This corrects two released
+  notes, which stay as they were: 0.3.1's "Two builds of one commit give the same sdist, byte for byte" and 0.7.0's
+  "The same release files on Windows as on Linux" hold for the files' contents, and for their compressed bytes only
+  with the same zlib.
+- **The 1.1 known issues.** Fixed in 1.2, each under Fixed with the test that holds it: signing in with local accounts
+  in Chromium browsers, the static export and the trust file, the static export's refused stores, deciding with local
+  accounts, changes made during an index rebuild, and the Authorization page of a run not yet checked. The demo's folder
+  on Windows: its limit stays, and the demo now says so before it starts.
+- **Nothing sealed changes.** A page sealed before keeps its seal and is never drawn again.
+
+#### Added
+
+- **The Azure database's size and its admin group's name are inputs:** `postgres_sku` (`B_Standard_B1ms` by default;
+  Bicep: `postgresSku` and `postgresSkuTier`) and `postgres_entra_admin_name`, the group's display name, which is
+  the PostgreSQL role its members sign in as (`onetrace-console-admins` by default).
+- **Explain installed with the console.** onetrace-explain, with its keyring extra, is a dependency. The key form shows
+  only on a console listening on 127.0.0.1 or localhost; a console others reach takes its key from its operator. A
+  press shows its progress as it goes, can be cancelled, and says which kind of error ended it.
+- **Neighbours by input, on by default on this machine.** Its embedder is installed with the console. On a console
+  listening on 127.0.0.1 the pinned model is fetched once from huggingface.co, each file checked by its sha256, and
+  kept inputs are embedded on this machine and sent nowhere. A console others reach never fetches or embeds by itself.
+- **Check again.** A run can be checked again by the verifier installed now; every earlier check is kept and listed,
+  and the chips follow the newest. Where sign-in is on, the press is the admin role's.
+- **Each stored check names the verifier that made it**, and its version.
+- **"Not observed"**, its own chip, where the record says its recorder could not see a value.
+- **What changed?** names one run, one reason and another way to choose; it never suggests a run whose records don't
+  agree, and says so where none qualifies.
+- **One console per store folder.** A second console started on the same store folder is refused.
+- **Growth approvals: the governed workflow's copy.** An admin registers a governed workflow with
+  `onetrace-console admin growth add`; its record's copy is checked and its anchor answered over the growth API
+  (`/v1/growth/<workflow>/anchor` and `/events`). This needs the `approvals` extra, oneloop-verify 0.2.2
+  (Apache-2.0): **without it, governed workflows stay shrink-only**, the API answers 503 `approvals_not_installed`,
+  and the console says so at start. **oneloop-verify isn't on PyPI**: its wheel ships among this release's assets,
+  beside `requirements-approvals.lock`, which pins it by its sha256. Install it after the console with
+  `pip install --require-hashes --no-index --find-links <release assets folder> -r <release assets folder>/requirements-approvals.lock`.
+- **The access log's check reads it line by line**, and names a line it can't read.
+- **Microsoft Agent Framework:** an example workflow and its three recorded runs, used by the tests. Each reads
+  "Couldn't check", as onetrace-verify 0.11 documents no effect labels for the framework.
+
+#### Changed
+
+- **A run with a receipt labelled format 0.8 reads "Partly checked"**, with one sentence saying the record has parts this
+  console can't check, where it read "Records agree". After upgrading, run `onetrace-console index rebuild` once; until
+  then, format 0.8 runs may show an earlier check result in the PostgreSQL index.
+
+#### Fixed
+
+- Planning an applied Azure deployment again with the same inputs shows no change: the database server names its
+  tenant, and its availability zone is left to Azure.
+- The role job's image builds the same from the same commit on any host: its Dockerfile takes the commit's time, and
+  the guide builds each image from no cache.
+- The Azure templates (Terraform and Bicep) give the audit heads' location as a quoted JSON string, as the console
+  reads a setting with no default; the bare path they gave was refused at start.
+- The service image names the system's CA bundle (`SSL_CERT_FILE`): psycopg-binary's own libpq and OpenSSL found no
+  system roots, and the first connection with `sslrootcert=system` was refused. A check of the built image asks for
+  it.
+- The Azure templates trust Container Apps' ingress as a proxy: `tls_proxy.trusted` holds the environment's subnet
+  and 100.100.0.0/17, the reserved range the ingress was observed connecting from.
+- Signing in with the console's own accounts in Edge and other Chromium browsers.
+- A forwarded address that carries a port is read whole.
+- A request the console refuses reaches a client that is still sending its body (tested on Linux).
+- An answer the console makes without reading the body (a refusal, a 404, a 501) reaches a client that sends its whole
+  body before it reads, as one on Windows does: after the answer the console takes and drops up to 1 MiB of the body, for
+  up to 2 s, then closes (tested on Linux).
+- Decide offers a viewer only what they can press.
+- A static export shows each run's checks as stored, without checking it again, and takes a store that holds moved
+  runs, chosen tokenizers or expectations declared after a run.
+- The demo says, before it starts, when its folder's path would be too long for Windows.
+- A run indexed while the index is rebuilt is kept.
+- The Authorization page of a run that was not checked says so.
+- A run decided with `onetrace decide` and then sent reads as its check says; a decided run downloaded from one console
+  is taken by another. To record a decision for a run that has already been sent, decide it on the console's Decide
+  page: a run decided with `onetrace decide` after it was sent is not taken again, as a held run never changes.
+
+#### Known limits
+
+- On Azure, the data and audit-heads storage accounts keep shared-key access, as Container Apps mounts Azure Files
+  with an account key: both keys are in Terraform's state. Keep the state readable by those who deploy alone.
+- On Helm, a setting with no default given under `settings` is read as JSON: give it as a quoted JSON string
+  (the Helm guide says how).
+- A client that writes more than 1 MiB of body before reading the answer may see the connection reset instead of
+  the refusal; read as you send, or use `Expect: 100-continue`.
+
+### The look first given as 1.1.1
+
+1.1.1 was never tagged or uploaded; 1.2.0 is the first public release of this work.
+
+- **Presentation only.** 1.1.1 changes how the console's pages are laid out and fixes no defect. No number, verdict,
+  chip state, check, stored file, format or write changes, and no page says anything it did not say in 1.1.0, except
+  that the evidence table's line now says "Each line is a separate question" and the menu's groups have names.
+- **What changes.** The menu in three groups: Investigate, Oversight and Reference. Every page of a run opens with one
+  header: the breadcrumb, the run's four steps, each in two lines, then its title, and when it was sealed said once. A
+  run's link opens the comparison it is the candidate of, or its record page. The Overview leads with the runs that need
+  attention, its other sections folded under it. A run's record page reads in two screens: what its check says beside
+  what the evidence establishes, then its graph and steps, then what the recorder could not see, then what can be done
+  with it; Proof the same where the record does not hold up. A step's page shows one part at a time. Runs lists keep to
+  seven columns, the rest of each run under More, fifty runs a page: a list's own address is its first page. All counts
+  stands in cards, choosing run B is a page named Compare with, and the plainer pages stand in cards, with long blocks
+  folded under a line saying what they hold.
+- **Sealed pages stay as they were.** A run's sealed pages (What changed, Proof and the answer) are written once, when
+  the run arrives, and never again. A run stored before the upgrade keeps them as 1.1.0 or earlier drew them, and its
+  other pages take the new layout. The same holds for the first step of a run's trail: a run compared after it
+  arrived says "1 comparison" on its other pages, while its sealed pages keep "The run step by step". Both links lead
+  where they say.
+- **Signing in with the console's own accounts in Edge and other Chromium browsers** failed in 1.1.1, as in 1.1.0;
+  it is fixed in 1.2 (under Fixed).
+
+#### Changed
+
+- **The look of every page**, as set out above. The addresses of 1.1.0 all still answer.
 
 ## [1.1.0] - 2026-12-09
 

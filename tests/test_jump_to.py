@@ -60,11 +60,12 @@ def test_jump_finds_runs_pipelines_comparisons_and_pages_by_name_or_id(examined)
     from onetrace_console import jump_to
 
     asked = {
-        "refund": {"runs": [f"runs/{B}/case.html", f"runs/{A}/case.html"], "comparisons": [f"diff/{D}.html"]},
+        #: B is the candidate of the stored comparison: its link opens Investigate (`run_href`).
+        "refund": {"runs": [f"runs/{B}/compared.html", f"runs/{A}/case.html"], "comparisons": [f"diff/{D}.html"]},
         "INVOICE-agent": {"runs": [f"runs/{C}/case.html"]},
         C[:8]: {"runs": [f"runs/{C}/case.html"]},
         "p12": {"pipelines": ["pipeline-p12.html"]},
-        "0002": {"runs": [f"runs/{B}/case.html"], "comparisons": [f"diff/{D}.html"]},
+        "0002": {"runs": [f"runs/{B}/compared.html"], "comparisons": [f"diff/{D}.html"]},
         D[:8]: {"comparisons": [f"diff/{D}.html"]},
         "settings": {"pages": ["/settings.html"]},
         "keyboard": {"pages": ["/shortcuts"]},
@@ -92,7 +93,7 @@ def test_with_nothing_asked_it_lists_the_pages_the_pipelines_and_the_newest_runs
     examined(4, "groups")
     assert _hrefs(page, "pages")[: len(items(False))] == [href for _, href, _ in items(False)]
     assert _hrefs(page, "pipelines") == ["pipeline-p3.html", "pipeline-p12.html"]
-    assert _hrefs(page, "runs") == [f"runs/{k}/case.html" for k in (C, B, A)]
+    assert _hrefs(page, "runs") == [f"runs/{C}/case.html", f"runs/{B}/compared.html", f"runs/{A}/case.html"]
     assert _hrefs(page, "comparisons") == []
 
 
@@ -248,6 +249,7 @@ SEALED_BEFORE = {
     "public": "02871bd304d4eedc1b26285ba7b1cdc3993fea61c0aebe2ad125d41d4bc71743",
     "team": "5d4e2ba9071f90b92e7972288cfaf9c3d685edfa7a813ba4264c587b624a217f",
 }
+WORKSPACE_LABEL = '<p class="nav-label" data-frame="label">Workspace</p>'
 FOLLOWUPS_ITEM = '<a href="/followups.html">Follow-ups</a>'
 #: Before the Follow-ups item.
 SEALED_BEFORE_FOLLOWUPS = {
@@ -300,6 +302,11 @@ def test_a_page_sealed_from_the_same_input_is_byte_for_byte_as_before_jump_to(wh
         sealed = frame.fill_sealed(page, f"runs/{C}/case.html", sealed_at="2026-11-01T00:00:00+00:00")
     examined(1, f"a page sealed, {which}")
     assert "data-jump-to" not in sealed and "frame-keys" not in sealed and "data-copy-view" not in sealed
+    #: 1.1.1's three group labels set back to the one label there was: the page is then the one sealed before.
+    for n, word in enumerate(frame.GROUPS.values()):
+        label = f'<p class="nav-label" data-frame="label">{word}</p>'
+        assert sealed.count(label) == 1, word
+        sealed = sealed.replace(label, "" if n else WORKSPACE_LABEL)
     assert hashlib.sha256(sealed.encode("utf-8")).hexdigest() == SEALED_BEFORE[which]
     assert sealed.count(FOLLOWUPS_ITEM) == 1
     sealed = sealed.replace(FOLLOWUPS_ITEM, "", 1)
@@ -311,9 +318,8 @@ def test_a_page_sealed_from_the_same_input_is_byte_for_byte_as_before_jump_to(wh
     assert line and sealed.index("<footer>") < line.start()
     back = sealed.replace(line.group(0), "", 1).replace("<footer>", line.group(0) + "<footer>", 1)
     assert hashlib.sha256(back.encode("utf-8")).hexdigest() == SEALED_BEFORE_FOOT[which]
-    label = f'<p class="nav-label" data-frame="label">{frame.WORKSPACE}</p>'
-    assert back.count(label) == 1
-    assert hashlib.sha256(back.replace(label, "").encode("utf-8")).hexdigest() == SEALED_BEFORE_LABEL[which]
+    assert back.count(WORKSPACE_LABEL) == 1
+    assert hashlib.sha256(back.replace(WORKSPACE_LABEL, "").encode("utf-8")).hexdigest() == SEALED_BEFORE_LABEL[which]
 
 
 @pytest.mark.parametrize("local", [True, False])

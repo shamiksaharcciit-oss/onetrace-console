@@ -141,7 +141,9 @@ class Reader:
         from onetrace_console.store import Store
 
         if not neighbours.installed():
-            raise Refused('neighbours by input is not installed here: pip install "onetrace-console[neighbours]"')
+            from onetrace_console import install_from
+
+            raise Refused(f"neighbours by input's packages are missing here: {install_from.line()}")
         if not all((self.root / "store" / d).is_dir() for d in ("objects", "runs")):
             raise Refused(f"{self.root} holds no store folder (store/objects and store/runs)")
         store = Store(self.root / "store")

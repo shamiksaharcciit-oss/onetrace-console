@@ -130,3 +130,23 @@ def test_the_overview_s_local_notice_says_the_line(tmp_path, examined):
     examined(1, "the Overview")
     assert 'data-section="local-notice"' in page and "It isn&#x27;t used." in page
     assert 'data-section="local-notice"' not in render.render_home(store, generated_at="2026-11-09T12:00:00+00:00")
+
+
+@pytest.mark.parametrize(
+    ("theirs", "which"),
+    [("99.0.0", "newer"), ("1.2.0", "newer"), ("1.2.0.dev2", "newer"), ("1.1.0", "older"), ("1.2.0.dev0", "older")],
+)
+def test_a_development_build_orders_versions_as_releases_do(tmp_path, monkeypatch, theirs, which, examined):
+    """A development build (1.2.0.dev1) is older than its release and newer than the release before: a demo folder of
+    another version is named older or newer by that order, never "older" because a version has a dev part."""
+    import onetrace_console
+
+    monkeypatch.setattr(onetrace_console, "__version__", "1.2.0.dev1")
+    folder = tmp_path / f"onetrace-console-demo-{theirs}"
+    _stand_in(folder, console_version=None)
+    record = json.loads((folder / demo_store.BUILD_RECORD).read_text(encoding="utf-8"))
+    record["console_version"] = theirs
+    (folder / demo_store.BUILD_RECORD).write_text(json.dumps(record), encoding="utf-8")
+    examined(1, "line")
+    [line] = fl.other_demos(tmp_path)
+    assert line.startswith(f"{'A newer' if which == 'newer' else 'An older'} demo, built by onetrace-console {theirs},")

@@ -8,6 +8,7 @@ address, is the only press that sends; "Cancel" sends nothing and returns to Rea
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import UTC, datetime
 from html import unescape
@@ -129,7 +130,7 @@ def test_cancel_returns_to_ready_and_sends_nothing(pair):
     assert not _sent(config) and explain.explanations(store, comparison.key) == []
 
 
-def test_running_says_where_it_was_sent_and_when_and_offers_nothing(pair):
+def test_running_says_where_it_was_sent_and_when_and_offers_only_cancel(pair):
     from onetrace_console import explain
 
     store, comparison, config = pair
@@ -145,16 +146,20 @@ def test_running_says_where_it_was_sent_and_when_and_offers_nothing(pair):
             "model": "openai:a-model",
             "host": "api.example.test",
             "step": "waiting",
+            "pid": os.getpid(),
         },
     )
     panel = _panel(_diff(store, comparison))
     assert _flow(panel) == "running" and _step(panel) == "Send"
     assert re.search(
-        r'<p data-explain="running">Sent to api\.example\.test at 14:02 UTC; waiting for the reply '
+        r'<p data-explain="running"><span class="working" aria-hidden="true"></span>Sent to api\.example\.test at '
+        r"14:02 UTC; waiting for the reply "
         r"<span data-elapsed>\(\d+ s so far\)</span>\.</p>",
         panel,
     )
-    assert _buttons(panel) == []
+    #: Explain shown and not pressable while it runs; Cancel stops it.
+    assert _buttons(panel) == ["Explain", "Cancel"]
+    assert re.search(r'<button [^>]*data-explain-post="/explain\?c=[0-9a-f]+" disabled hidden>Explain</button>', panel)
 
 
 def test_done_reads_with_its_time_and_model(pair):

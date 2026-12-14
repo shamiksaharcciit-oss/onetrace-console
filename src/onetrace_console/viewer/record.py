@@ -13,6 +13,8 @@ A manifest entry that points outside the run directory is refused rather than fo
 """
 from __future__ import annotations
 
+import re
+
 import json
 import os
 from dataclasses import dataclass
@@ -61,6 +63,24 @@ def reserves_close(receipt_format) -> bool:
         return False
     major, _, minor = receipt_format.split("/", 1)[1].partition(".")
     return major.isdigit() and (int(major) > 0 or (minor.isdigit() and int(minor) >= 4))
+
+
+#: The newest format, for receipts (`stage-receipt/`) and manifests (`stage-receipt-chain/`) alike, whose every
+#: member this console's verifier checks: onetrace-verify 0.11 checks format 0.7, which onetrace 0.11 writes.
+CHECKED_UP_TO = (0, 7)
+#: The installed verifier's major.minor, and the newest format it checks. The verifier exposes only the major it
+#: implements, not this; `tests/test_checked_up_to.py` holds the installed verifier to this table and the table to
+#: `CHECKED_UP_TO`, so an upgrade of one without the other fails.
+VERIFIER_CHECKS = {"0.11": (0, 7)}
+_LABEL = re.compile(r"stage-receipt(?:-chain)?/([0-9]+)\.([0-9]+)")
+
+
+def newer_than_checked(label) -> bool:
+    """A receipt's or the manifest's own label, `stage-receipt/X.Y` or `stage-receipt-chain/X.Y`, newer than
+    `CHECKED_UP_TO`: a later minor, or any major above 0. It may hold members the pinned verifier passes without
+    reading, so its check can't say the whole record holds."""
+    m = _LABEL.fullmatch(label) if isinstance(label, str) else None
+    return m is not None and (int(m.group(1)), int(m.group(2))) > CHECKED_UP_TO
 
 
 def is_close(receipt) -> bool:

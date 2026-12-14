@@ -1,7 +1,7 @@
 """The Overview, pipelines first: four tiles, then one card per pipeline with one mark per run.
 
 Checked on the demo's own Overview, as a public console serves it:
-1. the tiles, in order: Pipelines, Runs, Records agree, Need attention; Pipelines counts
+1. the tiles, in order: Need attention, Records agree, Runs stored, Stopped by a step; Runs stored names how many
    `overview.pipelines`, Need attention counts `overview.needs_attention` -- the same number as the
    Needs attention panel below -- with its parts named, each the number of runs of that kind;
 2. the Records agree tile's bar: one part per state with runs, each the count of that state's
@@ -59,15 +59,15 @@ def tile_problems(page: str, store) -> list[str]:
 
     out = []
     cards = re.findall(r'<div data-card="([^"]+)">', page)
-    if cards != ["pipelines", "runs", "records-agree", "need-attention"]:
+    if cards != ["need-attention", "records-agree", "runs", "stopped"]:
         out.append(f"tiles {cards}")
-    if _kpi(_card(page, "pipelines")) != len(pipelines(store)):
-        out.append(f"Pipelines tile {_kpi(_card(page, 'pipelines'))}, {len(pipelines(store))} pipelines")
+    if f">In {len(pipelines(store))} pipeline" not in _card(page, "runs"):
+        out.append(f"the Runs stored tile doesn't name its {len(pipelines(store))} pipelines")
     listed = needs_attention(store)
     tile = _card(page, "need-attention")
     if _kpi(tile) != len(listed):
         out.append(f"Need attention tile {_kpi(tile)}, {len(listed)} need attention")
-    panel = re.search(r'<section data-section="needs-attention">.*?Needs attention first · (\d+) of', page, re.S)
+    panel = re.search(r'<section data-section="needs-attention"[^>]*>.*?Runs needing attention · (\d+) of', page, re.S)
     if not panel or int(panel.group(1)) != _kpi(tile):
         out.append(f"Need attention tile {_kpi(tile)}, the panel {panel.group(1) if panel else None}")
     kinds = Counter(k for k, _ in listed)

@@ -35,8 +35,8 @@ from datetime import datetime
 from pathlib import Path
 
 from onetrace_console.bounded_json import TooDeep, load_json_bounded
-from onetrace_console.viewer.depth import too_deep
 from onetrace_console.child import utf8_env
+from onetrace_console.viewer.depth import too_deep
 
 REPORT_FORMAT = "onetrace-viewer/check-report/0.1"
 
@@ -147,6 +147,7 @@ class Finding:
     property: str          # what was checked, in the check's own words
     detail: str            # the check's reason, where it gave one
     line: str              # the finding's line, verbatim
+    about: str = ""        # "record" or "run", where the check's `--json` row says which; else empty
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,8 +174,50 @@ class Report:
     #: predates it). Format 0.3's optional stages are read from this row, never from the record.
     completeness_required: tuple[str, str, str] | None = None
 
+    #: Whether every row that failed with the run's output files required is about the run, as `broken_rules` reads
+    #: the rows of the check itself. False where that check was not run, or a row does not say.
+    outputs_broke_rules_only: bool = False
+    #: The rows that failed with the run's output files required, each as `<subject>: <property>`; empty where that
+    #: check wasn't run or nothing failed.
+    outputs_failing: tuple[str, ...] = ()
+    #: Set by `decision_limit.reread` alone: the verifier's export row failed only as its known limit with
+    #: non-ASCII decision rows, and is read as not checked. Never set by parsing.
+    decision_limited: bool = False
+
     def count(self, outcome: str) -> int:
         return sum(1 for f in self.findings if f.outcome == outcome)
+
+    def broken_rules(self) -> tuple[Finding, ...]:
+        # Held in this build (onetrace_console.held): none, so the strip, the ladder and every page read as in 1.1.
+        from onetrace_console import held
+
+        if not held.RULE_BROKEN:
+            return ()
+        return self._broken_rules()
+
+    def _broken_rules(self) -> tuple[Finding, ...]:
+        """The rows that failed, where the check failed and each of them is about what the run did, not about its
+        record: the record is intact, and these are the rules the run broke. Empty otherwise, and wherever any row of
+        the check does not say what it is about: a failure nobody placed stays the record's."""
+        return _about_the_run(self.findings) if self.overall == "fail" and self.rows_readable else ()
+
+
+#: What a `--json` row may say it is about.
+ABOUT_RECORD, ABOUT_RUN = "record", "run"
+
+
+def _about_the_run(findings: tuple[Finding, ...]) -> tuple[Finding, ...]:
+    """The failed rows, where every row says what it is about and every failed one is about the run; else none."""
+    failed = tuple(f for f in findings if f.outcome == "fail")
+    if all(f.about for f in findings) and all(f.about == ABOUT_RUN for f in failed):
+        return failed
+    return ()
+
+
+def rule_name(finding: Finding) -> str:
+    """The rule a failed row is about, as the record names it: `score.low` of the check's `expect score.low`, and the
+    row's whole name for any other."""
+    return finding.property.removeprefix("expect ")
 
 
 def capture(run_dir: Path, verifier: Path | None, manifest_name: str = "MANIFEST.json",
@@ -339,6 +382,8 @@ def parse(envelope: dict) -> Report:
         readable = False
 
     required = None
+    outputs_rules_only = False
+    outputs_failing: tuple[str, ...] = ()
     completeness = None
     doc = None
     if "rows_json" in envelope:
@@ -369,12 +414,18 @@ def parse(envelope: dict) -> Report:
                 raise ReportUnreadable(f"the check's text and its --json disagree at "
                                        f"{text_line[:120]!r}")
             paired.append(Finding(outcome=row.outcome, subject=row.subject, property=row.property,
-                                  detail=row.detail, line=text_line))
+                                  detail=row.detail, line=text_line, about=row.about))
         findings, readable = paired, True
         if "outputs_required" in envelope:
-            _doc, exit_req, result_req = _json_doc(envelope["outputs_required"],
-                                                   "--json --require-artifacts")
+            doc_req, exit_req, result_req = _json_doc(envelope["outputs_required"],
+                                                      "--json --require-artifacts")
             required = (exit_req, result_req)
+            outputs_rules_only = result_req == "fail" and bool(_about_the_run(_json_findings(doc_req)))
+            outputs_failing = tuple(
+                f"{f.subject}: {f.property}" if f.subject else f.property
+                for f in _json_findings(doc_req)
+                if f.outcome == "fail"
+            )
         if "completeness_required" in envelope:
             doc_c, exit_c, result_c = _json_doc(envelope["completeness_required"],
                                                 "--json --require-complete")
@@ -390,7 +441,8 @@ def parse(envelope: dict) -> Report:
                   cwd_note=envelope["cwd_note"], exit_status=envelope["exit_status"],
                   output=envelope["stdout"], findings=tuple(findings) if readable else (),
                   overall=overall, source=SOURCE_TEXT, rows_readable=readable,
-                  outputs_required=required, completeness_required=completeness)
+                  outputs_required=required, completeness_required=completeness,
+                  outputs_broke_rules_only=outputs_rules_only, outputs_failing=outputs_failing)
 
 
 def _text_line(row: dict) -> str:
@@ -418,6 +470,16 @@ def _cli_run(run_dir: Path, module: str, shown_as: str, args: tuple[str, ...],
                 "unfinished": f"did not finish within {timeout} seconds"}
     return {"command": [shown_as, *args, manifest_name], "exit_status": str(p.returncode),
             "stdout": _lf(p.stdout.decode("utf-8", errors="replace"))}
+
+
+def installed_verifier() -> dict | None:
+    """The onetrace-verify a check run here is made by, `{name, version}`, read from the installed package: the check runs
+    under this same interpreter. None where the package does not say."""
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return {"name": CLI_COMMAND, "version": version(CLI_COMMAND)}
+    except PackageNotFoundError:
+        return None
 
 
 def capture_cli(run_dir: Path, *, outputs: bool, module: str = "onetrace_verify.cli",
@@ -454,6 +516,9 @@ def capture_cli(run_dir: Path, *, outputs: bool, module: str = "onetrace_verify.
     trusted += tuple(extra)
     envelope = capture(run_dir, None, manifest_name, timeout, module=module, shown_as=shown_as,
                        args=trusted)
+    #: Who made the check, kept with it: a later page names this one, whatever is installed then.
+    if module == "onetrace_verify.cli" and (made_by := installed_verifier()) is not None:
+        envelope["verifier"] = made_by
     if envelope.get("unfinished"):
         return envelope
     envelope["rows_json"] = _cli_run(run_dir, module, shown_as, ("--json", *trusted),
@@ -498,7 +563,17 @@ SIGNATURE_NON_CLAIMS = ("that the key wasn't stolen or misused", "that the run's
 _UNTRUSTED_COUNT = re.compile(r"^records beside the chain: ([1-9][0-9]*) signed by an untrusted key "
                               r"-- " + re.escape(UNTRUSTED_NOTE) + "$")
 SIGNATURE_CAVEAT = "a signature does not show: " + "; ".join(SIGNATURE_NON_CLAIMS)
-_BESIDE_SUBJECT = ("anchors/", "signatures/")
+_BESIDE_SUBJECT = ("anchors/", "signatures/", "decisions/")
+#: What onetrace-verify 0.11 writes after its summary for a run with decisions/, as it writes it: one line per subject
+#: decided, then what a decision record does not show.
+DECISION_NON_CLAIMS = ("that decided_by is who decided: it is the signer's word",
+                       "that decided_at is when: it is the deciding service's clock",
+                       "that the reason is true",
+                       "that a decision was ever shown to anyone",
+                       "that no record was removed from the end of decisions/")
+DECISION_NON_CLAIM = "a decision record does not show: " + "; ".join(DECISION_NON_CLAIMS)
+_IN_FORCE = re.compile(r"^decisions: in force -- \S.*: (?:none \([0-9]+ record\(s\), none reading PASS by a key "
+                       r"--deciders lets decide\)|(?:accepted|rejected|reversed) \(\S+, [0-9]+ before\))$")
 
 
 #: What a format 0.5 section's members do not show: onetrace-verify 0.8 writes one line for each section a run's
@@ -551,9 +626,14 @@ def _check_section_lines(sections: list[str], doc: dict | None) -> None:
 
 def _trailer(lines: list[str]) -> list[str]:
     """Take the lines the verifier writes after its summary off the end of `lines`, in place, and
-    return them. Only those four lines, in that order; anything else stays where it is, and the
-    summary check then refuses it."""
+    return them. Only those lines, in that order -- the beside counts, the anchor's and the
+    signature's non-claims, then a decided run's lines in force and its non-claim; anything else
+    stays where it is, and the summary check then refuses it."""
     trailer = []
+    if lines and lines[-1] == DECISION_NON_CLAIM:
+        trailer.insert(0, lines.pop())
+        while lines and _IN_FORCE.match(lines[-1]):
+            trailer.insert(0, lines.pop())
     if lines and lines[-1] == SIGNATURE_CAVEAT:
         trailer.insert(0, lines.pop())
     if lines and lines[-1] == ANCHOR_NON_CLAIM:
@@ -584,6 +664,10 @@ def _check_trailer(trailer: list[str], findings: list, readable: bool) -> None:
     expected += [ANCHOR_NON_CLAIM] if any(f.subject.startswith("anchors/") for f in beside) else []
     expected += ([SIGNATURE_CAVEAT] if any(f.subject.startswith("signatures/") for f in beside)
                  else [])
+    if any(f.subject.startswith("decisions/") for f in beside):
+        #: The lines in force are the verifier's reading of its own rows, each in its one form; at least one.
+        in_force = [t for t in trailer if _IN_FORCE.match(t)]
+        expected += (in_force or ["decisions: in force -- (a line)"]) + [DECISION_NON_CLAIM]
     if readable and trailer != expected:
         raise ReportUnreadable(f"the lines after the summary are not the verifier's own for these "
                                f"rows: {trailer!r:.200} (expected {expected!r:.200})")
@@ -635,8 +719,10 @@ def _json_findings(doc: dict) -> tuple[Finding, ...]:
         subject, sep, prop = row["name"].partition(": ")
         if not sep:
             subject, prop = "", row["name"]
+        about = row.get("about")
         out.append(Finding(outcome=_JSON_ROW_RESULTS[row["result"]], subject=subject, property=prop,
-                           detail=row.get("detail", ""), line=row["name"]))
+                           detail=row.get("detail", ""), line=row["name"],
+                           about=about if about in (ABOUT_RECORD, ABOUT_RUN) else ""))
     return tuple(out)
 
 

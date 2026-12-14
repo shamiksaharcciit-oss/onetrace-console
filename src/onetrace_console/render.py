@@ -262,8 +262,13 @@ def records_words(comparison, store: Store) -> str:
     words = {
         records.YES: ("Both runs' records agree", "{who}'s records agree"),
         records.NO: ("Both runs contradict their record", "{who} contradicts its record"),
+        records.RULE_BROKEN: (
+            "Both runs' records are intact, and both runs broke a rule",
+            "{who}'s record is intact, and its run broke a rule",
+        ),
         records.COULDNT: ("Both runs' records couldn't be checked", "{who}'s records couldn't be checked"),
         records.NOT_CHECKED: ("Both runs' records were not checked", "{who}'s records were not checked"),
+        records.PARTLY_CHECKED: ("Both runs' records were partly checked", "{who}'s records were partly checked"),
         records.NO_VERDICT: ("Neither run has a verdict recorded", "{who} has no verdict recorded"),
     }
 
@@ -2199,10 +2204,16 @@ def render_diff(comparison: StoredComparison, store: Store, *, generated_at: str
         ("model", "".join(moved["model"])),
     ]
     tabs_html = compare_view.tabs(panels)
+    #: The step lists first: a step one run took and the other did not is a difference, said before any output; the
+    #: "same at every step" card is never drawn beside it.
+    only_a, only_b = compare_view.step_lists(comparison, store)
     laid = [
-        compare_view.first_card(facts, comparison, store, text_tab='id="compare-tab-text"' in tabs_html)
-        if facts is not None
-        else "",
+        compare_view.step_lists_card(only_a, only_b)
+        + (
+            compare_view.first_card(facts, comparison, store, text_tab='id="compare-tab-text"' in tabs_html)
+            if facts is not None and not ((only_a or only_b) and facts.first is None)
+            else ""
+        ),
         compare_view.noise_section(facts, comparison, store),
         (
             compare_view.minimap(
@@ -2254,7 +2265,8 @@ def _card(name: str, title: str, lead: str, href: str, line: str, definition: li
     """One Overview card: its title, its count as a link to exactly what it counted, one short
     line under it, and the plain sentences that say what the count rests on behind its "?" --
     folded, never left out."""
-    told = "".join(f"<p>{d}</p>" for d in definition)
+    #: A part that is a paragraph of its own already stands as it is.
+    told = "".join(d if d.startswith("<p") else f"<p>{d}</p>" for d in definition)
     return (
         f'<div data-card="{_tag(name)}"><h2>{escape(title)}</h2>'
         f'<p class="lead"><a href="{_tag(href)}">{_kpi(lead)}</a></p>{line}'
@@ -2276,6 +2288,27 @@ def _states_line(states) -> str:
         named = ", ".join(f'<a href="{_tag(t.href)}">{escape(w)}</a>' for t, w in zero)
         out += f'<p class="zero" data-line="zero">0 of {zero[0][0].denominator} in the other states: {named}</p>'
     return out
+
+
+def _short_states(tallied) -> str:
+    """The Records agree card's line: each state but the first that has runs, its count opening exactly those runs. The
+    states in full, each with its denominator, are behind the card's "?"."""
+    from onetrace_console import records
+
+    said = [(s, t) for s, t in tallied if t.count and s != records.YES]
+    line = " · ".join(f'<a href="{_tag(t.href)}">{t.count} {escape(SHORT_STATE[s])}</a>' for s, t in said)
+    return f'<p data-line="short-states">{line}</p>' if said else ""
+
+
+#: Each state of "Records agree" in the card's short words.
+SHORT_STATE = {
+    "no": "contradict",
+    "rule-broken": "broke a rule",
+    "couldnt-check": "couldn't check",
+    "not-checked": "not checked",
+    "partly-checked": "partly checked",
+    "no-verdict": "no verdict",
+}
 
 
 def _kpi(lead: str) -> str:
@@ -2344,9 +2377,8 @@ def _attention_parts(listed) -> str:
 
 
 def _cards(store: Store, by_slug: dict) -> str:
-    """The four tiles, pipelines first: pipelines, runs, records agree with its bar, and need
-    attention with its parts named. No permit or decision figure. The counts that were cards here
-    before (changed vs baseline, incidents) are on All counts and the Incidents page."""
+    """The four tiles: need attention, records agree with its bar, runs stored with their pipelines, and the runs a step
+    stopped. Each a count and a few words; what it rests on, whole, is behind its "?". No permit or decision figure."""
     from onetrace_console.overview import ATTENTION_RULE, PIPELINE_RULE, needs_attention, pipelines
 
     runs = store.runs()
@@ -2363,66 +2395,66 @@ def _cards(store: Store, by_slug: dict) -> str:
     tallied = [(s, by_slug[RECORDS_TALLY[s][0]]) for s in records.STATES]
     states = [(t, records.counted(s, t.runs, store)) for s, t in tallied]
     listed = needs_attention(store)
-    attention = by_slug["needs-attention"]
     #: Each tile leads with its count in one short line; what the count rests on follows in the
     #: tile's muted lines.
+    stopped = by_slug["stopped-by-a-step"]
     cards = [
         _card(
-            "pipelines",
-            "Pipelines",
-            f"{len(found)} {word}",
-            "#pipeline-cards",
-            f"<p>{escape('Each a stage list its runs declare; one card each below.')}</p>",
-            [escape(PIPELINE_RULE)],
-        ),
-        _card(
-            "runs",
-            "Runs",
-            f"{total} {unit} stored",
-            by_slug["all"].href,
-            f"<p>{escape(f'Stored in {len(found)} {word}.')}</p>" + _stopped_line(by_slug),
-            [escape(PIPELINE_RULE)],
+            "need-attention",
+            "Need attention",
+            f"{len(listed)} of {total}",
+            by_slug["needs-attention"].href,
+            '<p><a href="#needs-attention">See the list below</a></p>' if listed else '<p class="zero">None.</p>',
+            [f"{len(listed)} of {total} {unit} need attention.", escape(ATTENTION_RULE), _attention_parts(listed)],
         ),
         _card(
             "records-agree",
             "Records agree",
-            f"{len(agree.runs)} of {total} {unit} whose records agree",
+            f"{len(agree.runs)} of {total}",
             agree.href,
-            _bar(tallied, total) + _states_line(states),
+            _bar(tallied, total) + _short_states(tallied),
             [
+                f"{len(agree.runs)} of {total} {unit} whose records agree.",
                 escape("Records agree: " + agree.label.split(": ", 1)[1] + "."),
                 escape(
                     'Below the count: each run\'s "Records agree" as its own page reads it, as a '
                     "count of runs; All counts has each in full."
                 ),
+                _states_line(states),
             ],
         ),
         _card(
-            "need-attention",
-            "Need attention",
-            f"{len(listed)} of {total} {unit} need attention",
-            attention.href,
-            _attention_parts(listed),
-            [escape(ATTENTION_RULE)],
+            "runs",
+            "Runs stored",
+            f"{total}",
+            by_slug["all"].href,
+            f'<p><a href="pipelines.html">In {len(found)} {word}</a></p>',
+            [escape(PIPELINE_RULE)],
+        ),
+        _card(
+            "stopped",
+            "Stopped by a step",
+            f"{stopped.count} of {total}",
+            stopped.href,
+            f'<p><a href="{_tag(stopped.href)}">Show them</a></p>' if stopped.count else '<p class="zero">None.</p>',
+            [_stopped_line(by_slug)],
         ),
     ]
 
     return f'<section data-section="cards">{"".join(cards)}</section>'
 
 
-def _run_link(run) -> str:
-    """A run's id, linking to its case page (rendered beside it by `pages.render_execution`)."""
+def _run_link(run, store: Store) -> str:
+    """A run's id, linking to its page (`run_href`)."""
+    from onetrace_console import run_href
     from onetrace_console.viewer.model import NAME_CAP
 
     return (
-        f'<a href="runs/{_tag(run.key)}/case.html">'
+        f'<a href="runs/{_tag(run.key)}/{run_href.page(store, run.key)}">'
         f'<span class="mono" data-words="record">{escape(run.run_id[:NAME_CAP])}</span></a>'
         + rest(run.run_id, record_href(run))
     )
 
-
-#: How many runs the needs-attention panel shows before "all of them".
-ATTENTION_SHOWN = 5
 
 #: Each reason a run needs attention, and a run against its baseline, coloured by the one rule
 #: for every page (`tones.py`): a check that ran and failed is red, one that couldn't be done or
@@ -2441,35 +2473,10 @@ def _preview_runs_line(store: Store) -> str:
 
 
 def _needs_attention(store: Store) -> str:
-    """The Overview design's "Needs attention first": the count with its denominator, the ordering rule
-    in words, the first few runs in that order, and all of them one link away.
-    Never blank: a store the rule finds nothing in says so."""
-    from onetrace_console.overview import ATTENTION_RULE, ATTENTION_WORDS, needs_attention
+    """The Overview's worklist (`worklist`): the runs needing attention, in the stated order."""
+    from onetrace_console import worklist
 
-    listed, total = needs_attention(store), len(store.runs())
-    unit = "run" if total == 1 else "runs"
-    heading = f"<h2>Needs attention first · {len(listed)} of {total} {unit}</h2>"
-    rule = f"<p>{escape(ATTENTION_RULE)}</p>" + _preview_runs_line(store)
-    if not listed:
-        return (
-            f'<section data-section="needs-attention"><div class="head">{heading}</div>'
-            f"{rule}<p>No run needs attention by this rule.</p></section>"
-        )
-    #: The Overview's design: the kind as a pill and the run on the left, the time on the right. The words
-    #: and their " · " stay in one item, so the item reads as it did.
-    items = "".join(
-        f'<li data-attention="{_tag(kind)}"><span>'
-        + chips.said(ATTENTION_WORDS[kind], tone=ATTENTION_TONE[kind])
-        + " · "
-        + f'{_run_link(run)}</span> <span class="value">· received <time datetime="{escape(run.received_at)}" '
-        f'title="{escape(run.received_at)}">{escape(short_time(run.received_at))}</time></span></li>'
-        for kind, run in listed[:ATTENTION_SHOWN]
-    )
-    return (
-        f'<section data-section="needs-attention"><div class="head">{heading}'
-        f'<p><a href="executions-needs-attention.html">All {len(listed)} of them</a></p>'
-        f'</div>{rule}<ul class="plain">{items}</ul></section>'
-    )
+    return worklist.section(store, _preview_runs_line(store))
 
 
 def _recorded_of_declared(run) -> str:
@@ -2511,7 +2518,7 @@ def _recent_runs(store: Store) -> str:
     for r in recent:
         state, words = vs_baseline(r, store)
         rows.append(
-            f'<tr data-recent="{_tag(r.key)}"><td>{_run_link(r)}</td>'
+            f'<tr data-recent="{_tag(r.key)}"><td>{_run_link(r, store)}</td>'
             f"<td>{escape(label[r.key])}</td>"
             f'<td class="value">{_recorded_of_declared(r)}</td>'
             f"<td>{pill(words, BASELINE_TONE.get(state, 'neu'))}</td>"
@@ -2700,7 +2707,7 @@ def _evidence(store: Store, by_slug: dict) -> str:
     #: each other state in its own words, the reason said under not checked.
     rest = [
         (by_slug[RECORDS_TALLY[s][0]], s)
-        for s in (records.NOT_CHECKED, records.COULDNT, records.NO, records.NO_VERDICT)
+        for s in (records.NOT_CHECKED, records.PARTLY_CHECKED, records.COULDNT, records.NO, records.NO_VERDICT)
     ]
 
     def part(n: int, words: str) -> str:
@@ -2745,7 +2752,7 @@ def _evidence(store: Store, by_slug: dict) -> str:
     )
     return (
         f'<section data-section="evidence"><h2>What the evidence establishes · {total} '
-        f"{unit}</h2><p>Each rung is a separate question, with its own evidence.</p>"
+        f"{unit}</h2><p>Each line is a separate question, with its own evidence.</p>"
         f'<table class="rungs"><tbody>{body}</tbody></table></section>'
     )
 
@@ -2831,8 +2838,13 @@ def _local_notice() -> str:
 
     if not _LOCAL_NOTICES or rendering_public():
         return ""
+    from onetrace_console.notice_script import DISMISS, NOTICE_SCRIPT
+
     lines = "".join(f"<p>{escape(line)}</p>" for line in _LOCAL_NOTICES)
-    return f'<section data-section="local-notice" class="note">{lines}</section>'
+    return (
+        f'<section data-section="local-notice" class="note"><div data-notice>{lines}</div>'
+        f'<button class="btn-secondary" type="button" data-dismiss hidden>{DISMISS}</button>{NOTICE_SCRIPT}</section>'
+    )
 
 
 def watched_section() -> str:
@@ -2883,9 +2895,23 @@ def _way_in(store: Store) -> str:
     return way_in(store)
 
 
+#: The Overview's sections under its worklist, each whole in its own fold (`full_record.fold`), its id kept.
+OVERVIEW_FOLDED = (
+    "pipeline-cards",
+    "evidence",
+    "recent-runs",
+    "by-day",
+    "way-in",
+    "planted",
+    "not-planted",
+    "visitor-compare-lead",
+)
+OVERVIEW_MORE = "More about these runs"
+
+
 def render_home(store: Store, *, generated_at: str) -> str:
-    """The Overview's design: the cards, with how the counts work, first; then the pipelines, what the evidence
-    establishes beside what needs attention, the recent runs and the verdicts by day; then a public demo's way in (its
+    """The Overview's design: the cards, with how the counts work, first; then the runs needing attention; then, folded,
+    the pipelines, what the evidence establishes, the recent runs, the verdicts by day and a public demo's way in (its
     two guide blocks). Every count carries its denominator
     and links to exactly what it counted; the full list of counts is the All counts page."""
     run_tallies = tallies(store)
@@ -2901,12 +2927,10 @@ def render_home(store: Store, *, generated_at: str) -> str:
         watched_section(),
         _local_notice(),
         _cards(store, {t.slug: t for t in run_tallies}),
-        #: The four counts open the page; then each pipeline's card (`cards_section`).
-        _pipeline_cards(store),
-        '<div class="panels">',
-        _evidence(store, {t.slug: t for t in run_tallies}),
+        #: The counts, then the runs to look at first; every other section is kept whole, folded under them.
         _needs_attention(store),
-        "</div>",
+        _pipeline_cards(store),
+        _evidence(store, {t.slug: t for t in run_tallies}),
         _recent_runs(store),
         _by_day(store),
         #: A public demo's guide blocks, after every section the Overview draws on any console.
@@ -2919,8 +2943,15 @@ def render_home(store: Store, *, generated_at: str) -> str:
     #: a preview run". Labelled anyway when any COUNTED run declares preview: a reader takes
     #: numbers off this page, and some of the runs behind them are records the verifier does
     #: not fully check. A superset of what the rule requires, stated here as a reading.
-    body = ['<div class="cp">', *body, "</div>"]
-    return label(_document("Overview", "\n".join(body)), store.runs())
+    from onetrace_console import full_record
+
+    whole = full_record.fold(
+        "\n".join(['<div class="cp">', *body, "</div>"]),
+        OVERVIEW_FOLDED,
+        OVERVIEW_MORE,
+        (r'<p data-section="all-counts">',),
+    )
+    return label(_document("Overview", whole), store.runs())
 
 
 def render_pipelines(store: Store, *, generated_at: str) -> str:
@@ -2938,22 +2969,17 @@ def render_counts(store: Store, *, generated_at: str) -> str:
     Includes one count per incident rule, which links to that rule's own list
     rather than to a filtered Executions page.
     """
+    from onetrace_console import counts_page
     from onetrace_console.home import incident_tallies
 
     counted = tallies(store) + incident_tallies(store)
-    rows = []
-    for t in counted:
-        reasons = ""
-        if t.reasons:
-            items = "".join(f"<li>{escape(r)}</li>" for r in t.reasons)
-            reasons = f'<ul class="plain" data-section="reasons">{items}</ul>'
-        rows.append(f'<li data-tally="{_tag(t.slug)}"><a href="{_tag(t.href)}">{escape(t.sentence)}</a>{reasons}</li>')
     body = [
         '<div class="cp">',
         "<h1>All counts</h1>",
         _unread(store),
         f'<p data-section="counts-why">{escape(COUNTS_WHY)}</p>',
-        f'<ul class="plain" data-section="counts">{"".join(rows)}</ul>',
+        f'<p class="note" data-section="counts-of">Every count is of the {len(store.runs())} runs stored.</p>',
+        counts_page.cards(counted),
         generated_footer(generated_at),
         "</div>",
     ]
@@ -2996,10 +3022,26 @@ def _list_not_sealed() -> str:
     return f'<p data-list-not-sealed="">{escape(LIST_LINE, quote=False)}</p>'
 
 
+def _key_apart(named: str, key: str) -> str:
+    """A run as `run_named` names it, its short key in a part of its own, drawn smaller; its text as it was."""
+    tail = f" · {escape(key[:12])}</span>"
+    return (
+        named.removesuffix(tail) + f'<span class="key">{tail.removesuffix("</span>")}</span></span>'
+        if named.endswith(tail)
+        else named
+    )
+
+
+def _whole(store: Store, key: str) -> str:
+    """The run's whole name as its cell's title, where a narrow column cuts it."""
+    run = _held(store, key)
+    return f' title="{escape(run.run_id, quote=True)}"' if run is not None and run.run_id else ""
+
+
 def render_comparisons(store: Store, *, generated_at: str) -> str:
     """Every stored comparison, newest first, each linking to its compare page (approved by
     the maintainer). Unsealed, so its frame is filled as it is served."""
-    from onetrace_console.choose_pages import choose_links
+    from onetrace_console import compare_row
 
     every = sorted(store.comparisons(), key=_newest_first)
     gone = store.unreadable_comparisons
@@ -3016,9 +3058,9 @@ def render_comparisons(store: Store, *, generated_at: str) -> str:
         rows = "".join(
             f'<tr data-key="{_tag(c.key)}"><td class="mono">{time_html(c.ran_at)}'
             f"{'' if _newest_first(c)[0] == 0 else ' (not a time; listed last)'}</td>"
-            f"<td>{run_named(store, c.run_a)}</td>"
-            f"<td>{run_named(store, c.run_b)}</td>"
-            f'<td><a href="diff/{_tag(c.key)}.html">Open the comparison</a></td></tr>'
+            f"<td{_whole(store, c.run_a)}>{_key_apart(run_named(store, c.run_a), c.run_a)}</td>"
+            f"<td{_whole(store, c.run_b)}>{_key_apart(run_named(store, c.run_b), c.run_b)}</td>"
+            f'<td><a href="diff/{_tag(c.key)}.html" aria-label="Open the comparison">Open</a></td></tr>'
             for c in every
         )
         listing = scroll_region(
@@ -3032,18 +3074,41 @@ def render_comparisons(store: Store, *, generated_at: str) -> str:
         listing = '<p data-section="none">Nothing has been compared yet.</p>'
     body = [
         "<h1>Comparisons</h1>",
+        #: Choosing two runs comes first, above the list of those already compared.
+        compare_row.section(store),
         _list_not_sealed(),
         unread,
         f'<p data-section="what">{len(every)} stored comparison{"" if len(every) == 1 else "s"}'
         ", newest first by the time each was run; comparisons run at the same moment are "
         "ordered by their key. Each opens its compare page.</p>",
         listing,
-        choose_links(store),
         generated_footer(generated_at),
     ]
     body = ['<div class="cp">', *body, "</div>"]
     pair_runs = {r.key: r for c in every for r in (_held(store, c.run_a), _held(store, c.run_b)) if r is not None}
     return label(_document("Comparisons", "\n".join(body)), list(pair_runs.values()))
+
+
+def list_pages(href: str, runs: list) -> list[tuple[str, list, tuple[int, int, int] | None, str]]:
+    """A runs list in pages of `pages.LIST_PAGE`: (address, its runs, its part of the whole, the links to every page) each.
+    The first keeps the list's own address, the next are `<address>-2.html` and on; a list that fits is one page, as it was."""
+    from onetrace_console.pages import LIST_PAGE
+
+    if len(runs) <= LIST_PAGE:
+        return [(href, runs, None, "")]
+    cuts = [runs[i : i + LIST_PAGE] for i in range(0, len(runs), LIST_PAGE)]
+    at = [href] + [f"{href.removesuffix('.html')}-{n}.html" for n in range(2, len(cuts) + 1)]
+    out: list[tuple[str, list, tuple[int, int, int] | None, str]] = []
+    first = 1
+    for i, cut in enumerate(cuts):
+        items = "".join(
+            f'<li><a href="{_tag(a)}"{' aria-current="page"' if k == i else ""}>{k + 1}</a></li>'
+            for k, a in enumerate(at)
+        )
+        links = f'<nav aria-label="Pages of runs" data-runs="pages"><ul class="plain inline">{items}</ul></nav>'
+        out.append((at[i], cut, (first, first + len(cut) - 1, len(runs)), links))
+        first += len(cut)
+    return out
 
 
 def render_all(store: Store, *, generated_at: str, marked: tuple[str, frozenset] | None = None) -> dict[str, str]:
@@ -3069,7 +3134,7 @@ def _render_all_read(store: Store, *, generated_at: str, marked: tuple[str, froz
     mark, and are not drawn.
     """
     from onetrace_console.incident_pages import INCIDENTS, render_incidents, render_rule_list, rule_href
-    from onetrace_console.incidents import RULES
+    from onetrace_console.incidents import SHOWN_RULES
     from onetrace_console.pages import render_executions as console_executions
 
     def drawn(build) -> str:
@@ -3083,11 +3148,11 @@ def _render_all_read(store: Store, *, generated_at: str, marked: tuple[str, froz
 
             return render_failed_page(refusal(e)[0], generated_at=generated_at)
 
-    pages = (
+    #: The Overview names a benchmark beside its run (`worklist`), so a mark draws it again too.
+    pages = {HOME: drawn(lambda: render_home(store, generated_at=generated_at))} | (
         {}
         if marked is not None
         else {
-            HOME: drawn(lambda: render_home(store, generated_at=generated_at)),
             COUNTS: drawn(lambda: render_counts(store, generated_at=generated_at)),
             PIPELINES: drawn(lambda: render_pipelines(store, generated_at=generated_at)),
         }
@@ -3102,18 +3167,21 @@ def _render_all_read(store: Store, *, generated_at: str, marked: tuple[str, froz
     for t in counted:
         if marked is not None and not any(r.key in marked[1] for r in t.runs):
             continue
-        pages[t.href] = drawn(
-            lambda t=t: console_executions(
-                list(t.runs),
-                store,
-                generated_at=generated_at,
-                of=t.denominator,
-                file_name=t.href,
-                rows=rows,
-                every_stored=t.slug == "all",
-                filtered=t.slug != "all",
+        for href, runs, part, links in list_pages(t.href, list(t.runs)):
+            pages[href] = drawn(
+                lambda t=t, href=href, runs=runs, part=part, links=links: console_executions(
+                    runs,
+                    store,
+                    generated_at=generated_at,
+                    of=t.denominator,
+                    file_name=href,
+                    rows=rows,
+                    every_stored=t.slug == "all",
+                    filtered=t.slug != "all",
+                    part=part,
+                    links=links,
+                )
             )
-        )
     if marked is None:
         pages[COMPARISONS] = drawn(lambda: render_comparisons(store, generated_at=generated_at))
         #: Every run with a gated step, the console's Authorization page (a team's own in a team's set).
@@ -3196,7 +3264,7 @@ def _render_all_read(store: Store, *, generated_at: str, marked: tuple[str, froz
         traceback.print_exception(e, file=sys.stderr)
     #: The Incidents page and one list per rule, so every count on Home opens.
     pages[INCIDENTS] = drawn(lambda: render_incidents(store, generated_at=generated_at))
-    for rule in RULES:
+    for rule in SHOWN_RULES:
         pages[rule_href(rule.id)] = drawn(lambda rule=rule: render_rule_list(store, rule.id, generated_at=generated_at))
     #: One page per incident, which the lists' rows open.
     from onetrace_console.incident_pages import incident_href, render_incident_page

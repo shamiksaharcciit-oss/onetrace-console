@@ -18,14 +18,14 @@ against the files, and that this table lists every file in the folder.
 | `depth.py` | `f0762ec0287d6cf68bc0431b0bf2328a32802481852de3bc6dc831849eaf1ab6` | `9e855795f04f40ca0ef1d86ed0bb325fbf447173c9430c31a4553371b4918e1f` |
 | `fingerprint.py` | `98a46cd0211e695ba063e6946fae13e75b04424b37f20443b0366e063e0aca65` | `13e58d6703176378df741eafbd0b9edb642edeb1a582e59bc6902a5e14037c62` |
 | `graph.py` | `8bdccf003213f89d7c6bc7e0ba5572e3a7ed9e2765eabd8dadeb5c1afb0dfb2e` | `f54bac33ffbe138a8457fdb821450c642943e8ed800c361e8f295cdb8d85818d` |
-| `model.py` | `4ba956939f6d22c3381824958eb2782d515f2224c92cbf388bfafceb32eabfae` | `443ed3a89e7e7554ad3c73f95cee3490cd4b5382dc89b0037ca230fa9fc684a0` |
-| `page.py` | `7defb7d7def93b3ef9f96ddf6651af37f12ecf2b9776289cb4bb1210e4084931` | `2b1aaf852fa741c4f3ba4eb6698503334f7b403f5f2d4a9827cc1277fa7bdc4c` |
-| `record.py` | `25396f5cec18aa69d5b43b581655065432830fc8ce0e0e8d653eb1344dcc3c3b` | `3c26fe334a2ef881b7f5b91bbade0ba32169aa2f056598c8d19caf8b41431325` |
-| `report.py` | `42c5df1f9c05749e0a2d8332a0cdae1b9adda9eea6e0a14774b6f40d6a513681` | `0e66060c595c463c625c7c1098d7ad63ab45012ed26cb31db184080ff19d21ad` |
-| `sentences.py` | `1194b0dbad220e71f2be2c3afae9e3d795bdd3fb021cc45a68c28a0eb9727d80` | `a2e9c2af3a8bda6eb117d6b12f817ca1816652ff65e94a597fe958a5a55b03cd` |
+| `model.py` | `4ba956939f6d22c3381824958eb2782d515f2224c92cbf388bfafceb32eabfae` | `4dcb7f127c43bf38d8b8706c21cbe6900049ca6b693fef4232b253a9dc98a2d1` |
+| `page.py` | `7defb7d7def93b3ef9f96ddf6651af37f12ecf2b9776289cb4bb1210e4084931` | `a6ef519802478941420641bc013460992899853da0b226aaac641b797e35c402` |
+| `record.py` | `25396f5cec18aa69d5b43b581655065432830fc8ce0e0e8d653eb1344dcc3c3b` | `365df4470f7e53d519fe65ca149e7172e5c2f29ce0e9c85761a6cd694d72a13a` |
+| `report.py` | `42c5df1f9c05749e0a2d8332a0cdae1b9adda9eea6e0a14774b6f40d6a513681` | `ce4d3e10679afd961bc9873cfbfce3be74c91fd28d73fbcd24cbda049b2c95bf` |
+| `sentences.py` | `1194b0dbad220e71f2be2c3afae9e3d795bdd3fb021cc45a68c28a0eb9727d80` | `77eeb746fb82ba2e88f70861958c6adb9af7083437cba595a2d7b1977bce6b79` |
 | `skin_tokens.py` | added here | `20cbaab61c397f964a0737812f562523acce55317de068e5c2d3e6897c94f6e5` |
 | `slot.py` | `2ea05f47a3063c77e16a873a0e253ba174561431c3d4ee3daf3c87fbe18fed75` | `2ea05f47a3063c77e16a873a0e253ba174561431c3d4ee3daf3c87fbe18fed75` |
-| `tokens.py` | `792b6759de97b9f0b68304d79a1b26fa3e38f2b804f8b3363eaa9475698c9d26` | `2b324f9d44c487b2731730c5dcfbc4e9d48b4bdde8963bf721693cef37d52218` |
+| `tokens.py` | `792b6759de97b9f0b68304d79a1b26fa3e38f2b804f8b3363eaa9475698c9d26` | `ff5f56bf872deea4b4c6a8b21c4c657dbe0b827421ccced388c0ffcbba4b0602` |
 | `verbs.py` | `22d2e2456324cbe990e1e40c68cd8fb8d2bd463853f93b93ba4faeb8e203f64a` | `abda5b21287fc35a9908e94a2675520731f0c912fc0610266d96863ad295851e` |
 
 The skin's token block: for 0.8.0 it moved, byte for byte, into `skin_tokens.py` (added here), and the
@@ -78,3 +78,37 @@ that each names a document its words are checked against. Words only.
 For 0.9.0, the release design's boards named by number were taken out of the comments and docstrings of
 `model.py`, `page.py` and `tokens.py`, each now naming the page the board drew, and "sealed text" out of two
 comments of `sentences.py`; the export scan holds the export to it. No code, and no sentence a page draws, changed.
+
+`sentences.py`: for 1.1.1, the line under "What the evidence establishes" says "Each line is a separate question", where it
+named the line by the design's own word for it. No other sentence, and no code, changed.
+
+`report.py`: for 1.2.0.dev1, `broken_rules` answers none while the console holds "Rule broken" back
+(`onetrace_console.held`); the reading it does when it is on moved, unchanged, to `_broken_rules`.
+
+For 1.2.0, a receipt labelled newer than the check reads: `record.py` gains `newer_than_checked` (a receipt's own
+label above `stage-receipt/0.7`); `model.py` reads a run whose check held, with such a receipt, as "Not checked"
+with one new sentence, and that receipt's step says the sentence where it said "Checked — it holds."; `sentences.py`
+holds the sentence (`rung.records.newer_format`). `tests/test_format_08_notice.py` holds all three.
+
+`report.py`, for 1.2.0: a decided run's lines after the summary are read as onetrace-verify 0.11 writes them, each
+subject's line in force and then what a decision record does not show (`DECISION_NON_CLAIM`, `_IN_FORCE`), and
+`decisions/` is a record beside the chain with anchors and signatures, as the verifier counts it. Before, such a run's
+report was refused for "no summary line", and the run read "Couldn't check". `tests/test_decided_runs.py` holds it.
+
+`tokens.py`, for 1.2.0: the density pass's type sizes (`DENSITY`: body 15 px, page titles 24 px, sidebar rows 32 px, content capped at 1,120 px) are set after the
+target's type scale in `scale()`. The vendored target and the skin's block are unchanged, each still checked by its
+pin. `tests/test_density_a.py` holds it.
+
+`sentences.py`: for 1.2, `anchoring.would_add` is reworded in `REWORDED`: the anchor it would add is named for
+what it is, "a timestamp anchor held outside this console", where it read "an independent anchor". The agreed
+words stay where they were agreed, as each rewording's do.
+
+`record.py`, `model.py`, `report.py` and `sentences.py`, for 1.2.0: a record with parts this console's verifier
+(onetrace-verify 0.11) doesn't check reads "Partly checked" on rung 1, never "Records agree". `record.py`'s
+`newer_than_checked` reads a receipt's or the manifest's label, a later minor or any major above `CHECKED_UP_TO`, and
+`VERIFIER_CHECKS` pins that constant to the installed verifier. `model.py` gives rung 1 the state `partly-checked`,
+naming the newer labels, or the decision rows with non-ASCII text the verifier can't check (`decision_limit`'s
+reading, applied in `build_model`); a step whose own check held names its newer parts. `report.py` keeps the rows
+that failed with the run's output files required, and the reading's flag. `sentences.py` holds the new words
+(`rung.records.partly_checked`, `rung.records.decision_limit`, `check.newer_parts`, `rung.state.partly_checked`),
+in place of `rung.records.newer_format`. `tests/test_partly_checked.py` and `tests/test_decision_limit.py` hold them.

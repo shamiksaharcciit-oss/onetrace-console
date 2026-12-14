@@ -30,15 +30,15 @@ def test_the_version_is_0_2_0_everywhere(examined):
     import onetrace_console
 
     examined(3, "places the version is stated")
-    assert META["version"] == "1.1.0"
-    assert onetrace_console.__version__ == "1.1.0"
+    assert META["version"] == "1.2.0"
+    assert onetrace_console.__version__ == "1.2.0"
     out = subprocess.run(
         [sys.executable, "-m", "onetrace_console", "--version"],
         capture_output=True,
         text=True,
         env={**os.environ, "PYTHONPATH": str(REPO / "src")},
     )
-    assert out.stdout.strip() == "1.1.0", out
+    assert out.stdout.strip() == "1.2.0", out
 
 
 def test_the_metadata_names_the_sdk_it_was_tested_with(examined):
@@ -89,16 +89,29 @@ def test_the_shipped_lock_pins_the_0_9_0_wheels(examined):
     assert entries["onetrace-verify==0.11.0"] == RELEASE_0_11_0["onetrace_verify-0.11.0-py3-none-any.whl"]
 
 
-#: onetrace-explain is never a dependency: the console runs it as a command where it is installed.
+#: onetrace-explain is a dependency, with its keyring extra, in the base install only: never an extra of the console.
 EXPLAIN_NAMES = re.compile(r"onetrace[-_.]explain", re.I)
 #: The one sentence each README gives it, and the page it links.
-EXPLAIN_INSTALL = '`pip install "onetrace-explain[keyring]>=0.3.2"`'
+EXPLAIN_INSTALL = "onetrace-explain, with its `keyring` extra, is installed with the console"
 EXPLAIN_FORMAT = "https://oneproof.dev/onetrace/explain-format.md"
 
 
 def dependency_problems(files: dict[str, str]) -> list[str]:
-    """{name: text} of pyproject.toml and the two locks: none names onetrace-explain."""
-    return [f"{name} names onetrace-explain" for name, text in files.items() if EXPLAIN_NAMES.search(text)]
+    """{name: text} of pyproject.toml and the two locks: the base dependencies name onetrace-explain with its keyring
+    extra, no extra of the console names it, and each lock pins it."""
+    import tomllib
+
+    out = []
+    project = tomllib.loads(files["pyproject.toml"])["project"]
+    if not any(d.replace(" ", "").startswith("onetrace-explain[keyring]") for d in project["dependencies"]):
+        out.append("pyproject.toml's dependencies do not name onetrace-explain[keyring]")
+    for extra, reqs in project.get("optional-dependencies", {}).items():
+        if any(EXPLAIN_NAMES.search(r) for r in reqs):
+            out.append(f"pyproject.toml's extra {extra} names onetrace-explain")
+    for name in ("requirements.lock", "src/onetrace_console/requirements.lock"):
+        if not re.search(r"^onetrace-explain==\S+ \\$", files[name], re.M):
+            out.append(f"{name} does not pin onetrace-explain")
+    return out
 
 
 def _dependency_files() -> dict[str, str]:
@@ -108,7 +121,7 @@ def _dependency_files() -> dict[str, str]:
     }
 
 
-def test_onetrace_explain_is_never_a_dependency(examined):
+def test_onetrace_explain_is_a_base_dependency_pinned_in_each_lock(examined):
     files = _dependency_files()
     examined(len(files), "dependency files read")
     assert dependency_problems(files) == []
@@ -117,29 +130,31 @@ def test_onetrace_explain_is_never_a_dependency(examined):
 def test_sabotage_onetrace_explain_as_an_extra_is_named(examined):
     files = _dependency_files()
     files["pyproject.toml"] = files["pyproject.toml"].replace(
-        "\n[project.scripts]",
-        '\n[project.optional-dependencies]\nexplain = ["onetrace-explain==0.1.0"]\n\n[project.scripts]',
+        "\n[project.optional-dependencies]\n",
+        '\n[project.optional-dependencies]\nexplain = ["onetrace-explain==0.1.0"]\n',
         1,
     )
     examined(1, "planted pyproject")
     assert "onetrace-explain==0.1.0" in files["pyproject.toml"]
-    assert dependency_problems(files) == ["pyproject.toml names onetrace-explain"]
+    assert dependency_problems(files) == ["pyproject.toml's extra explain names onetrace-explain"]
 
 
 #: The ruled words of "Where it runs": the console's own network, and what the command does.
 NETWORK_WORDS = (
-    "The console makes no network calls but those you choose. The Explain button runs onetrace-explain, "
-    "if you install it, and that command sends an evidence packet to the model you configure. The first "
-    "time it would send a kind of item it has never sent to that endpoint, it lists them and asks first. "
-    "Turning on neighbours by input with a local model fetches that model's pinned files once from "
-    "huggingface.co, as above. Turning it on with an embedding endpoint of your own sends that endpoint "
-    "the kept inputs and outputs. Trace forwarding runs if you set it up in Settings, and it sends each new run's "
-    "trace to the endpoints you configure; it is off until then."
+    "The console makes no network calls but those you choose, with one exception: started on this machine"
+    " on a store where no one has chosen, it fetches the neighbours model's pinned files once from "
+    "huggingface.co, as above. The Explain button runs onetrace-explain, which is installed with the "
+    "console and sends nothing until you choose a model and turn Explain on in Set up Explain; then it "
+    "sends an evidence packet to the model you configure. The first time it would send a kind of item it "
+    "has never sent to that endpoint, it lists them and asks first. Choosing a local model at "
+    "`/neighbours/setup` fetches the same way. Turning it on with an embedding endpoint of your own sends"
+    " that endpoint the kept inputs and outputs. Trace forwarding runs if you set it up in Settings, and "
+    "it sends each new run's trace to the endpoints you configure; it is off until then."
 )
 #: The four network calls the console makes, each one you choose: "Where it runs" names all four.
 NETWORK_EXCEPTIONS = (
     "The Explain button runs onetrace-explain",
-    "fetches that model's pinned files once from huggingface.co",
+    "fetches the neighbours model's pinned files once from huggingface.co",
     "an embedding endpoint of your own sends that endpoint the kept inputs and outputs",
     "Trace forwarding runs if you set it up in Settings, and it sends each new run's trace to the endpoints you configure",
 )
@@ -208,7 +223,7 @@ def test_sabotage_the_link_moved_out_of_the_install_sentence_is_named(examined):
     ]
 
 
-NEIGHBOURS_HEAD = "## Neighbours by input (optional, local only)"
+NEIGHBOURS_HEAD = "## Neighbours by input: with the console, on by default on this machine"
 
 
 def neighbours_section_problems(name: str, text: str) -> list[str]:
@@ -224,7 +239,8 @@ def neighbours_section_problems(name: str, text: str) -> list[str]:
     section = " ".join(text.split(f"\n{NEIGHBOURS_HEAD}\n", 1)[1].split("\n## ", 1)[0].split())
     for said in (
         'pip install "onetrace-console[neighbours]"',
-        "It is off until you turn it on at `/neighbours/setup`",
+        "Turned off at `/neighbours/setup`, it stays off for that store",
+        "fetches the pinned model once from huggingface.co before you can choose",
         "it never runs on a public console",
         "fetches that model's pinned files once from huggingface.co, at "
         "the pinned revision, and checks each file against its pinned sha256",
@@ -261,8 +277,8 @@ def test_the_neighbours_section_is_the_same_in_both_readmes(examined):
     "dropped, missing",
     [
         (
-            " Turning on neighbours by input with a local model fetches that model's pinned files once from huggingface.co, "
-            "as above.",
+            ", with one exception: started on this machine on a store where no one has chosen, it fetches the neighbours"
+            " model's pinned files once from huggingface.co, as above",
             1,
         ),
         (" Turning it on with an embedding endpoint of your own sends that endpoint the kept inputs and outputs.", 2),
@@ -485,8 +501,8 @@ def test_a_plain_pip_install_compares_with_the_same_report_as_the_pinned_install
             capture_output=True,
             env=clean,
         )
-    console_whl = only(dist.glob("onetrace_console-1.1.0-*.whl"))
-    _check_the_viewer_ships_without_its_tests(console_whl, only(dist.glob("onetrace_console-1.1.0.tar.gz")))
+    console_whl = only(dist.glob("onetrace_console-1.2.0-*.whl"))
+    _check_the_viewer_ships_without_its_tests(console_whl, only(dist.glob("onetrace_console-1.2.0.tar.gz")))
     #: The wheel carries the demo store's builder and trust file, so `onetrace-console demo` works
     #: installed: it builds the demo's runs where it is started (0.1.1).
     import zipfile

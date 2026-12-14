@@ -25,14 +25,14 @@ import re
 
 import pytest
 
-#: The Records agree card's states: rung 1's five, each in its own words, as each run's page reads
-#: it -- the demo's one run not checked says why (held without its output files required).
-STATES = (
-    "records agree",
-    "not checked (held without its output files required)",
-    "couldn't check",
-    "contradict their record",
-    "no verdict recorded",
+from onetrace_console import records
+from tests.whole_list import whole
+
+#: The Records agree card's states: every one of rung 1's, each in its own words, as each run's page reads it -- the
+#: demo's one run not checked says why (held without its output files required).
+STATES = tuple(
+    f"{words} ({records.HELD_WITHOUT})" if state == records.NOT_CHECKED else words
+    for state, words in records.COUNTED.items()
 )
 #: A count and the word that labels it: "28 of 31 runs verified" is (28, "verified"),
 #: "2 incidents" is (2, "incidents"); "runs" or "run" between them is skipped.
@@ -77,7 +77,7 @@ def subtitle_problems(page: str) -> list[str]:
 def card_problems(page: str) -> list[str]:
     out = []
     cards = re.findall(r'<div data-card="([^"]+)">(.*?)</div>(?=<div data-card|</section>)', page, re.S)
-    if [c for c, _ in cards] != ["pipelines", "runs", "records-agree", "need-attention"]:
+    if [c for c, _ in cards] != ["need-attention", "records-agree", "runs", "stopped"]:
         out.append(f"the cards are {[c for c, _ in cards]}")
     for name, body in cards:
         if not re.search(r'<p class="lead"><a href="[^"]+"><span class="kpi">\d+</span>', body):
@@ -111,7 +111,7 @@ def zero_problems(page: str) -> list[str]:
     out = [f"'{html.unescape(w)}' is shown with 0 runs instead of folded" for n, _, w in said if n == "0"]
     named = sorted([html.unescape(w) for _, _, w in said] + zeros)
     if named != sorted(STATES):
-        out.append(f"the states named are {named}, not the five")
+        out.append(f"the states named are {named}, not every one")
     return out
 
 
@@ -144,7 +144,7 @@ def rung_problems(page: str, pages) -> list[str]:
     got = {html.unescape(w): int(n) for _, n, w in said}
     out = [f"the card says {got}, the rung {want}"] if got != {w: n for w, n in want.items() if n} else []
     for href, n, w in said:
-        rows = len(re.findall(r'<tr data-run="', (pages / href).read_text(encoding="utf-8")))
+        rows = len(re.findall(r'<tr data-run="', whole(pages, href)))
         if rows != int(n):
             out.append(f"{html.unescape(w)}: {n} on the card, {rows} runs on {href}")
     return out
@@ -245,22 +245,20 @@ def test_sabotage_a_definition_left_out_is_named(home, examined):
 def test_sabotage_a_state_at_zero_hidden_outright_is_named(home, examined):
     examined(1, "planted page")
     planted = re.sub(r'<p class="zero" data-line="zero">.*?</p>', "", home, count=1, flags=re.S)
-    assert any("not the five" in p for p in zero_problems(planted))
+    assert any("not every one" in p for p in zero_problems(planted))
 
 
 def test_sabotage_two_counts_under_one_label_are_named_in_each_card(home, examined):
     caught = 0
-    #: The Records agree card as it was in 0.2.0's candidate: a second count, 29, under the same
-    #: label as the line's 28.
+    #: The Records agree card with a second count under a label its line already gives.
     planted = home.replace(
-        '<p data-line="states">', '<p data-line="states"><a href="x">29 of 31 records agree</a> · ', 1
+        '<p data-line="short-states">', '<p data-line="short-states"><a href="x">9 contradict</a> · ', 1
     )
     assert any(p.startswith("records-agree:") for p in label_problems(planted))
     caught += 1
     for name, plant in (
-        ("pipelines", "<p>8 pipelines</p>"),
-        ("runs", "<p>30 runs stored</p>"),
-        ("need-attention", "<p>5 of 31 runs need attention</p>"),
+        ("runs", "<p>In 8 pipelines</p><p>9 pipelines</p>"),
+        ("need-attention", "<p>5 of 31 need</p><p>6 of 31 need</p>"),
     ):
         planted = re.sub(rf'(<div data-card="{name}">.*?)(<details)', rf"\1{plant}\2", home, count=1, flags=re.S)
         assert any(p.startswith(f"{name}:") for p in label_problems(planted)), name

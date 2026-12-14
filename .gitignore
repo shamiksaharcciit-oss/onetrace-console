@@ -26,6 +26,7 @@ __pycache__/
 # a private one.
 .sdk-fixtures/
 .wheel-cache/
+.model-cache/
 
 
 # The recorder's lock file, left beside a finished run; not part of the run.

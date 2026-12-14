@@ -105,6 +105,8 @@ _STORE_PARTS = {
     #: The cross-service link's pair checks (`service_link.keep_linked_checks`), kept for every linked pair a console
     #: holds: copied where both runs of the pair are listed, as a comparison is.
     "linked_checks",
+    #: The checks a listed run held before it was checked again (`check_again`), copied for the listed runs.
+    "checks-earlier",
 }
 _FINGERPRINT = re.compile(r"<!--fingerprint-->([0-9a-f]{64})<!--/fingerprint-->")
 SEALS = "SEALS.txt"
@@ -227,6 +229,9 @@ def _top_bar(page: str) -> str:
     return (page[: m.start()] + page[m.end() :]).replace(overlay(), "", 1)
 
 
+_CHECK_AGAIN = re.compile(r'<form method="post" action="/check-again" data-section="check-again">.*?</form>', re.S)
+
+
 def without_run_tools(page: str) -> str:
     """A page less what only a console can answer: the index's search box, "Other runs with the
     same inputs" (which opens it), the benchmark mark's press -- a marked run keeps its mark,
@@ -234,7 +239,10 @@ def without_run_tools(page: str) -> str:
     a model step's tokenizer picker, the pipeline page's picker, Investigate's way to another pair, and a comparison's
     requests: Swap's ask (a held reverse comparison's link stays), Run on this page, and the runs with near inputs."""
     from onetrace_console.benchmark_script import BENCHMARK_SCRIPT
+    from onetrace_console.compare_row import as_links
+    from onetrace_console.more_of import as_folds
 
+    page = as_folds(as_links(page))
     page = _ANOTHER_PAIR.sub("", _LOCAL_PICKER.sub("", _SAME_INPUTS.sub("", _RUN_SEARCH.sub("", page))))
     #: A run's sealed page's top bar goes, pills, Copy link, the keys' button and sheet, and Jump to, as an export's
     #: unsealed pages are drawn without it (`frame.fill`, keys=False): a file has no top bar.
@@ -242,6 +250,8 @@ def without_run_tools(page: str) -> str:
     page = _NOISE_LINKS.sub("", _NEAR_RUNS.sub("", _RUN_HERE.sub("", _SWAP_ASK.sub("", page))))
     page = _SAME_VALUE_FOLD.sub("", _FIELD_LINKS.sub(r"\1", page))
     page = _DECIDE_LINK.sub(r"\1", page)
+    #: A run checked again asks a console: the press goes, the checks listed stay, read-only (`check_again`).
+    page = _CHECK_AGAIN.sub("", page)
     #: A pipeline's Noise fields tab opens a page a console draws as asked (`pipeline_pages.tabs`).
     page = _NOISE_TAB.sub("", page)
 
@@ -314,8 +324,6 @@ def _scratch(source: Path, keys: list[str], into: Path):
     store_dir = source / "store"
     if not store_dir.is_dir():
         raise ExportError(f"no store at {store_dir}")
-    from onetrace_console import decisions, follow_up
-
     #: What Decide and Flag keep in the store beside the runs: the decision records, a folder per run
     #: (`decisions.FOLDER`), copied for the listed runs only, so each goes with its run as a fetched record carries it;
     #: the key they are signed with (`decisions.KEY_FILE`), never copied: which key may decide is read from the source
@@ -324,7 +332,23 @@ def _scratch(source: Path, keys: list[str], into: Path):
     #: (`decisions.MAKING`), never
     #: copied; and the follow-ups (`follow_up.FOLDER`), a console's record kept apart from the run, which never travels
     #: with it, so the export's Follow-ups page lists no flag.
-    known = _STORE_PARTS | {decisions.FOLDER, decisions.KEY_FILE, decisions.MAKING, follow_up.FOLDER}
+    from onetrace_console import decisions, expectations_after, follow_up, token_upload
+    from onetrace_console.store import Store as _Store
+
+    #: And three a console keeps beside its runs: a moved run's old key (`Store.MOVED`), the redirect from its old
+    #: addresses, which a static export has no server for, never copied; the tokenizers picked on a model step's page
+    #: (`token_upload.FOLDER`), copied whole into the folder the export draws from, so a listed run's tokens read as
+    #: served (only pages are exported, never a tokenizer's files); and a run's check against a file named after it ran
+    #: (`expectations_after.FOLDER`), copied for the listed runs only.
+    known = _STORE_PARTS | {
+        decisions.FOLDER,
+        decisions.KEY_FILE,
+        decisions.MAKING,
+        follow_up.FOLDER,
+        _Store.MOVED,
+        token_upload.FOLDER,
+        expectations_after.FOLDER,
+    }
     other = sorted(p.name for p in store_dir.iterdir() if p.name not in known)
     if other:
         raise ExportError(f"the store holds what this export does not know how to filter: {other}")
@@ -350,6 +374,18 @@ def _scratch(source: Path, keys: list[str], into: Path):
         made = store_dir / decisions.FOLDER / key
         if made.is_dir():
             shutil.copytree(made, into / "store" / decisions.FOLDER / key)
+        #: A listed run's check against expectations declared after it ran.
+        after = store_dir / expectations_after.FOLDER / f"{key}.json"
+        if after.is_file():
+            (into / "store" / expectations_after.FOLDER).mkdir(exist_ok=True)
+            shutil.copy2(after, into / "store" / expectations_after.FOLDER / after.name)
+        #: A listed run's earlier checks, kept when it was checked again (`check_again`).
+        earlier_checks = store_dir / "checks-earlier" / f"{key}.json"
+        if earlier_checks.is_file():
+            (into / "store" / "checks-earlier").mkdir(exist_ok=True)
+            shutil.copy2(earlier_checks, into / "store" / "checks-earlier" / earlier_checks.name)
+    if (store_dir / token_upload.FOLDER).is_dir():
+        shutil.copytree(store_dir / token_upload.FOLDER, into / "store" / token_upload.FOLDER, symlinks=False)
     listed = set(keys)
     digests = {source_store.get_run(k).declared_digest for k in keys}  # type: ignore[union-attr]  # each is held, above
     for p in sorted((store_dir / "noise").glob("*.json")) if (store_dir / "noise").is_dir() else ():
@@ -426,7 +462,9 @@ def export(source: Path, keys: list[str], out: Path) -> dict[str, str]:
         from onetrace_console.explain import no_presses
 
         with no_presses():
-            _render_startup_pages(store, work, _local_config(Config()))
+            #: The stored checks as they are: the source console's own, with its trust file (never checked again here,
+            #: with none, which read every signed run as signed by a key not trusted).
+            _render_startup_pages(store, work, _local_config(Config()), recheck=False)
         #: One reading for every page's fill: the sidebar's counts are derived once (`frame.counts`), not per page.
         with store.reading():
             files: dict[str, bytes] = {}

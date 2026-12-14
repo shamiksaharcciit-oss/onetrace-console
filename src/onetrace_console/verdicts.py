@@ -33,6 +33,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from onetrace_console import run_href
 from onetrace_console.store import Store, StoreError
 from onetrace_console.words import escape
 
@@ -317,16 +318,21 @@ def profile_record(pipeline, store: Store, *, compute: bool) -> dict | None:
     return record
 
 
-def ensure_all(store: Store) -> None:
+def ensure_all(store: Store, *, stop=None) -> None:
     """Every pipeline's reference and profile, and each of its runs' verdicts, made where none is
-    kept: what a public demo's build keeps."""
+    kept: what a public demo's build keeps. `stop`: an event looked at between records, never during one, so each is
+    kept whole or not begun (`startup_progress.Stopped`); None, as everywhere but the demo's build, looks at nothing."""
     from onetrace_console.overview import pipelines
+    from onetrace_console.startup_progress import stop_here
 
     for p in pipelines(store):
+        stop_here(stop)
         if reference_record(p, store, compute=True) is None:
             continue
+        stop_here(stop)
         profile_record(p, store, compute=True)
         for run in p.runs:
+            stop_here(stop)
             verdict_record(run, store, compute=True)
 
 
@@ -560,7 +566,7 @@ def render_monitor(store: Store, *, generated_at: str) -> str:
         short = {UNCHECKED: "no verdict, records could not be checked"}
         tally = " · ".join(f"{escape(short.get(w, w))}: {counts[w]}" for w in order if counts[w])
         rows = "".join(
-            f'<tr data-run="{escape(r.key)}"><td><a href="runs/{_tag(r.key)}/case.html">{run_named(store, r.key)}</a></td>'
+            f'<tr data-run="{escape(r.key)}"><td><a href="runs/{_tag(r.key)}/{run_href.page(store, r.key)}">{run_named(store, r.key)}</a></td>'
             f'<td data-verdict-word="{escape(words[r.key][0] if words[r.key] else NO_VERDICT)}">'  # type: ignore[index]  # read where it is not None
             f"{escape(' '.join(x for x in (words[r.key] or (NO_VERDICT, '')) if x))}</td>"
             f"<td>{against_html(seals[r.key]) if seals[r.key] else ''}</td></tr>"  # type: ignore[arg-type]  # as above
@@ -568,8 +574,10 @@ def render_monitor(store: Store, *, generated_at: str) -> str:
         )
         more = len(p.runs) - min(len(p.runs), MONITOR_SHOWN)
         body.append(
-            f'<section data-section="monitor" data-pipeline="{escape(p.label)}"><h2>{escape(p.label)}</h2>'
-            f"<p data-monitor-counts>{len(p.runs)} runs · {tally}</p>"
+            #: A fold per pipeline, its name and counts showing; the first open.
+            f'<section data-section="monitor" data-pipeline="{escape(p.label)}"><details{" open" if shown == 1 else ""}>'
+            f"<summary><h2>{escape(p.label)}</h2>"
+            f"<p data-monitor-counts>{len(p.runs)} runs · {tally}</p></summary>"
             + scroll_region(
                 f'<table class="timeline"><thead><tr><th>Run</th><th>Verdict</th><th>Reference</th></tr></thead>'
                 f"<tbody>{rows}</tbody></table>",
@@ -578,7 +586,7 @@ def render_monitor(store: Store, *, generated_at: str) -> str:
             )
             + seals_note(seals[r.key] for r in list(reversed(p.runs))[:MONITOR_SHOWN])
             + (f"<p>{more} earlier runs are on the pipeline's page.</p>" if more else "")
-            + "</section>"
+            + "</details></section>"
         )
     if not shown:
         body.append(f'<p data-section="monitor-none">{escape(MONITOR_NONE)}</p>')

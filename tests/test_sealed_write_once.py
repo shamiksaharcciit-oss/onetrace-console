@@ -207,15 +207,21 @@ def test_each_section_fixed_at_sealing_is_labelled_and_links_to_it_now(tmp_path,
         page = data.decode("utf-8")
         #: Each label stands right before the section it is about, and links to that part of the run's unsealed page.
         for m in re.finditer(
-            r'<p class="as-at" data-as-at="([a-z-]+)">As at sealing, <time [^>]+>[^<]+</time>\. '
-            r'<a href="compared\.html#as-at-\1">As it is now</a></p><(\w+)[^>]*data-section="\1"',
+            r'<p class="as-at" data-as-at="([a-z-]+)"><a href="compared\.html#as-at-\1">As it is now</a></p>'
+            r'<(\w+)[^>]*data-section="\1"',
             page,
         ):
             labelled += 1
             now = (root / "pages" / Path(rel).parent / "compared.html").read_text(encoding="utf-8")
             assert f'<div id="as-at-{m.group(1)}" data-as-at-now="{m.group(1)}">' in now, (rel, m.group(1))
-        assert page.count('class="as-at"') == len(
-            re.findall(r'<p class="as-at" data-as-at="[a-z-]+">As at sealing', page)
+        #: When the page was sealed is said once, in its head, with the way to the run as it is now.
+        once = re.findall(
+            r'<p class="sealed-line">As at sealing, <time [^>]+>[^<]+</time>\. '
+            r'<a href="compared\.html">As it is now</a></p>',
+            page,
+        )
+        assert len(once) == (1 if 'class="as-at"' in page else 0) and _text(page).count("As at sealing") == len(once), (
+            rel
         )
     examined(labelled, "labelled sections")
     case = {rel: data.decode("utf-8") for rel, data in _sealed(root).items() if rel.endswith("/case.html")}

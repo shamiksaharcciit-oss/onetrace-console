@@ -145,6 +145,12 @@ def step_blocks(
     kind = (
         within(step_kinds.step_section(receipt, receipt_file, *kinds[:3]), notes, "kinds") if kinds is not None else ""
     )
+    #: Hermes Agent's approvals and waits, in words (`hermes_steps`): `kinds[6]` is the run's steps, for the tool call
+    #: an approval gated.
+    from onetrace_console import hermes_steps
+
+    if kinds is not None:
+        kind += hermes_steps.section(receipt, kinds[6] if len(kinds) > 6 else [])
     #: Format 0.5's messages between agents (`agent_messages`): what the step sent and took in.
     from onetrace_console import agent_messages
 

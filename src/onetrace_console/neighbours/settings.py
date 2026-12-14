@@ -16,6 +16,10 @@ from pathlib import Path
 
 FORMAT = "onetrace-console-neighbours-setting/0.1"
 FILE = "setting.json"
+#: On by default (1.2): a store where no one has chosen is turned on with the local default model when the console
+#: starts (`serve`), confirmed in these words, `confirmation(DEFAULT_CHOICE)`, by the console itself.
+DEFAULT_CHOICE = {"kind": "local", "model": "all-MiniLM-L6-v2"}
+DEFAULT_WHO = "the console, on by default"
 
 
 def _path(store) -> Path:
@@ -52,6 +56,12 @@ def read(store) -> dict | None:
     if not isinstance(got, dict) or got.get("format") != FORMAT or not isinstance(got.get("embedder"), dict):
         return None
     return got
+
+
+def chosen(store) -> bool:
+    """Someone has chosen for this store, on or off: the setting's file is there. Where no one has, the console turns
+    neighbours on by default."""
+    return _path(store).is_file()
 
 
 def choose(form: dict) -> dict:
@@ -96,7 +106,12 @@ def turn_on(store, chosen: dict, *, who: str, confirmed: str, get=None) -> dict:
 
 
 def turn_off(store) -> bool:
+    """Off, and kept off: the file says so, so the console does not turn it on again by default. Whether it was on."""
+    from onetrace_console.store import _atomic_write
+
+    was = read(store) is not None
     path = _path(store)
-    had = path.is_file()
-    path.unlink(missing_ok=True)
-    return had
+    path.parent.mkdir(parents=True, exist_ok=True)
+    entry = {"format": FORMAT, "off": True, "when": datetime.now(UTC).isoformat(timespec="seconds")}
+    _atomic_write(path, (json.dumps(entry, indent=1, sort_keys=True) + "\n").encode("utf-8"))
+    return was

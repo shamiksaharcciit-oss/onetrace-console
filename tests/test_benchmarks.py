@@ -27,6 +27,7 @@ import pytest
 
 from onetrace_console.demo_store import BENCHMARKS
 from tests.http_limits import limit
+from tests.whole_list import whole
 
 #: Four of the demo's benchmarks, read by name by the tests below.
 NAMED = ("p1-02-baseline-set2", "p5-32-pump-baseline", "p8-42-invoice-tolerance-2pct", "p9-46-torque-baseline")
@@ -108,7 +109,7 @@ def test_the_badge_says_benchmark_never_correct_wherever_a_run_is_listed(demo, e
     folder, store, runs = demo
     pages = folder / "store" / "pages"
     listing = {
-        "executions-all.html": (pages / "executions-all.html").read_text(encoding="utf-8"),
+        "executions-all.html": whole(pages, "executions-all.html"),
         "pipeline-p1.html": (pages / "pipeline-p1.html").read_text(encoding="utf-8"),
         "choose-p1.html": (pages / "choose-p1.html").read_text(encoding="utf-8"),
     }
@@ -222,7 +223,9 @@ def test_a_benchmark_taken_over_a_nearer_run_is_said(demo, examined):
     assert got[0].key in (far.key, runs["p1-02-baseline-set2"].key)
     assert got[1] == wc.BENCHMARK_INPUTS
     if got[0].key != wc.without_benchmarks(run, store, public=False).key:
-        assert "A benchmark, taken over" in _text(sec)
+        #: Folded under "Why this run?", naming the run the rules take without benchmarks.
+        over = wc.without_benchmarks(run, store, public=False)
+        assert wc.WHY in sec and wc.WHY_BENCHMARK.format(run=over.run_id) in _text(sec)
     assert plain[1] == wc.BENCHMARK_INPUTS
 
 

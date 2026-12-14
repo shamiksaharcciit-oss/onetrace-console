@@ -28,15 +28,11 @@ from pathlib import Path
 
 import pytest
 
+from onetrace_console import records
+
 #: Each state as a count says it in a sentence ("28 of 31 records agree"), and as the receipt page
 #: and the comparison pages say it of one run.
-COUNTED = {
-    "yes": "records agree",
-    "no": "contradict their record",
-    "couldnt-check": "couldn't check",
-    "not-checked": "not checked",
-    "no-verdict": "no verdict recorded",
-}
+COUNTED = records.COUNTED
 #: The receipt page asks the rung's question as a label and answers it with the table's chip, sentence case.
 RECEIPT = {
     "yes": "Records agree: Yes",
@@ -135,8 +131,17 @@ def run_page_problems(d: Demo) -> list[str]:
     return out
 
 
+def _whole(d: Demo, href: str) -> str:
+    """A runs list with its further pages."""
+    n, page = 2, d.page(href)
+    while (more := f"{href.removesuffix('.html')}-{n}.html") and f'href="{more}"' in page:
+        page += d.page(more)
+        n += 1
+    return page
+
+
 def runs_list_problems(d: Demo) -> list[str]:
-    page = d.page("executions-all.html")
+    page = _whole(d, "executions-all.html")
     out = []
     for r in d.runs:
         row = re.search(rf'<tr data-run="[^"]*" data-key="{r.key}">(.*?)</tr>', page, re.S)
@@ -199,7 +204,7 @@ def card_problems(d: Demo) -> list[str]:
             if got.get(words, (None, None))[1] != n:
                 out.append(f"the card gives {words!r} as {got.get(words)}, the one function {n} of {total}")
                 continue
-            listed = set(re.findall(r'<tr data-run="[^"]*" data-key="([0-9a-f]+)"', d.page(got[words][0])))
+            listed = set(re.findall(r'<tr data-run="[^"]*" data-key="([0-9a-f]+)"', _whole(d, got[words][0])))
             if listed != {r.key for r in d.runs if d.state[r.key] == s}:
                 out.append(f"the card's {words!r} opens {len(listed)} runs, not its {n}")
         elif words.lower() not in zero.lower():
@@ -267,7 +272,8 @@ def counts_problems(d: Demo) -> list[str]:
     }
     out = []
     for s, slug in slugs.items():
-        m = re.search(rf'href="executions-{slug}\.html"[^>]*>\s*(\d+) runs? of', page)
+        row = re.search(rf'<a href="executions-{slug}\.html"[^>]*>(.*?)</a>', page, re.S)
+        m = re.match(r"\s*(\d+) runs? of", re.sub(r"<[^>]+>", "", row.group(1))) if row else None
         if not m or int(m.group(1)) != _count(d, s):
             out.append(f"All counts gives {slug} as {m.group(1) if m else None}, the one function {_count(d, s)}")
     return out
@@ -304,7 +310,7 @@ def attention_problems(d: Demo) -> list[str]:
         if kind and listed.get(r.key) != kind:
             out.append(f"{r.run_id}: rung 1 {d.state[r.key]!r}, listed as {listed.get(r.key)!r}, not {kind!r}")
     home = d.page("home.html")
-    words = re.findall(r'<li data-attention="([a-z-]+)">', home)
+    words = re.findall(r'<tr data-attention="([a-z-]+)"', home)
     if sorted(words) != sorted(k for k in listed.values())[: len(words)] and len(words) == len(listed):
         out.append(f"the Overview lists {sorted(words)}, needs_attention {sorted(listed.values())}")
     return out
@@ -336,7 +342,7 @@ def startup_problems(d: Demo) -> list[str]:
     out, seen = [], 0
     for text, href in d.said:
         m = re.match(r"\s+(\S+)\s+(.+)$", text)
-        key = re.fullmatch(r"runs/([0-9a-f]{64})/case\.html", href or "")
+        key = re.fullmatch(r"runs/([0-9a-f]{64})/(?:case|compared)\.html", href or "")
         if not m or not key or key.group(1) not in by_key:
             continue
         seen += 1
@@ -410,7 +416,7 @@ def test_the_demo_reads_as_its_table_says(demo, examined):
     examined(len(demo.runs), "runs read")
     #: Since onetrace 0.5.0: P8 49 and 50 contradict their records; P10's and P11's four agree. P12: three agree,
     #: and the planted run, whose permit names another amount, contradicts its record. P13's and P14's four agree.
-    assert counts == {"yes": 56, "no": 6, "couldnt-check": 3, "not-checked": 1, "no-verdict": 0}
+    assert counts == {**dict.fromkeys(records.STATES, 0), "yes": 56, "no": 6, "couldnt-check": 3, "not-checked": 1}
     key = by_id["p1-16-candidate-set5-no-artifacts"]
     assert (demo.state[key], demo.why[key]) == ("not-checked", "held without its output files required")
 
@@ -445,11 +451,11 @@ def _p116(demo: Demo) -> str:
 
 
 def test_sabotage_the_runs_list_with_its_own_reading_is_named(demo, tmp_path, examined):
-    page = demo.page("executions-all.html")
-    row = re.search(rf'<tr data-run="[^"]*" data-key="{_p116(demo)}">.*?</tr>', page, re.S).group(0)
-    bad = _planted(
-        demo, tmp_path, "executions-all.html", row, row.replace('data-state="not-checked"', 'data-state="yes"', 1)
+    name = next(
+        n for n in ("executions-all.html", "executions-all-2.html") if f'data-key="{_p116(demo)}"' in demo.page(n)
     )
+    row = re.search(rf'<tr data-run="[^"]*" data-key="{_p116(demo)}">.*?</tr>', demo.page(name), re.S).group(0)
+    bad = _planted(demo, tmp_path, name, row, row.replace('data-state="not-checked"', 'data-state="yes"', 1))
     examined(1, "planted row")
     assert any("the Runs list says 'yes'" in p for p in runs_list_problems(bad))
 

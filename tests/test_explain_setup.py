@@ -106,7 +106,8 @@ def content_problems(main: str, *, named: str | None, path: str) -> list[str]:
         S.BUTTON_USES,
         "--include-text",
         "--redact NAME",
-        'pip install "onetrace-explain[keyring]>=0.3.2"',
+        #: Installed with the console (1.2): no install line, only the line saying so.
+        "onetrace-explain is installed with this console.",
         "On this machine",
         "Your model provider",
         "Show the packet",
@@ -199,14 +200,14 @@ def test_the_panel_and_the_sidebar_link_to_it_on_a_local_console(local, examined
 
 
 def examples_problems(main: str) -> list[str]:
-    """The three `[model]` examples and the install line, each a `<pre>` whose lines are lines, and no
-    escape sequence shown anywhere on the page: it is copied from."""
+    """The `[model]` examples, each a `<pre>` whose lines are lines, no install line (onetrace-explain comes with the
+    console), and no escape sequence shown anywhere on the page: it is copied from."""
     from tests.test_no_escape_shown import escapes_shown
 
     blocks = [unescape(b) for b in re.findall(r"<pre><code>(.*?)</code></pre>", main, re.S)]
     out = []
     models = [b for b in blocks if b.startswith("[model]")]
-    if len(models) != 2 or not any(b == 'pip install "onetrace-explain[keyring]>=0.3.2"' for b in blocks):
+    if len(models) != 2 or any(b.startswith("pip install") for b in blocks):
         out.append(f"examples {[b[:20] for b in blocks]}")
     for b in models:
         if b.count("\n") < 3 or not b.splitlines()[1].startswith("provider = "):

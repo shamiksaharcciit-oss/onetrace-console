@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from onetrace_console import chips
 from onetrace_console.render import _document, _tag, run_named
 from onetrace_console.store import Store, arrival_order
 from onetrace_console.viewer.model import LIST_CAP
@@ -34,6 +35,16 @@ HOW_EXPORTED = (
     "A pair not compared yet shows its Compare disabled: comparing needs a running console. The request "
     "that makes it is shown beside it, as the operator's guide gives it."
 )
+
+
+#: Run A's page: its title, its state words, and the fold that holds the requests.
+PAIR_TITLE = "Compare with"
+PAIR_LEAD = (
+    "Pick the run to compare against run A. Runs already compared with it come first, then the rest, newest first."
+)
+COMPARED, NOT_COMPARED = "Compared", "Not compared yet"
+BY_HAND = "Send the request by hand"
+CHANGE_A = "Change run A"
 
 
 def choose_href(label: str) -> str:
@@ -73,9 +84,10 @@ def held_comparisons(store: Store) -> dict[tuple[str, str], StoredComparison]:
 
 
 def _run_link(store: Store, key: str) -> str:
+    from onetrace_console import run_href
     from onetrace_console.benchmarks import badge
 
-    return f'<a href="runs/{_tag(key)}/case.html">{run_named(store, key)}</a>{badge(store, key)}'
+    return f'<a href="runs/{_tag(key)}/{run_href.page(store, key)}">{run_named(store, key)}</a>{badge(store, key)}'
 
 
 def render_choose(pipeline, store: Store, *, generated_at: str) -> str:
@@ -120,6 +132,8 @@ def render_pair(pipeline, a_run, store: Store, *, generated_at: str, held: dict 
     """Run A's page: each other run of the pipeline as run B, with the comparison of the two where
     this console holds one, and otherwise the request that makes it -- or, on a public console,
     only the pairs it holds."""
+    from onetrace_console.pipeline_pages import named
+
     public = _public()
     held = held_comparisons(store) if held is None else held
     others = [r for r in arrival_order(pipeline.runs, newest_first=True) if r.key != a_run.key]
@@ -129,25 +143,29 @@ def render_pair(pipeline, a_run, store: Store, *, generated_at: str, held: dict 
     rest = [] if public else [r for r in others if (a_run.key, r.key) not in held]
     shown = compared + rest[:LIST_CAP]
     more = len(rest) - LIST_CAP
-    rows = []
+    rows, asked = [], []
     for r in shown:
         c = held.get((a_run.key, r.key))
         if c is not None:
-            cell = f'<a href="diff/{_tag(c.key)}.html">Open the comparison</a>'
+            cell = f'<a class="btn-secondary" href="diff/{_tag(c.key)}.html">Open the comparison</a>'
             state = "compared"
         else:
             request = compare_request(a_run.key, r.key)
             cell = (
                 f'<button class="btn-secondary" data-busy="Comparing…" data-busy-wait="the comparison" type="button" hidden '
                 f'data-compare-post="{_tag(request.split(" ", 1)[1])}">Compare</button> '
-                f"Not compared yet. "
-                f'<code class="mono" data-command>{escape(request)}</code>'
                 f'<span data-compare-said role="status"></span>'
             )
             state = "not-compared"
+            asked.append(
+                f'<li data-request-of="{_tag(r.key)}">{run_named(store, r.key)}: '
+                f'<code class="mono" data-command>{escape(request)}</code></li>'
+            )
         rows.append(
             f'<tr data-run="{_tag(r.key)}" data-pair="{state}"><td><span id="{_tag(b_anchor(r.key))}"></span>'
             f"{_run_link(store, r.key)}</td>"
+            f'<td class="value">{time_html(r.received_at)}</td>'
+            f"<td>{chips.label(COMPARED if c is not None else NOT_COMPARED)}</td>"
             f"<td>{cell}</td></tr>"
         )
     label = escape(pipeline.label)
@@ -160,7 +178,7 @@ def render_pair(pipeline, a_run, store: Store, *, generated_at: str, held: dict 
     else:
         listing = scroll_region(
             '<table class="timeline" data-section="choose-b"><thead><tr>'
-            "<th>Run B</th><th>Comparison</th></tr>"
+            "<th>Run B, the candidate</th><th>Arrived</th><th>State</th>" + hidden_header("Action") + "</tr>"
             f"</thead><tbody>{''.join(rows)}</tbody></table>",
             "Runs to compare with run A, scrolls sideways",
             "choose-b",
@@ -171,44 +189,78 @@ def render_pair(pipeline, a_run, store: Store, *, generated_at: str, held: dict 
             listing += f'<p data-section="more">{escape(template("list.more").format(n=str(more)))}</p>'
 
     if public:
+        from onetrace_console.pipeline_pages import page_href
+
+        #: The pairs already compared, and where two others are compared on request: the pipeline's own page.
         how = (
-            f'<p data-section="how">This public console makes no comparison, so it lists only the '
-            f"pairs it holds: {len(compared)} of the {len(others)} other runs of {label} "
-            f"{'has' if len(compared) == 1 else 'have'} a comparison with this run as run A.</p>"
+            f'<p data-section="how">This page lists the pairs already compared: {len(compared)} of the {len(others)} '
+            f"other runs of {label} {'has' if len(compared) == 1 else 'have'} a comparison with this run as run A. "
+            f'To compare two others, use <a href="{escape(page_href(pipeline.label))}#visitor-compare">{label}\'s page</a>.</p>'
         )
     else:
-        how = f'<p data-section="how">{HOW_LOCAL}</p>'
+        #: The requests, one fold under the list: what a Compare button sends, for a person who sends it by hand.
+        how = (
+            f'<details class="record-part" data-section="by-hand"><summary>{BY_HAND}</summary>'
+            f'<p data-section="how">{HOW_LOCAL}</p><ul class="plain">{"".join(asked)}</ul></details>'
+            if asked
+            else ""
+        )
     body = [
         f'<p class="crumbs" data-section="crumbs"><a href="comparisons.html">Comparisons</a> / '
-        f'<a href="{_tag(choose_href(pipeline.label))}">{label}</a> / run A</p>',
-        f"<h1>Choose run B · {label}</h1>",
-        f'<p data-section="run-a">Run A, the baseline: {_run_link(store, a_run.key)}. The other runs '
-        f"of {label} as run B, the candidate: those compared with it first, then the rest, newest "
-        f"first by arrival, at most {LIST_CAP} of them.</p>",
-        how,
+        f'<a href="{_tag(choose_href(pipeline.label))}">{named(pipeline)}</a> / {PAIR_TITLE}</p>',
+        f"<h1>{PAIR_TITLE}</h1>",
+        f'<p data-section="subtitle">{PAIR_LEAD}</p>',
+        f'<section data-section="run-a" class="run-a"><div><p class="eyebrow">Run A, the baseline</p>'
+        f"<p>{_run_link(store, a_run.key)}</p></div>"
+        f'<a class="btn-secondary" href="{_tag(choose_href(pipeline.label))}">{CHANGE_A}</a></section>',
+        how if public else "",
         listing,
+        "" if public else how,
+        f'<p class="note" data-section="listed">{len(others)} other run{"" if len(others) == 1 else "s"} of {label}; '
+        f"at most {LIST_CAP} not compared yet are listed.</p>",
         generated_footer(generated_at),
     ]
     if not public and any('data-pair="not-compared"' in row for row in rows):
         from onetrace_console.compare_script import COMPARE_SCRIPT
 
         body.append(COMPARE_SCRIPT)
-    return _document(f"Choose run B · {pipeline.label}", "\n".join(['<div class="cp">', *body, "</div>"]))
+    from onetrace_console.viewer.page import NAME_CAP
+
+    #: The run's id capped in the title, as every page caps a record word.
+    return _document(f"{PAIR_TITLE} · {str(a_run.run_id)[:NAME_CAP]}", "\n".join(['<div class="cp">', *body, "</div>"]))
 
 
-def choose_links(store: Store) -> str:
-    """The Comparisons page's way in: one link per pipeline."""
-    from onetrace_console.overview import pipelines
-
-    every = pipelines(store)
-    if not every:
+def links_section(pipelines: list[tuple[str, int]]) -> str:
+    """One link per pipeline, (its label, how many runs), to its two-step pages; "" for none."""
+    if not pipelines:
         return ""
     links = " · ".join(
-        f'<a href="{_tag(choose_href(p.label))}">{escape(p.label)}, '
-        f"{len(p.runs)} run{'' if len(p.runs) == 1 else 's'}</a>"
-        for p in every
+        f'<a href="{_tag(choose_href(label))}">{escape(label)}, {n} run{"" if n == 1 else "s"}</a>'
+        for label, n in pipelines
     )
     return (
         f'<section data-section="choose"><h2>Choose two runs</h2><p>From the runs of one '
         f"pipeline: {links}.</p></section>"
     )
+
+
+def choose_links(store: Store) -> str:
+    """The Comparisons page's way in where its row (`compare_row`) can't be pressed: one link per pipeline."""
+    from onetrace_console.overview import pipelines
+
+    return links_section([(p.label, len(p.runs)) for p in pipelines(store)])
+
+
+CSS = """
+.cp section.run-a{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.cp section.run-a p{margin:0;font-size:var(--fs-body);overflow-wrap:anywhere}
+.cp section.run-a p.eyebrow{font-size:var(--fs-small);font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--ink-muted)}
+.cp table:is([data-section=choose-a],[data-section=choose-b]) :is(td,td .mono,td time){font-size:var(--fs-small)}
+.cp table:is([data-section=choose-a],[data-section=choose-b]) td{vertical-align:middle}
+.cp table:is([data-section=choose-a],[data-section=choose-b]) td.value{font-family:var(--font-sans);white-space:nowrap}
+.cp .scroll-frame:has(:is([data-section=choose-a],[data-section=choose-b])){background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r-card);padding:10px 14px;margin:14px 0}
+.cp [data-section=by-hand] code{overflow-wrap:anywhere}
+.cp [data-section=by-hand] li{margin:6px 0;font-size:var(--fs-small)}
+"""

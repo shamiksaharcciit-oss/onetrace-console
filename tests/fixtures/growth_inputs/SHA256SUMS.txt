@@ -1,0 +1,4 @@
+00d809ec6633dbb4f10deeeb9038794a2fafd9c06766c9c68b371d3e92182245  claims-record-events.json
+9fa0b4b015ed28dce140f7acfe7fa00d8691e3d970f6f408920f5e2377eb9078  inputs-tools-are-privileges.json
+ca7da01d750afbc2229972bbe216edd9c7fd4c9aed7ff8ba15753c3093432ecf  inputs-tools-not-privileges.json
+06c476053b0c2a35238560c29ff35d03f7150295bdf27261dc1e3652b20b09a6  README.txt

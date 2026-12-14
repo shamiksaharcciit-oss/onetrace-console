@@ -134,7 +134,8 @@ def test_no_pipeline_chosen_or_an_export_draws_no_picker_and_no_form(demo, exami
 
     index, _pages = demo
     examined(3, "pages")
-    assert "/compare" not in runs_page.body(index, {}, public=True)
+    #: The request, not a run's Investigate page (`compared.html`).
+    assert not re.search(r"/compare\b", runs_page.body(index, {}, public=True))
     exported = runs_page.body(index, {"pipeline": "P1"}, public=False, exported=True)
-    assert "<form" not in exported and "<select" not in exported and "/compare" not in exported
+    assert "<form" not in exported and "<select" not in exported and not re.search(r"/compare\b", exported)
     assert "data-bisect-window" not in exported and runs_page.BISECT_NONE not in unescape(exported)

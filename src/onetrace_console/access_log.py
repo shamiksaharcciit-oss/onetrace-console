@@ -207,12 +207,30 @@ class AccessLog:
         """Recompute the chain from every stored entry and compare against the recorded
         head. `(True, "")` if it matches; `(False, <reason>)` if it does not.
         """
-        entries = self.read_all_entries()
         prev = None
-        for i, entry in enumerate(entries):
-            if entry["prev"] != prev:
-                return False, (f"entry {i}: prev={entry['prev']!r} but the chain up to here computes {prev!r}")
-            prev = entry_digest(entry)
+        #: Line by line, each named by its segment and number: a line cut short, written over by another, or one that
+        #: is no entry answers False with where it is, never an exception (a damaged log is said to be one).
+        for segment_path in sorted(self.root.glob("*.jsonl")):
+            try:
+                lines = segment_path.read_bytes().split(b"\n")
+            except OSError as e:
+                return False, f"{segment_path.name}: cannot be read: {said(e)}"
+            for n, raw in enumerate(lines, start=1):
+                if not raw:
+                    continue
+                where = f"{segment_path.name}: line {n}"
+                try:
+                    entry = load_json_bounded(raw.decode("utf-8"), f"{where}: an entry")
+                except (UnicodeDecodeError, ValueError, RecursionError) as e:
+                    return (
+                        False,
+                        f"{where} cannot be read as an entry ({type(e).__name__}): it was cut short or written over",
+                    )
+                if not isinstance(entry, dict) or "prev" not in entry:
+                    return False, f"{where} cannot be read as an entry: it is no entry of this log"
+                if entry["prev"] != prev:
+                    return False, f"{where}: prev={entry['prev']!r} but the chain up to here computes {prev!r}"
+                prev = entry_digest(entry)
         if prev != self._chain_head:
             return False, f"recomputed head {prev!r} disagrees with recorded head {self._chain_head!r}"
         return True, ""

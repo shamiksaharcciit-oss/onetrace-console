@@ -102,8 +102,10 @@ def _agree(run: StoredRun, store: Store) -> str:
     words = {
         records.YES: "yes",
         records.NO: "no",
+        records.RULE_BROKEN: "yes, and the run broke a rule",
         records.COULDNT: "couldn't check",
         records.NOT_CHECKED: "not checked",
+        records.PARTLY_CHECKED: "partly checked",
         records.NO_VERDICT: "no verdict recorded",
     }[state]
     if why:

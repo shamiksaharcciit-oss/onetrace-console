@@ -59,8 +59,10 @@ def pair_problems(page: str, a_key: str, held: dict, others: set[str]) -> list[s
             if state != "compared" or f'href="diff/{c.key}.html"' not in cells:
                 out.append(f"{b_key[:12]}: a held pair not linked to its comparison")
             continue
-        commands = re.findall(r"<code[^>]*data-command>(.*?)</code>", cells, re.S)
-        if state != "not-compared" or "Not compared yet." not in _text(cells):
+        #: The request, in the one fold under the list, beside its run's name.
+        asked = re.search(rf'<li data-request-of="{b_key}">(.*?)</li>', page, re.S)
+        commands = re.findall(r"<code[^>]*data-command>(.*?)</code>", asked.group(1) if asked else "", re.S)
+        if state != "not-compared" or "Not compared yet" not in _text(cells):
             out.append(f"{b_key[:12]}: not said to be not compared yet")
         if [unescape(c) for c in commands] != [compare_request(a_key, b_key)]:
             out.append(f"{b_key[:12]}: the request is {commands!r}")
@@ -206,7 +208,9 @@ def test_a_public_console_lists_only_the_pairs_it_holds_and_says_so(three, exami
     examined(len(p.runs), "public run A pages")
     a_page = pages[pair_href(p.label, comparison.run_a)]
     assert re.findall(r'data-pair="([a-z-]+)"', a_page) == ["compared"]
-    assert "This public console makes no comparison, so it lists only the pairs it holds: 1 of the 2" in _text(a_page)
+    #: Never "makes no comparison": the demo compares two runs on request on the pipeline's page.
+    assert "This page lists the pairs already compared: 1 of the 2" in _text(a_page)
+    assert "makes no comparison" not in _text(a_page) and "#visitor-compare" in a_page
     for r in p.runs:
         page = pages[pair_href(p.label, r.key)]
         assert "data-command" not in page and "POST /compare" not in page, r.run_id

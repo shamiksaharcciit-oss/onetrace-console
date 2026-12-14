@@ -2,8 +2,8 @@
 
 Held here, each with a sabotage that the check names:
 
-1. the line where the script says what the console answered is its own line, after the request
-   text, empty, and takes no space while it is empty;
+1. the line where the script says what the console answered is its own line, after the
+   button, empty, and takes no space while it is empty;
 2. the button takes the console's own button look in both themes: the theme switch's shape, every
    colour a token of the theme, each token defined in light and in dark;
 3. run in node: a refusal is said as the console words it, with a full stop put at its end where it
@@ -41,10 +41,10 @@ def _not_compared_cell(store, comparison) -> str:
 
 def line_problems(cell: str) -> list[str]:
     out = []
-    order = [cell.find(m) for m in ("<button", "Not compared yet.", "<code", "<span data-compare-said")]
+    order = [cell.find(m) for m in ("<button", "<span data-compare-said")]
     if -1 in order or order != sorted(order):
-        out.append(f"the said line is not after the request text: {order}")
-    if not re.search(r"</code><span data-compare-said role=\"status\"></span>$", cell):
+        out.append(f"the said line is not after the button: {order}")
+    if not re.search(r"</button> <span data-compare-said role=\"status\"></span>$", cell):
         out.append("the said line is not empty at the cell's end")
     return out
 
@@ -55,7 +55,7 @@ def stylesheet_text() -> str:
     return stylesheet().decode("utf-8")
 
 
-def test_the_refusal_line_is_its_own_after_the_request_and_takes_no_space_empty(three, examined):
+def test_the_refusal_line_is_its_own_after_the_button_and_takes_no_space_empty(three, examined):
     comparison, store, _hostile = three
     css = stylesheet_text()
     examined(2, "the not-compared cell, the stylesheet")
@@ -63,14 +63,13 @@ def test_the_refusal_line_is_its_own_after_the_request_and_takes_no_space_empty(
     assert ".cp [data-compare-said]{display:block" in css and ".cp [data-compare-said]:empty{display:none}" in css
 
 
-def test_sabotage_the_line_before_the_request_is_named(three, examined):
+def test_sabotage_the_line_before_the_button_is_named(three, examined):
     comparison, store, _hostile = three
     cell = _not_compared_cell(store, comparison)
-    planted = cell.replace('<span data-compare-said role="status"></span>', "").replace(
-        "Not compared yet.", '<span data-compare-said role="status"></span> Not compared yet.'
-    )
+    said = '<span data-compare-said role="status"></span>'
+    planted = said + cell.replace(said, "")
     examined(1, "planted cell")
-    assert line_problems(planted) != []
+    assert planted.count(said) == 1 and any("not after the button" in x for x in line_problems(planted))
 
 
 # ------------------------------------------------------------------ 2. the look

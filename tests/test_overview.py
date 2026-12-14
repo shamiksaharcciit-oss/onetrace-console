@@ -29,6 +29,7 @@ from html import unescape
 
 import pytest
 
+from onetrace_console import chips, run_href, worklist
 from onetrace_console.checks import CONTRADICTS, HOLDS
 from onetrace_console.render import COUNTS, HOME, PIPELINES, render_all
 from onetrace_console.words import short_time
@@ -111,8 +112,12 @@ def test_needs_attention_follows_its_stated_rule(ten_runs, examined):
     listed = needs_attention(store)
     examined(len(listed), "runs needing attention")
     kinds = [kind for kind, _ in listed]
+    from onetrace_console.overview import ATTENTION_KINDS
+
+    #: The reasons there are in this build, in their order (a held one is not one: `held`).
     order = [
         "contradicts",
+        "rule-broken",
         "couldnt-check",
         "not-checked",
         "no-verdict",
@@ -123,8 +128,9 @@ def test_needs_attention_follows_its_stated_rule(ten_runs, examined):
     ]
     assert kinds == sorted(kinds, key=order.index), kinds
     #: The fixture's run whose rung 3 reads "Not reached" is listed as stopped at a step.
-    assert set(kinds) == {
+    assert set(kinds) == set(ATTENTION_KINDS) & {
         "contradicts",
+        "rule-broken",
         "couldnt-check",
         "not-checked",
         "no-verdict",
@@ -143,11 +149,11 @@ def test_needs_attention_follows_its_stated_rule(ten_runs, examined):
 # ------------------------------------------------------------------------ the cards
 
 
-def test_the_overview_has_four_cards_in_the_rulings_order(ten_runs):
+def test_the_overview_has_four_cards_in_their_order(ten_runs):
     store, _ = ten_runs
     home = render_all(store, generated_at=GENERATED_AT)[HOME]
     cards = re.findall(r'<div data-card="([^"]+)">', _section(home, "cards"))
-    assert cards == ["pipelines", "runs", "records-agree", "need-attention"]
+    assert cards == ["need-attention", "records-agree", "runs", "stopped"]
 
 
 def test_every_run_card_opens_exactly_the_runs_it_counts(diverging, examined):
@@ -156,11 +162,11 @@ def test_every_run_card_opens_exactly_the_runs_it_counts(diverging, examined):
     pages = render_all(store, generated_at=GENERATED_AT)
     home = pages[HOME]
     total = len(store.runs())
-    for name in ("records-agree", "need-attention"):
+    for name in ("records-agree", "need-attention", "stopped"):
         card = _card(home, name)
         href = re.search(r'<a href="([^"]+)"', card).group(1)
         lead = re.search(r'<p class="lead">(.*?)</p>', card, re.S).group(1)
-        shown = re.search(r"(\d+) of (\d+) runs?", _text(lead))
+        shown = re.search(r"(\d+) of (\d+)", _text(lead))
         examined(1, f"the {name} card")
         assert (int(shown.group(1)), int(shown.group(2))) == (_rows(pages[href]), total), name
     #: Changed vs baseline, a card before the Overview led with its pipelines, is on All counts.
@@ -172,7 +178,7 @@ def test_every_run_card_opens_exactly_the_runs_it_counts(diverging, examined):
 def test_the_runs_card_names_its_pipelines_and_what_a_pipeline_is_here(ten_runs):
     store, _ = ten_runs
     card = _text(_card(render_all(store, generated_at=GENERATED_AT)[HOME], "runs"))
-    assert f"{len(store.runs())} runs stored" in card and "Stored in 1 pipeline." in card
+    assert f"Runs stored {len(store.runs())}" in card and "In 1 pipeline" in card
     assert "declared stage list" in card
 
 
@@ -235,22 +241,23 @@ def test_needs_attention_states_its_count_and_its_rule(ten_runs):
     home = render_all(store, generated_at=GENERATED_AT)[HOME]
     panel = _text(_section(home, "needs-attention"))
     n, total = len(needs_attention(store)), len(store.runs())
-    assert f"Needs attention first · {n} of {total} runs" in panel
+    assert f"Runs needing attention · {n} of {total} runs" in panel
     assert ATTENTION_RULE in panel
 
 
-def test_needs_attention_lists_the_first_five_in_rule_order_each_linked_to_its_run(ten_runs):
+def test_needs_attention_lists_the_runs_in_rule_order_each_linked_to_its_run(ten_runs):
     from onetrace_console.overview import ATTENTION_WORDS, needs_attention
 
     store, _ = ten_runs
     home = render_all(store, generated_at=GENERATED_AT)[HOME]
     panel = _section(home, "needs-attention")
-    items = re.findall(r'<li data-attention="([^"]+)">(.*?)</li>', panel, re.S)
-    expected = needs_attention(store)[:5]
+    items = re.findall(r'<tr data-attention="([^"]+)"[^>]*>(.*?)</tr>', panel, re.S)
+    expected = needs_attention(store)[: worklist.SHOWN]
     assert [k for k, _ in items] == [k for k, _ in expected]
     for (kind, html), (_, run) in zip(items, expected):
-        assert ATTENTION_WORDS[kind] in _text(html)
-        assert f'href="runs/{run.key}/case.html"' in html
+        #: As its chip says it: the table's word, what qualifies it beside.
+        assert _text(chips.said(ATTENTION_WORDS[kind])) in _text(html)
+        assert f'href="runs/{run.key}/{run_href.page(store, run.key)}"' in html
     assert 'href="executions-needs-attention.html"' in panel, "all of them, one link away"
 
 
@@ -275,7 +282,7 @@ def test_a_store_where_nothing_needs_attention_says_so(store):
     )
     assert run.check_verdict == HOLDS and records.state(run, store) == "yes"
     panel = _text(_section(render_all(store, generated_at=GENERATED_AT)[HOME], "needs-attention"))
-    assert "Needs attention first · 0 of 1 run" in panel
+    assert "Runs needing attention · 0 of 1 run" in panel
     assert "No run needs attention by this rule." in panel
 
 
@@ -309,7 +316,7 @@ def test_recent_runs_show_what_each_run_records_and_how_it_compares(ten_runs):
             short_time(run.received_at),
         ], tds
         assert f'datetime="{run.received_at}"' in cells, "the time's whole value is in its <time>"
-        assert f'href="runs/{key}/case.html"' in cells
+        assert f'href="runs/{key}/{run_href.page(store, key)}"' in cells
     heading = _text(table.split("<table")[0])
     assert f"Recent runs · {len(recent)} of {len(store.runs())}" in heading
 
@@ -392,6 +399,8 @@ def test_the_days_are_the_days_received_and_the_section_says_so(three_days):
 
 
 def test_each_day_shows_its_verdicts_as_counts_of_that_days_runs(three_days, examined):
+    from onetrace_console import records
+
     home = render_all(three_days, generated_at=GENERATED_AT)[HOME]
     section = _section(home, "by-day")
     days = re.findall(r'<tr data-day="([^"]+)">(.*?)</tr>', section, re.S)
@@ -401,7 +410,7 @@ def test_each_day_shows_its_verdicts_as_counts_of_that_days_runs(three_days, exa
         tds = [_text(td) for td in re.findall(r"<td[^>]*>(.*?)</td>", cells, re.S)]
         n = int(tds[1])
         #: One column per "Records agree" state, as each run's own page reads it.
-        counts = [re.fullmatch(r"(\d+) of (\d+)", td) for td in tds[2:7]]
+        counts = [re.fullmatch(r"(\d+) of (\d+)", td) for td in tds[2 : 2 + len(records.STATES)]]
         assert all(c and int(c.group(2)) == n for c in counts), tds
         assert sum(int(c.group(1)) for c in counts) == n
     assert not re.search(r"\d+(?:\.\d+)?\s*%", _text(section)), "counts, never percentages"

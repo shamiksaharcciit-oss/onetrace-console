@@ -1,0 +1,160 @@
+"""A refusal reaches the client, even one still sending the body the console did not want.
+
+The console answers a refused request from its headers and reads none of its body. Closed at once, the connection was
+reset by whatever arrived next, and a client on Windows then lost the answer it had not read yet (WinError 10053). So
+the console ends its own side first, drops what still arrives, within a bound, and only then closes.
+
+Here the client is always late: it reads the whole answer, up to the end of the console's side, and only then sends its
+body, in two parts. A reset shows at the second part on every system.
+
+1. Each refusal made before the body is read takes a late body with no reset.
+2. The bound holds: the console closes on a client that says nothing more, and on one that never stops sending.
+3. A body that was read, and a request with none, are closed at once, as before.
+"""
+
+from __future__ import annotations
+
+import io
+import socket
+import threading
+import time
+
+import pytest
+
+from tests.http_limits import limit
+
+BODY = b"x" * 100
+
+
+@pytest.fixture
+def console(tmp_path, monkeypatch):
+    """`start(host, **config)`: a console of the real server class and handler, in this process; its port."""
+    from onetrace_console.config import Config
+    from onetrace_console.public import StdoutAccessLog
+    from onetrace_console.serve import ConsoleServer, Handler
+    from onetrace_console.store import Store
+
+    servers = []
+
+    def start(host: str = "127.0.0.1", **config) -> int:
+        signed_out = {**Config().sign_in, "enabled": False}
+        for name, value in {
+            "store_root": tmp_path,
+            "store": Store(tmp_path / "store"),
+            "config": Config(store_root=str(tmp_path), sign_in=signed_out, **config),
+            "access_log": StdoutAccessLog(stream=io.StringIO()),
+            "local_port": None,
+        }.items():
+            monkeypatch.setattr(Handler, name, value, raising=False)
+        server = ConsoleServer((host, 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        servers.append((server, thread))
+        return server.server_address[1]
+
+    yield start
+    for server, thread in servers:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def _ask(port: int, length: int, path: str = "/v1/runs") -> tuple[socket.socket, bytes]:
+    """POST the headers alone, then read the answer to the end of the console's side: (the open socket, the answer)."""
+    s = socket.create_connection(("127.0.0.1", port), timeout=limit(30))
+    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    s.sendall(f"POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: {length}\r\n\r\n".encode("ascii"))
+    answer = b""
+    while chunk := s.recv(65536):
+        answer += chunk
+    return s, answer
+
+
+def _send_late(s: socket.socket) -> None:
+    """The body, in two parts with time between for a reset to come back: it raises where one did."""
+    s.sendall(BODY[:50])
+    time.sleep(0.2)
+    s.sendall(BODY[50:])
+    time.sleep(0.2)
+    assert s.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0, "the console reset the connection"
+
+
+REFUSALS = {
+    "a write to a public console": ({"public": True}, "127.0.0.1", len(BODY), b" 403 "),
+    "a body over the limit": ({"max_request_body": 10}, "127.0.0.1", len(BODY), b" 413 "),
+    "a delivery with sign-in off, past loopback": ({}, "0.0.0.0", len(BODY), b" 403 "),
+}
+
+
+@pytest.mark.parametrize("name", REFUSALS)
+def test_a_late_body_does_not_reset_a_refusal(console, monkeypatch, name, examined):
+    from onetrace_console.serve import Handler
+
+    #: Long enough that a slow machine's late client is still inside it: the console ends when the client does.
+    monkeypatch.setattr(Handler, "LATE_BODY_SECONDS", 60.0, raising=False)
+    config, host, length, status = REFUSALS[name]
+    s, answer = _ask(console(host, **config), length)
+    examined(1, "refusal")
+    with s:
+        assert status in answer.split(b"\r\n", 1)[0], answer[:200]
+        _send_late(s)
+
+
+def _closed_within(s: socket.socket, seconds: float) -> bool:
+    """Whether the console has closed, so that sending to it fails, within `seconds`."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            s.sendall(b"x")
+        except OSError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_a_client_that_goes_quiet_is_closed_on(console, monkeypatch, examined):
+    from onetrace_console.serve import Handler
+
+    monkeypatch.setattr(Handler, "LATE_BODY_SECONDS", 0.2)
+    s, _answer = _ask(console(public=True), len(BODY))
+    examined(1, "quiet client")
+    with s:
+        time.sleep(0.6)
+        assert _closed_within(s, limit(10))
+
+
+def test_a_client_that_never_stops_is_closed_on_by_size(console, monkeypatch, examined):
+    from onetrace_console.serve import Handler
+
+    monkeypatch.setattr(Handler, "LATE_BODY_SECONDS", 600.0)
+    s, _answer = _ask(console(public=True), 10**9)
+    examined(1, "endless client")
+    sent, end = 0, time.monotonic() + limit(30)
+    with s, pytest.raises(OSError):
+        while time.monotonic() < end:
+            s.sendall(b"x" * 65536)
+            sent += 65536
+    assert sent < 64 * 1024 * 1024, "the console went on reading"
+
+
+def test_the_bounds_are_small():
+    from onetrace_console.serve import Handler
+
+    assert 0 < Handler.LATE_BODY_SECONDS <= 2 and 0 < Handler.LATE_BODY_BYTES <= 1024 * 1024
+
+
+@pytest.mark.parametrize(
+    "request_", [b"GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n", b"POST /v1/runs HTTP/1.1\r\nHost: x\r\n\r\n"]
+)
+def test_a_request_with_no_body_is_closed_at_once(console, monkeypatch, request_, examined):
+    from onetrace_console.serve import Handler
+
+    waited = []
+    monkeypatch.setattr(Handler, "_drop_late_body", lambda self: waited.append(self.command), raising=False)
+    port = console(public=True)
+    with socket.create_connection(("127.0.0.1", port), timeout=limit(30)) as s:
+        s.sendall(request_)
+        while s.recv(65536):
+            pass
+    examined(1, "request with no body")
+    assert waited == []

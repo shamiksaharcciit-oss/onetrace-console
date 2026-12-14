@@ -41,7 +41,11 @@ INSTANT = (
     "data-view=",
     #: The frame's keys' list (a popover) and Copy link to this view (`jump_to`): each waits on nothing.
     'popovertarget="frame-keys"',
+    #: A row's "More" (`more_of`), a popover of fields the row already holds: it waits on nothing.
+    'class="btn-secondary more-of"',
     "data-copy-view",
+    "data-dismiss",
+    'class="more-of"',
 )
 #: A static export's disabled stand-ins: no press at all.
 NEITHER = ("data-compare-needs-console", 'type="button" \'\n')

@@ -35,14 +35,26 @@ _LIVE = __import__("re").compile(
     r'data-compare-post="[^"]*">([^<]*)</button>'
 )
 _SAID = __import__("re").compile(r"<span data-compare-said[^>]*></span>")
+#: A public console's "Compare with this run" form (`baseline_picker`), shown disabled the same way. Matched by
+#: its exact styled button, as `_LIVE` matches the local Compare button.
+_VISITOR = __import__("re").compile(
+    r'<form method="post" action="/compare" data-visitor-compare-with>.*?'
+    r'<button class="btn-secondary" data-busy="[^"]*" data-busy-wait="[^"]*" type="submit">([^<]*)</button></form>',
+    __import__("re").S,
+)
 
 
 def exported(page: str) -> str:
     """A page as a static export shows it: each Compare button disabled, with "Needs a running console.";
     no script that reads the session's CSRF cookie, and no line about the session's token."""
     from onetrace_console.choose_pages import HOW_EXPORTED, HOW_LOCAL
+    from onetrace_console.compare_with_script import COMPARE_WITH_SCRIPT
 
     page = page.replace(COMPARE_SCRIPT, "").replace(HOW_LOCAL, HOW_EXPORTED)
+    #: A run's list opened in place (`compare_with_script`) needs a running console: the export keeps the plain link.
+    page = page.replace(COMPARE_WITH_SCRIPT, "").replace(' data-compare-with="compare-with.part"', "")
+    page = page.replace("<div data-compare-with-list hidden></div>", "")
+    page = page.replace("<div data-compare-with-row-list hidden></div>", "")
     page = _LIVE.sub(
         lambda m: (
             f'<button class="btn-secondary" type="button" disabled data-compare-needs-console>{m.group(1)}</button> '
@@ -52,4 +64,11 @@ def exported(page: str) -> str:
     )
     from onetrace_console.busy_script import unless_needed
 
+    page = _VISITOR.sub(
+        lambda m: (
+            f'<button class="btn-secondary" type="button" disabled data-compare-needs-console>{m.group(1)}</button> '
+            f"<span data-needs-console>{NEEDS_CONSOLE}</span>"
+        ),
+        page,
+    )
     return unless_needed(_SAID.sub("", page))

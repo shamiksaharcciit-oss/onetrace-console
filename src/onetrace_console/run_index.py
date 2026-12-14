@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from datetime import UTC
 from pathlib import Path
 
+from onetrace_console import records
 from onetrace_console.bounded_json import load_json_bounded
 
 #: 0.2 adds each step's `instrument.config_digest` (`store_read` reads runs by it); 0.3 each step's kind and own
@@ -50,8 +51,8 @@ USAGE = "usage"
 LIST = "list"
 #: The terms that read a run's list entry.
 LIST_TERMS = ("agree", "word", "after", "before")
-#: "Records agree", as every page reads it (`records.state`).
-AGREE_STATES = ("yes", "no", "couldnt-check", "not-checked")
+#: "Records agree", as every page reads it (`records.state`): each state a check gives.
+AGREE_STATES = tuple(s for s in records.STATES if s != records.NO_VERDICT)
 #: The verifier's rows on a receipt whose writes are not indexed where they FAIL (`store_state`).
 WRITE_ROWS = ("state entries", "state_writes against effect_label")
 #: The verifier's rows a step's store reads stand on; where one FAILs, the index keeps none of the step's reads.

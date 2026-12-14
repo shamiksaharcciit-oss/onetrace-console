@@ -1,5 +1,9 @@
 """The console's build backend: setuptools' own, with the sdist written again so that two builds of
-one commit are the same bytes.
+one commit hold the same contents: the same members, in the same order, with the same bytes, times
+and modes. The compressed file is the same bytes only where the same zlib compresses it (zlib-ng and
+classic zlib, both 1.3.1, give the same members in different bytes): release builds are made in one
+pinned build environment, its Python and `zlib.ZLIB_RUNTIME_VERSION` recorded beside the release
+hashes, and builds made elsewhere are compared member by member (`tools/compare_dists.py`).
 
 setuptools gives each member of the sdist its file's time, and the gzip header the time of the
 build, so two builds from two checkouts of one commit differed in those times alone. Where
@@ -8,7 +12,7 @@ same members again, in the same order with the same bytes and modes: every membe
 epoch, no owner, and the gzip header's time that epoch too. Without it the sdist is setuptools'
 as it was. The wheel is setuptools' own; it already takes its times from SOURCE_DATE_EPOCH.
 
-The same bytes on Windows as on Linux: what setuptools writes differs there in three ways, and the
+The same contents on Windows as on Linux: what setuptools writes differs there in three ways, and the
 backend writes each as Linux gives it, in the sdist (when it writes it again) and in the wheel (only
 where a member differs, so a Linux build's wheel is setuptools' own bytes):
 - a member's mode, from the file's: Windows gives 0666 for a file and 0777 for a folder; each is 0644,

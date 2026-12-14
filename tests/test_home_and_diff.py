@@ -25,12 +25,21 @@ from pathlib import Path
 
 import pytest
 
-from onetrace_console.checks import CONTRADICTS, COULD_NOT_CHECK, HOLDS, run_and_record
+from onetrace_console.checks import (
+    CONTRADICTS,
+    COULD_NOT_CHECK,
+    HOLDS,
+    RULE_BROKEN,
+    VERDICTS,
+    check,
+    run_and_record,
+)
 from onetrace_console.compare import DIFF, compare, report_text
 from onetrace_console.home import MOST_RECENT, NOT_CHECKED, tallies, verdict_of
 from onetrace_console.ingest import RUN_ID_REUSED
 from onetrace_console.render import COUNTS, DIFF_PAGE, HOME, render_all, render_counts, render_diff, render_home
 from onetrace_console.store import StoredRun
+from tests import rule_rows
 from tests.test_checks import FIXED_RAN_AT, _require_installed
 from tests.test_compare import EXAM, RUN_C, RUN_C_POPPLER24, _deliver, _require_exam
 from tests.test_pages import FORBIDDEN_WORDS, INFERENCE_WORDS, _body
@@ -494,7 +503,7 @@ def _fake_run(
 
 
 @pytest.fixture
-def ten_runs(store):
+def ten_runs(store, monkeypatch):
     """At least ten stored runs covering every state Home counts, as step 4 requires."""
     _require_installed()
     _require_exam()
@@ -525,6 +534,14 @@ def ten_runs(store):
                 agree=("not-checked", "no-outputs") if run_id == "holds-2" else None,
             )
         )
+    #: A run that broke a rule, its record intact. Its stored report is a test double: the real check of a run that did,
+    #: its rows saying what each is about.
+    with monkeypatch.context() as m:
+        rule_rows.mark(m)
+        report = check(rule_rows.BROKE_A_RULE, ran_at=FIXED_RAN_AT).envelope
+    broke = _fake_run(store, checked, run_id="rule-1", verdict=RULE_BROKEN, agree=("rule-broken", ""))
+    store.put_run(replace(broke, check_report=store.put(json.dumps(report).encode("utf-8"))))
+    made.append(store.get_run(broke.key))
     #: Two more states: a run whose manifest declares a stage its chain holds no
     #: receipt for, and a real comparison whose diff found a first difference -- so the
     #: "missing a declared stage" and "changed vs baseline" counts are never examined empty.
@@ -586,7 +603,7 @@ def test_the_fixture_store_covers_every_state_and_has_at_least_ten_runs(ten_runs
     assert len(runs) >= 10, f"only {len(runs)} runs; step 4 asks for at least 10"
     states = {verdict_of(r) for r in runs}
     examined(len(states), "distinct verdict states present")
-    assert states == {HOLDS, CONTRADICTS, COULD_NOT_CHECK, NOT_CHECKED}, f"states covered: {sorted(states)}"
+    assert states == {*VERDICTS, NOT_CHECKED}, f"states covered: {sorted(states)}"
     assert any(RUN_ID_REUSED in r.flags for r in runs), "no flagged run in the fixture"
     assert any(r.check_note for r in runs), "no could-not-check reason in the fixture"
 
@@ -620,14 +637,24 @@ def test_every_executions_list_states_the_runs_it_was_chosen_from(ten_runs, exam
         assert runs_in_list(rows, stored) in text, t.slug
 
 
-def test_every_number_on_home_equals_the_filtered_list_its_link_opens(ten_runs, examined):
+@pytest.fixture
+def ten_runs_and_a_partly_checked_run(ten_runs):
+    """`ten_runs`, and beside them one run whose check held and whose record holds parts this console's verifier
+    doesn't check, so the partly-checked count has a run to count."""
+    store, made = ten_runs
+    real = made[0]
+    partly = _fake_run(store, real, run_id="partly-1", verdict=HOLDS, agree=("partly-checked", "newer-format"))
+    return store, [*made, partly]
+
+
+def test_every_number_on_home_equals_the_filtered_list_its_link_opens(ten_runs_and_a_partly_checked_run, examined):
     """Step 4's first check, and the strongest one on the page.
 
     The count and the list are compared by rendering the page the link opens and counting the
     runs on it — not by recomputing the tally, which would compare two implementations and
     pass whenever they were wrong together.
     """
-    store, _ = ten_runs
+    store, _ = ten_runs_and_a_partly_checked_run
     pages = render_all(store, generated_at=GENERATED_AT)
     #: Every count, whole, is on the All counts page the Overview links to.
     home = pages[COUNTS]
@@ -657,7 +684,7 @@ def test_every_number_on_home_equals_the_filtered_list_its_link_opens(ten_runs, 
         #: trap this file claims to avoid, caught by sabotaging it.
         block = re.search(rf'<li data-tally="{re.escape(t.slug)}">.*?</li>', home, re.S)
         assert block, f"Home has no tally block for {t.slug!r}"
-        shown = re.search(r"(\d+) runs? of (\d+)", block.group(0))
+        shown = re.search(r"(\d+) runs? of (\d+)", re.sub(r"<[^>]+>", "", block.group(0)))
         assert shown, f"Home's {t.slug!r} line carries no `N of M`: {block.group(0)[:160]}"
         page_count, page_total = int(shown.group(1)), int(shown.group(2))
         assert page_count == len(rows), f"{t.slug}: Home says {page_count} but {t.href} shows {len(rows)} rows"
@@ -666,7 +693,7 @@ def test_every_number_on_home_equals_the_filtered_list_its_link_opens(ten_runs, 
         )
         #: Compared in its ESCAPED form: the label naming the flag carries apostrophes
         #: and the page escapes them, which is the escaping working correctly.
-        assert escape(t.sentence) in home, f"Home does not carry {escape(t.sentence)!r}"
+        assert escape(t.sentence) in re.sub(r"<[^>]+>", "", home), f"Home does not carry {escape(t.sentence)!r}"
 
 
 def test_every_count_carries_its_denominator(ten_runs, examined):
@@ -843,7 +870,7 @@ def test_every_link_on_home_points_at_a_page_that_was_rendered(new_pages, ten_ru
     #: link is accepted only for a run that is in the store.
     stored = {r.key for r in ten_runs[0].runs()}
     for href in hrefs:
-        run = re.fullmatch(r"runs/([0-9a-f]{64})/case\.html", href)
+        run = re.fullmatch(r"runs/([0-9a-f]{64})/(?:case|compared)\.html", href)
         if run:
             assert run.group(1) in stored, f"Home links to {href}, a run that is not stored"
             continue

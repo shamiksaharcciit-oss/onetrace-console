@@ -16,6 +16,10 @@ from html import unescape
 
 import pytest
 
+from onetrace_console import run_href
+from tests.whole_list import parts as whole_parts
+from tests.whole_list import whole
+
 ANSWERS = ("records-agree", "signed", "anchored", "approved")
 #: A run page's state that the list words as another: the plan can't be decided where the run
 #: doesn't verify, and the page draws that state in "Couldn't check"'s words too.
@@ -48,14 +52,17 @@ def row_problems(list_page: str, store, pages) -> list[str]:
     for key, row in rows:
         run = store.get_run(key)
         case_path = pages / "runs" / key / "case.html"
-        if f'href="runs/{key}/case.html"' not in row or not case_path.exists():
+        opens = run_href.page(store, key)
+        if f'href="runs/{key}/{opens}"' not in row or not case_path.exists() or not case_path.with_name(opens).exists():
             out.append(f"{run.run_id}: no link to its page")
             continue
         #: The ladder is on "What changed", or on "Proof" for a run whose records don't hold up.
         case = case_path.read_text(encoding="utf-8") + (case_path.parent / "proof.html").read_text(encoding="utf-8")
         rungs = dict(re.findall(r'<tr data-rung="([^"]+)" data-state="([^"]+)">', case))
         for k in ANSWERS:
-            got = re.search(rf'<td[^>]*data-answer="{k}"[^>]*><span class="pill \w+" data-state="([^"]+)"[^>]*>', row)
+            got = re.search(
+                rf'<(?:td|dd)[^>]*data-answer="{k}"[^>]*><span class="pill \w+" data-state="([^"]+)"[^>]*>', row
+            )
             if got is None or got.group(1) != AS_LISTED.get(rungs.get(k), rungs.get(k)):
                 out.append(f"{run.run_id}: {k} {got.group(1) if got else None} on the list, {rungs.get(k)} on its page")
         cells = [_text(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
@@ -64,10 +71,11 @@ def row_problems(list_page: str, store, pages) -> list[str]:
             out.append(f"{run.run_id}: pipeline {cells[1]!r}")
         if cells[2] != (short_time(ran) if ran else "not recorded"):
             out.append(f"{run.run_id}: ran {cells[2]!r}")
-        if cells[3] != short_time(run.received_at):
-            out.append(f"{run.run_id}: received {cells[3]!r}")
-        if not cells[4].startswith(f"{run.delivered_stages} of {run.stage_count} declared stages"):
-            out.append(f"{run.run_id}: how far {cells[4]!r}")
+        received = re.search(r"<dt>Received by this console</dt><dd[^>]*>(.*?)</dd>", row, re.S)
+        if not received or _text(received.group(1)) != short_time(run.received_at):
+            out.append(f"{run.run_id}: received {received and _text(received.group(1))!r}")
+        if not cells[3].startswith(f"{run.delivered_stages} of {run.stage_count} declared stages"):
+            out.append(f"{run.run_id}: how far {cells[3]!r}")
     return out
 
 
@@ -82,11 +90,17 @@ def test_every_row_is_its_run_s_page_in_brief(demo, examined):
             assert row_problems(html, store, pages) == [], page.name
         rows += found
     examined(rows, "rows across the runs lists")
-    every = (pages / "executions-all.html").read_text(encoding="utf-8")
-    assert len(re.findall(r'<tr data-run="', every)) == len(store.runs())
-    assert "Ran as approved" in _text(
-        re.search(r'<table class="timeline" data-section="runs-table">.*?</thead>', every, re.S).group(0)
-    )
+    #: Every stored run once, over the list's pages, at most fifty a page; "Ran as approved" under each one's "More".
+    parts = [p.read_text(encoding="utf-8") for p in whole_parts(pages, "executions-all.html")]
+    keys = [k for p in parts for k in re.findall(r'<tr data-run="[^"]*" data-key="([0-9a-f]+)"', p)]
+    assert sorted(keys) == sorted(r.key for r in store.runs())
+    assert len(parts) > 1 and all(len(re.findall(r'<tr data-run="', p)) <= 50 for p in parts)
+    for n, p in enumerate(parts, start=1):
+        links = re.search(r'<nav aria-label="Pages of runs"[^>]*>(.*?)</nav>', p, re.S).group(1)
+        assert len(re.findall(r"<a ", links)) == len(parts)
+        assert re.search(r'aria-current="page">(\d+)<', links).group(1) == str(n)
+        assert "lists every one of them" not in p and f"of {len(keys)}." in _text(p)
+    assert "".join(parts).count("<dt>Ran as approved</dt>") == len(keys)
 
 
 def test_sabotage_a_row_that_strays_from_its_run_is_named(demo, examined):
@@ -104,7 +118,7 @@ def test_sabotage_a_row_that_strays_from_its_run_is_named(demo, examined):
             ),
             1,
         ),
-        "a link to nowhere": every.replace(f'href="runs/{key}/case.html"', 'href="runs/nowhere/case.html"', 1),
+        "a link to nowhere": every.replace(f'href="runs/{key}/', 'href="runs/nowhere/', 1),
     }
     examined(len(planted), "planted pages")
     for name, bad in planted.items():
@@ -171,7 +185,7 @@ def test_sabotage_a_run_that_does_not_verify_listed_as_approved_is_named(demo, m
     from onetrace_console.pages import runs_table
 
     store, pages = demo
-    every = (pages / "executions-all.html").read_text(encoding="utf-8")
+    every = whole(pages, "executions-all.html")
     run = next(r for r in store.runs() if r.approved == "approved")
     monkeypatch.setitem(pages_module._APPROVED_STATE, "approved", "no")
     bad = re.sub(
@@ -187,3 +201,25 @@ def test_sabotage_a_run_that_does_not_verify_listed_as_approved_is_named(demo, m
     assert bad != every and any(
         f"{run.run_id}: approved no on the list, yes on its page" == p for p in row_problems(bad, store, pages)
     )
+
+
+def test_a_list_now_shorter_leaves_no_old_page_behind(tmp_path, examined):
+    from onetrace_console.render import list_pages
+    from onetrace_console.serve import _pages, _remove_list_pages_not_in
+
+    addresses = [[a for a, *_ in list_pages("executions-all.html", list(range(n)))] for n in (50, 51, 101)]
+    examined(len(addresses), "lists")
+    assert addresses == [
+        ["executions-all.html"],
+        ["executions-all.html", "executions-all-2.html"],
+        ["executions-all.html", "executions-all-2.html", "executions-all-3.html"],
+    ]
+    folder = _pages(tmp_path)
+    folder.mkdir(parents=True, exist_ok=True)
+    kept = {"executions-all.html", "executions-all-2.html", "executions-pipeline-p10.html", "home.html"}
+    #: The last list wasn't drawn this time: its pages stay as they were.
+    other = {"executions-no-verdict.html", "executions-no-verdict-2.html"}
+    for name in kept | other | {"executions-all-3.html"}:
+        (folder / name).write_text("x", encoding="utf-8")
+    _remove_list_pages_not_in(tmp_path, kept)
+    assert {p.name for p in folder.iterdir()} == kept | other

@@ -307,10 +307,11 @@ def read_time(said: str) -> tuple[datetime | None, bool]:
 
 
 def _run_link(run, store: Store) -> str:
+    from onetrace_console import run_href
     from onetrace_console.render import _tag
     from onetrace_console.words import run_named
 
-    return f'<a href="runs/{_tag(run.key)}/case.html">{run_named(store, run.key)}</a>'
+    return f'<a href="runs/{_tag(run.key)}/{run_href.page(store, run.key)}">{run_named(store, run.key)}</a>'
 
 
 def _runs(runs, store: Store) -> str:
@@ -687,14 +688,18 @@ def render_bisect(
         walk, unreadable = None, str(e)
     if walk is not None and walk.doc is not None:
         held = held_comparisons(store) if held is None else held
-        body.append(f'<p class="finding-tag" data-section="finding-tag">{escape(FINDING_TAG)}</p>')
+        #: The finding leads, in one card.
+        body.append(
+            '<section class="page-finding" data-section="finding">'
+            f'<p class="finding-tag" data-section="finding-tag">{escape(FINDING_TAG)}</p>'
+        )
         #: Where the pipeline marks noise fields, the reading with them set aside leads, said as its own, and
         #: onetrace's verdict follows it (screen 24's headline); otherwise onetrace's verdict alone.
         made = walk.ref.get("runs") or []  # type: ignore[union-attr]  # a reference document comes from a record
         aside = noise_html(walk, store.get_run(made[0]) if made else None, held)
         body.append(aside)
         body.append(answer_html(walk, held, raw=bool(aside)))
-        body.append(before_html(walk, "bisect-answer-before"))
+        body.append(before_html(walk, "bisect-answer-before") + "</section>")
         #: What the page does not say, right under what it does.
         body.append(_non_claims())
     bench = None

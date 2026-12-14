@@ -55,6 +55,8 @@ VARIANTS = {
     "good": {"temperature": 0.0},
     "memory-changed": {"temperature": 0.0},
     "setting-changed": {"temperature": 0.7},
+    #: A step taken in one run only: the graph is built without its `remember` node.
+    "no-memory-write": {"temperature": 0.0, "remember": False},
 }
 MODEL = "example-scripted-model"
 #: The client's key: a placeholder the scripted endpoint never reads.
@@ -161,11 +163,14 @@ def main(variant: str, store_in: str | None = None, store_out: str | None = None
         graph = StateGraph(Claim)
         graph.add_node("recall", recall)
         graph.add_node("decide", decide)
-        graph.add_node("remember", remember)
         graph.add_edge(START, "recall")
         graph.add_edge("recall", "decide")
-        graph.add_edge("decide", "remember")
-        graph.add_edge("remember", END)
+        if settings.get("remember", True):
+            graph.add_node("remember", remember)
+            graph.add_edge("decide", "remember")
+            graph.add_edge("remember", END)
+        else:
+            graph.add_edge("decide", END)
         app = graph.compile(checkpointer=InMemorySaver(), store=store)
         out = app.invoke({"claim": CLAIM}, {"configurable": {"thread_id": f"claim-{CLAIM['employee']}"}})
         if store_out:

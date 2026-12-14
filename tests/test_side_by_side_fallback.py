@@ -62,6 +62,25 @@ with sync_playwright() as p:
 """
 
 
+def has_switch(page: str) -> bool:
+    """Whether a comparison page holds the text diff's switch itself, both its buttons: not only the words
+    `data-diff-views`, which every comparison page's script holds. The demo's run keys, and so which comparison comes
+    first, change with each build; three of its comparisons have no text diff, and a test that took one waited 30 s for
+    a button there is none of."""
+    return bool(re.search(r'<div class="view-switch" data-diff-views[^>]*>', page)) and 'data-view="inline"' in page
+
+
+def test_a_page_whose_script_alone_names_the_switch_is_not_taken_for_one(examined):
+    script_only = "<script>var v=document.querySelector('[data-diff-views]');</script>"
+    switch = (
+        '<div class="view-switch" data-diff-views hidden role="group"><button data-view="side">Side by side</button>'
+        '<button data-view="inline">Inline</button></div>'
+    )
+    examined(2, "pages")
+    assert has_switch(script_only) is False
+    assert has_switch(script_only + switch) is True
+
+
 @pytest.mark.browser
 @pytest.mark.skipif(
     not BROWSER_PYTHON, reason="ONETRACE_BROWSER_PYTHON names no Python with Playwright's Chromium (the gate sets it)"
@@ -76,7 +95,7 @@ def test_in_a_browser_it_follows_the_width_until_the_reader_chooses(shared_demo,
     for c in store.comparisons():
         got = render_diff(c, store, generated_at="2026-11-26T00:00:00+00:00", public=False)
         got = got.decode("utf-8") if isinstance(got, bytes) else got
-        if "data-diff-views" in got:
+        if has_switch(got):
             page = got
             break
     assert page, "a demo comparison with the text diff's switch"

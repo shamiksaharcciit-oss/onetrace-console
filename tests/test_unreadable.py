@@ -102,7 +102,11 @@ def test_a_run_the_viewer_refuses_gets_a_page_that_says_so(files, store, build, 
         assert TITLE in text and RUN_ID in text and reason in text, name
         assert 'data-section="ladder"' not in page, "no page is drawn from the record"
         assert_the_prohibitions(name, page)
-    assert "No authorization records" in _text(pages[AUTHORIZATION]), "its authorization page too"
+    #: Its authorization page says the record couldn't be read, never "No authorization records" (1.1's known issue).
+    from onetrace_console.authorization import HEADING, UNREADABLE_HEADING
+
+    assert UNREADABLE_HEADING in _text(pages[AUTHORIZATION]), "its authorization page too"
+    assert HEADING not in _text(pages[AUTHORIZATION])
 
 
 def test_the_stated_page_claims_nothing_about_the_record(files, store):

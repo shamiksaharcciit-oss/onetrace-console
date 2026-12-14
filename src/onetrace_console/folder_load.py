@@ -331,11 +331,20 @@ def own_demo_folder() -> str:
     return f"{DEMO_FOLDER}-{__version__}"
 
 
-def _version(text: str) -> tuple[int, ...] | None:
-    try:
-        return tuple(int(x) for x in text.split("."))
-    except ValueError:
+def _version(text: str) -> tuple | None:
+    """A console version as releases order: its numbers, then a development build (`1.2.0.dev1`) before the release it
+    leads to, by its number. None where the text is no such version."""
+    import re
+
+    found = re.fullmatch(r"(\d+(?:\.\d+)*)(?:\.dev(\d+))?", text)
+    if found is None:
         return None
+    numbers = tuple(int(x) for x in found.group(1).split("."))
+    #: Trailing zeros dropped, so 1.2 and 1.2.0 are one version.
+    while len(numbers) > 1 and numbers[-1] == 0:
+        numbers = numbers[:-1]
+    dev = found.group(2)
+    return (numbers, (0, int(dev)) if dev is not None else (1, 0))
 
 
 def other_demos(cwd: Path) -> list[str]:
@@ -375,10 +384,11 @@ def mark_demo(store, loaded) -> None:
     from datetime import datetime
 
     from onetrace_console.benchmarks import mark_build
+    from onetrace_console.startup_progress import current_stop
     from onetrace_console.verdicts import ensure_all as ensure_verdicts
 
     mark_build(store, [r.name for r in loaded.runs], datetime.now(UTC).isoformat(timespec="seconds"))
-    ensure_verdicts(store)
+    ensure_verdicts(store, stop=current_stop())
 
 
 def prepare_demo(folder: Path, store, config):
@@ -395,12 +405,48 @@ def prepare_demo(folder: Path, store, config):
     return loaded
 
 
+#: The longest path Windows opens with long paths off, its NUL apart (`explain.WINDOWS_PATH`), and the deepest path
+#: the demo writes below its own folder, a temporary file included, measured on a built demo with room to spare
+#: (tests/test_demo_folder_path.py measures it again).
+WINDOWS_PATH = 259
+DEMO_DEEPEST = 120
+TOO_LONG = (
+    "the folder you started it from is {n} characters long, and with Windows' long paths off the demo needs one of "
+    "at most {limit}: the files it writes below it would be over 259 characters. Start it from a shorter folder, such "
+    "as C:\\demo, or turn long paths on (LongPathsEnabled)."
+)
+
+
+def demo_folder_limit() -> int:
+    """The longest folder the demo starts from on Windows with long paths off: what is left of `WINDOWS_PATH` after a
+    separator, the demo's own folder's name, another separator and `DEMO_DEEPEST`."""
+    return WINDOWS_PATH - 1 - len(own_demo_folder()) - 1 - DEMO_DEEPEST
+
+
+def demo_folder_problem(cwd: Path) -> str | None:
+    """Why the demo cannot be built below `cwd`, before anything is: on Windows with long paths off, a folder longer
+    than `demo_folder_limit`. None elsewhere, or where it fits."""
+    import os
+
+    from onetrace_console import explain
+
+    if not explain._on_windows():
+        return None
+    n, limit = len(os.path.abspath(cwd)), demo_folder_limit()
+    if n <= limit or explain.long_paths():
+        return None
+    return TOO_LONG.format(n=n, limit=limit)
+
+
 def demo_folder(cwd: Path) -> Path:
     """Build the demo store into this version's own folder (`own_demo_folder`), or check that the one already there
     is the builder's, byte for byte (its build record). Returns that folder. Any other demo folder in `cwd` is left
-    as it is (`other_demos`)."""
+    as it is (`other_demos`). Refused, nothing written, where the folder is too long for it (`demo_folder_problem`)."""
     from onetrace_console import demo_store
 
+    problem = demo_folder_problem(cwd)
+    if problem is not None:
+        raise LoadRefused(problem)
     target = cwd / own_demo_folder()
     if not target.exists():
         demo_store.build(target)
@@ -489,8 +535,9 @@ def _build_public(
         loaded = builder.deliver(folder, store, config)
         #: Each pipeline's two drift reports, kept now: a public console never runs the command.
         from onetrace_console.drift import ensure_all
+        from onetrace_console.startup_progress import current_stop
 
-        ensure_all(store)
+        ensure_all(store, stop=current_stop())
         #: Each pipeline's benchmark and reference, kept now: a public console never runs the command.
         mark_demo(store, loaded)
         said: list[tuple[str, str | None]] = []
@@ -871,7 +918,6 @@ def _builder(args):
 
 def _public_demo(args) -> int:
     """`demo --public --build <folder>`, or `demo --public` built in a temporary folder and served."""
-    import tempfile
 
     from onetrace_console.config import ENV_VAR
     from onetrace_console.serve import main as serve_main
@@ -912,14 +958,29 @@ def _public_demo(args) -> int:
             file=sys.stderr,
         )
         return 1
-    from onetrace_console.serve import _sigterm_as_interrupt
+    from onetrace_console.demo_stop import StopOnSignal, TempFolder
 
-    #: SIGTERM ends the demo as Ctrl+C does from before its temporary folder exists: a terminate while it builds, or
-    #: between its ready lines and serving, unwinds the `with` and removes the folder (serving arms it again, inside).
-    with _sigterm_as_interrupt(), tempfile.TemporaryDirectory(prefix="onetrace-console-public-demo-") as tmp:
-        folder = Path(tmp) / "demo"
-        ready = build_public(folder, builder=_builder(args))
-        overrides = {"public": True, "store_root": str(folder / "store"), "trust_file": str(folder / "trust.json")}
-        if args.port is not None:
-            overrides["port"] = args.port
-        return serve_main([], overrides=overrides, announce=ready, open_browser=args.open)
+    #: A stop (SIGTERM, Ctrl+C) only sets an event while the demo builds (`demo_stop`): the demo looks at it where its
+    #: temporary folder is held, so the folder is removed whenever the stop came; serving takes stops as it always has.
+    stop, held = StopOnSignal(), TempFolder("onetrace-console-public-demo-")
+    result = 0
+    from onetrace_console.startup_progress import Stopped, stopping
+
+    with stop, held as tmp, stopping(stop.event):
+        if not stop.is_set():
+            folder = tmp / "demo"
+            try:
+                ready = build_public(folder, builder=_builder(args))
+            except Stopped:
+                ready = None
+            if ready is not None and not stop.is_set():
+                overrides = {
+                    "public": True,
+                    "store_root": str(folder / "store"),
+                    "trust_file": str(folder / "trust.json"),
+                }
+                if args.port is not None:
+                    overrides["port"] = args.port
+                with stop.paused():
+                    result = serve_main([], overrides=overrides, announce=ready, open_browser=args.open)
+    return 1 if held.failed else result

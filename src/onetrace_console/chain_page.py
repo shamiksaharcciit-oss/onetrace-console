@@ -23,6 +23,8 @@ FIRST = "names none: the first receipt"
 NOT_HELD = "names {digest}, a receipt this record does not hold"
 NAMES = "names receipt {index} ({stage})"
 NO_ROWS = "The verifier wrote no row for this receipt."
+#: The fold's one line, before how many rows read each result.
+ROWS_SUMMARY = "The verifier's rows for this receipt"
 ROWS_UNREAD = "The check report could not be read, so the verifier's rows can't be shown."
 NOT_A_RECEIPT = "this record holds no readable receipt at this file"
 RECORD = 'Download <a href="{href}" download>this run\'s record</a> to check the chain yourself with onetrace-verify.'
@@ -60,13 +62,20 @@ def _rows_block(file: str, rows: list[dict], rows_read: bool, *, close: bool = F
 
     if not rows_read:
         return f"<p>{'— ' if close else ''}{escape(ROWS_UNREAD)}</p>"
-    lines = [_row_line(r) for r in rows if str(r.get("name", "")).startswith(f"{file}: ")]
+    mine = [r for r in rows if str(r.get("name", "")).startswith(f"{file}: ")]
+    lines = [_row_line(r) for r in mine]
     if not lines:
         return f"<p>{'— ' if close else ''}{escape(NO_ROWS)}</p>"
-    return scroll_region(
-        f'<pre class="term" data-section="verifier-output">{_escape_rows(chr(10).join(lines))}</pre>',
-        "— the close receipt's rows, scroll" if close else "The verifier's rows for this receipt, scroll",
-        "chain-rows",
+    from onetrace_console import page_cards
+
+    return page_cards.fold(
+        "— the close receipt's rows" if close else ROWS_SUMMARY,
+        scroll_region(
+            f'<pre class="term" data-section="verifier-output">{_escape_rows(chr(10).join(lines))}</pre>',
+            "— the close receipt's rows, scroll" if close else "The verifier's rows for this receipt, scroll",
+            "chain-rows",
+        ),
+        kind="chain-rows",
     )
 
 

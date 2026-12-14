@@ -62,7 +62,7 @@ def test_each_step_is_one_mark_in_order_linking_its_row_marked_and_said_as_its_c
     want = {"same": "same", "FIRST DIFFERENCE": "first", "downstream": "downstream", "reconverged": "again"}
     assert [m for _i, m, _l in cells] == [want.get(v, "couldnt") for v in VERDICTS]
     assert cells[17][2] == "Step 18, stage_18: First difference"
-    assert html.unescape(cells[-1][2]) == "Step 40, stage_40: Couldn't check"
+    assert html.unescape(cells[-1][2]) == "Step 40, stage_40: Couldn't compare this step"
     words = " ".join(re.sub(r"<[^>]+>", " ", page).split())
     assert "Step 1" in words and "Step 40" in words
     legend = re.findall(r'<li data-mark="([a-z]+)">', page.split('class="legend"', 1)[1])

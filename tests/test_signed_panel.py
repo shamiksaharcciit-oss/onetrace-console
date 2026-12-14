@@ -148,9 +148,10 @@ def test_the_trail_s_fourth_step_says_the_decision_in_force(built, examined):
     for name in unsealed:
         step = _step_4(pages[name])
         assert "Decide" in _text(step), name
-        assert "Accepted · signed · demo key" in _text(step), name
+        assert "Accepted · demo key" in _text(step), name
         assert f'href="{signed.PAGE}#{signed.SECTION}"' in step, name
-        assert f'<a href="decide">{trail.DECIDE}</a>' in step, name
+        #: The way to decide again is the step's own name.
+        assert f'<span class="trail-name"><a href="decide">{trail.STEPS[3]}</a></span>' in step, name
 
 
 def test_a_record_by_a_key_not_trusted_says_so_and_is_not_in_force(built, examined):
@@ -166,7 +167,7 @@ def test_a_record_by_a_key_not_trusted_says_so_and_is_not_in_force(built, examin
     assert signed.UNTRUSTED.format(key_id=keys.key_id(keys.UNTRUSTED_SEED)) in _text(panel)
     assert signed.NONE_IN_FORCE in _text(panel)
     assert "demo key" not in _text(panel)
-    assert signed.STEP_4_NOT_IN_FORCE.format(n=1) in _text(_step_4(pages[signed.PAGE]))
+    assert signed.STEP_4_NOT_IN_FORCE in _text(_step_4(pages[signed.PAGE]))
 
 
 def test_sabotage_a_record_changed_after_signing_contradicts_its_record(built, examined):
@@ -186,7 +187,7 @@ def test_sabotage_a_record_changed_after_signing_contradicts_its_record(built, e
     assert chips.chip(next(c for c in chips.CHIPS if c.slug == "contradicts")) in panel
     assert "This decision record does not hold when checked: decisions/1.json: signature:" in _text(panel)
     assert signed.NONE_IN_FORCE in _text(panel)
-    assert signed.STEP_4_NOT_IN_FORCE.format(n=1) in _text(_step_4(pages[signed.PAGE]))
+    assert signed.STEP_4_NOT_IN_FORCE in _text(_step_4(pages[signed.PAGE]))
 
 
 def test_a_reversal_is_the_last_decision_in_force(built, examined):
@@ -201,7 +202,7 @@ def test_a_reversal_is_the_last_decision_in_force(built, examined):
     examined(len(reading.made), "records")
     assert [m.state for m in reading.made] == ["in-force", "in-force"]
     assert reading.in_force.n == 2 and reading.in_force.said == "Reversed record 1"
-    assert "Reversed record 1 · signed · demo key" in _text(signed.step_4(built.run, built.store, sealed=False))
+    assert "Reversed record 1 · demo key" in _text(signed.step_4(built.run, built.store, sealed=False))
 
 
 def test_records_the_run_was_received_with_are_read(built, examined):
@@ -254,7 +255,7 @@ def test_the_console_s_own_decision_with_its_own_key_reads_in_force(built, monke
     examined(1, "run page")
     assert 'data-state="in-force"' in panel
     assert "Accepted · by ana · your key · " in _text(panel)
-    assert "Accepted · signed · your key" in _text(_step_4(page))
+    assert "Accepted · your key" in _text(_step_4(page))
 
 
 def test_the_demo_build_s_own_press_reads_in_force(built, examined):
@@ -266,7 +267,7 @@ def test_the_demo_build_s_own_press_reads_in_force(built, examined):
     examined(1, "run page")
     assert made.n == 1
     assert 'data-state="in-force"' in _panel(page)
-    assert "Accepted · signed · demo key" in _text(_step_4(page))
+    assert "Accepted · demo key" in _text(_step_4(page))
 
 
 def test_with_no_record_there_is_no_panel_and_the_step_leads_to_decide(shared_demo, examined):

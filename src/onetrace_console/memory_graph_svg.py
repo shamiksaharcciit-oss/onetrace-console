@@ -59,7 +59,8 @@ WROTE = "then wrote"
 
 
 def _short(run_id: str) -> str:
-    return run_id if len(run_id) <= LABEL_CAP else run_id[: LABEL_CAP - 1] + "…"
+    """A run's name within the cap: its first six characters and its end, where the runs of one pipeline differ."""
+    return run_id if len(run_id) <= LABEL_CAP else run_id[:6] + "…" + run_id[7 - LABEL_CAP :]
 
 
 def figure(

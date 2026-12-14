@@ -55,6 +55,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from onetrace_console import held as holding
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.checks import COULD_NOT_CHECK
 from onetrace_console.ingest import RUN_ID_REUSED
@@ -222,6 +223,34 @@ def _contradicts(run: StoredRun, store: Store) -> list[Incident]:
     ]
 
 
+def _rule_broken(run: StoredRun, store: Store) -> list[Incident]:
+    """One incident per run whose check failed only on rules the run declared, its record intact: the report's own
+    `[FAIL   ]` lines, each of them about the run. Never the same incident as a record that contradicts itself."""
+    if run.check_verdict != "rule_broken" or not run.check_report:
+        return []
+    from onetrace_console.viewer.report import parse
+
+    envelope = load_json_bounded(store.get(run.check_report).decode("utf-8"), "the check report")
+    broken = parse(envelope).broken_rules()
+    if not broken:
+        raise ValueError(
+            f"run {run.run_id} is recorded as breaking a rule but its stored report carries no such "
+            f"[FAIL] row. An incident must quote the report's own field, and there is nothing here to quote."
+        )
+    return [
+        Incident(
+            id=incident_id("I-RULE-BROKEN", run.check_report, "stdout[FAIL]", run.key),
+            rule="I-RULE-BROKEN",
+            subject=run.key,
+            subject_kind="run",
+            source_sha=run.check_report,
+            field_path="stdout[FAIL]",
+            quoted="\n".join(f.line for f in broken),
+            evidence=_evidence_for_run(run),
+        )
+    ]
+
+
 def _flagged(flag_test, rule_id: str, field_name: str):
     """Build a `raise_for` for a rule whose source is one of the store's flags."""
 
@@ -329,6 +358,14 @@ RULES: tuple[Rule, ...] = (
         raise_for=_contradicts,
     ),
     Rule(
+        id="I-RULE-BROKEN",
+        source="the run's stored verifier report (`check_report`)",
+        field="`stdout`, its `[FAIL   ]` rows, each marked in `rows_json` as about the run",
+        condition="the run's recorded verdict is `rule_broken`",
+        words="the record is intact, and the verifier's report carries a failing row about a rule the run declared",
+        raise_for=_rule_broken,
+    ),
+    Rule(
         id="I-RUNID-REUSED",
         source="the run's own record, as the store wrote it",
         field="`flags`, the `run_id reused` entry",
@@ -364,6 +401,11 @@ RULES: tuple[Rule, ...] = (
 
 #: Left out deliberately; see this module's docstring.
 NOT_BUILT: tuple[str, ...] = ("I-DIFF-REGRESSION",)
+
+
+#: The rules a page lists, counts or opens: the table, but for a rule held in this build (`held.RULE_BROKEN`), which
+#: raises nothing and is drawn nowhere. The table itself, and its digest, stay whole.
+SHOWN_RULES: tuple[Rule, ...] = tuple(r for r in RULES if r.id != "I-RULE-BROKEN" or holding.RULE_BROKEN)
 
 
 def rule_table_digest(rules: tuple[Rule, ...] = RULES) -> str:

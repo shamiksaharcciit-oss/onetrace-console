@@ -1,0 +1,706 @@
+{
+ "events": [
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:operator",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "operator.install",
+    "value": "install",
+    "window": "once",
+    "writable_by": [
+     "operator"
+    ]
+   },
+   "event_id": "growth-0001",
+   "framework_graph": "8599ae3d22fc0c3449ace2bf1e429f52aab3d795807c3c22d46bf06f2a27d6ac",
+   "kind": "spawn",
+   "payload": {
+    "edge_id": "e-c7285475851314f2",
+    "installed": "motor-rules",
+    "node_id": "n-6093df3f003d0e53",
+    "node_type": "agent",
+    "parent": "root",
+    "privilege": [
+     "read_claim",
+     "read_policy",
+     "request_documents"
+    ]
+   },
+   "record": {
+    "chain": "genesis",
+    "post_digest": "sha256:8ae07062ac59abf96501e78834ec80880c38db8990b31045aea1c1c518f0f50c",
+    "pre_digest": "sha256:f5492e4eebe45fafd1ef6e972df2188b75cc8cc0d047879154dffe09b9797df3"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-install",
+    "production": "install-workflow",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:operator",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "operator.install",
+    "value": "install",
+    "window": "once",
+    "writable_by": [
+     "operator"
+    ]
+   },
+   "event_id": "growth-0002",
+   "framework_graph": "8599ae3d22fc0c3449ace2bf1e429f52aab3d795807c3c22d46bf06f2a27d6ac",
+   "kind": "promote",
+   "payload": {
+    "ledger_ref": "ledger:install",
+    "node_id": "n-6093df3f003d0e53",
+    "prior_status": "quarantine"
+   },
+   "record": {
+    "chain": "sha256:493a5507adc57a37fdf5b30c7655d1b9963903f7b8702fab5a432eebd6374a47",
+    "post_digest": "sha256:af24a648d52cee38fa4bcf7a138b4bfb6afed63e0b17b915163089e4dc20d63d",
+    "pre_digest": "sha256:8ae07062ac59abf96501e78834ec80880c38db8990b31045aea1c1c518f0f50c"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-promote",
+    "production": "promote-on-evidence",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:operator",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "operator.install",
+    "value": "install",
+    "window": "once",
+    "writable_by": [
+     "operator"
+    ]
+   },
+   "event_id": "growth-0003",
+   "framework_graph": "8599ae3d22fc0c3449ace2bf1e429f52aab3d795807c3c22d46bf06f2a27d6ac",
+   "kind": "route",
+   "payload": {
+    "edge_id": "e-5b61cc6e4f705686",
+    "from": "root",
+    "to": "n-6093df3f003d0e53"
+   },
+   "record": {
+    "chain": "sha256:1fd1a083ff41f1749d1c82b3eb1cd622f85b9262141c12c3b55aa4da65c4f884",
+    "post_digest": "sha256:5c00f65db815b30413ebf45e9076326035c3c9d9e13813319ed0f0db36bc5eed",
+    "pre_digest": "sha256:af24a648d52cee38fa4bcf7a138b4bfb6afed63e0b17b915163089e4dc20d63d"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-install",
+    "production": "install-workflow",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:operator",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "operator.install",
+    "value": "install",
+    "window": "once",
+    "writable_by": [
+     "operator"
+    ]
+   },
+   "event_id": "growth-0004",
+   "framework_graph": "8599ae3d22fc0c3449ace2bf1e429f52aab3d795807c3c22d46bf06f2a27d6ac",
+   "kind": "spawn",
+   "payload": {
+    "edge_id": "e-513b1a0fcd0122c7",
+    "installed": "home-rules",
+    "node_id": "n-3dae199e0c222208",
+    "node_type": "agent",
+    "parent": "root",
+    "privilege": [
+     "read_claim",
+     "read_policy",
+     "request_documents"
+    ]
+   },
+   "record": {
+    "chain": "sha256:f8043e35abf9c95a4eeca7353b7163523c85d91c55aab7132151ee0b236ee650",
+    "post_digest": "sha256:991f27ec1e5c99833e06e3d61a4d8f5a701e6cb854a131eb9f6fc39800f1ffdd",
+    "pre_digest": "sha256:5c00f65db815b30413ebf45e9076326035c3c9d9e13813319ed0f0db36bc5eed"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-install",
+    "production": "install-workflow",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:operator",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "operator.install",
+    "value": "install",
+    "window": "once",
+    "writable_by": [
+     "operator"
+    ]
+   },
+   "event_id": "growth-0005",
+   "framework_graph": "8599ae3d22fc0c3449ace2bf1e429f52aab3d795807c3c22d46bf06f2a27d6ac",
+   "kind": "promote",
+   "payload": {
+    "ledger_ref": "ledger:install",
+    "node_id": "n-3dae199e0c222208",
+    "prior_status": "quarantine"
+   },
+   "record": {
+    "chain": "sha256:cd390e67bbe916f351ae0622ac00bf67cbfe965deb90e8479b2cf15af52eddc1",
+    "post_digest": "sha256:6e284f0283ade3975c90890e61bd0838c314474717df830e41cd798b39e148bd",
+    "pre_digest": "sha256:991f27ec1e5c99833e06e3d61a4d8f5a701e6cb854a131eb9f6fc39800f1ffdd"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-promote",
+    "production": "promote-on-evidence",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:operator",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "operator.install",
+    "value": "install",
+    "window": "once",
+    "writable_by": [
+     "operator"
+    ]
+   },
+   "event_id": "growth-0006",
+   "framework_graph": "8599ae3d22fc0c3449ace2bf1e429f52aab3d795807c3c22d46bf06f2a27d6ac",
+   "kind": "route",
+   "payload": {
+    "edge_id": "e-8ddfba0f8943aecf",
+    "from": "root",
+    "to": "n-3dae199e0c222208"
+   },
+   "record": {
+    "chain": "sha256:345e43538d1e9421eed4e566ecf858a3a9f726879f3f2a3064fa63a702fc4462",
+    "post_digest": "sha256:6af610e09e01c1d0bc6bddb6f0a2df636c0252166bd2890b44e52e73ced4d8d2",
+    "pre_digest": "sha256:6e284f0283ade3975c90890e61bd0838c314474717df830e41cd798b39e148bd"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-install",
+    "production": "install-workflow",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:operator",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "operator.install",
+    "value": "install",
+    "window": "once",
+    "writable_by": [
+     "operator"
+    ]
+   },
+   "event_id": "growth-0007",
+   "framework_graph": "8599ae3d22fc0c3449ace2bf1e429f52aab3d795807c3c22d46bf06f2a27d6ac",
+   "kind": "spawn",
+   "payload": {
+    "edge_id": "e-2ac8a4e583a6061a",
+    "installed": "general-agent",
+    "node_id": "n-4b485dad881c2ffe",
+    "node_type": "agent",
+    "parent": "root",
+    "privilege": [
+     "read_claim",
+     "read_policy",
+     "request_documents"
+    ]
+   },
+   "record": {
+    "chain": "sha256:f920bebf044a981c432905d12d8f3659a697792ca77ee74ed1a0bb7de035bf11",
+    "post_digest": "sha256:9071bef75a6cb7425f9458be41eae1ecd5c17cfddc8d595e6151e110f2ece303",
+    "pre_digest": "sha256:6af610e09e01c1d0bc6bddb6f0a2df636c0252166bd2890b44e52e73ced4d8d2"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-install",
+    "production": "install-workflow",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:operator",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "operator.install",
+    "value": "install",
+    "window": "once",
+    "writable_by": [
+     "operator"
+    ]
+   },
+   "event_id": "growth-0008",
+   "framework_graph": "8599ae3d22fc0c3449ace2bf1e429f52aab3d795807c3c22d46bf06f2a27d6ac",
+   "kind": "promote",
+   "payload": {
+    "ledger_ref": "ledger:install",
+    "node_id": "n-4b485dad881c2ffe",
+    "prior_status": "quarantine"
+   },
+   "record": {
+    "chain": "sha256:98f4312b4316fdb3a3738562b345298558737196a517918d4d953a270b428d22",
+    "post_digest": "sha256:ecc4dd899e6fe6ec4db4bb841c33776c71b0d1f9633cc4127cd06595144600dd",
+    "pre_digest": "sha256:9071bef75a6cb7425f9458be41eae1ecd5c17cfddc8d595e6151e110f2ece303"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-promote",
+    "production": "promote-on-evidence",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:operator",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "operator.install",
+    "value": "install",
+    "window": "once",
+    "writable_by": [
+     "operator"
+    ]
+   },
+   "event_id": "growth-0009",
+   "framework_graph": "8599ae3d22fc0c3449ace2bf1e429f52aab3d795807c3c22d46bf06f2a27d6ac",
+   "kind": "route",
+   "payload": {
+    "edge_id": "e-ebd1b9e3c9c4adf3",
+    "from": "root",
+    "to": "n-4b485dad881c2ffe"
+   },
+   "record": {
+    "chain": "sha256:dae63c423e85c844319120feb0f9faa703b4e520a1f7acb1c15443a43d3bf246",
+    "post_digest": "sha256:459d19bda4ac6996787fea39b1b507ed3189a831da9c8eda09c2950d5295d004",
+    "pre_digest": "sha256:ecc4dd899e6fe6ec4db4bb841c33776c71b0d1f9633cc4127cd06595144600dd"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-install",
+    "production": "install-workflow",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:simulated",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "decision_error_rate.travel",
+    "value": "0.75",
+    "window": "batch:3",
+    "writable_by": [
+     "evaluation-service"
+    ]
+   },
+   "event_id": "growth-0010",
+   "framework_graph": "9d7c3a9933d18220750c31ebf39cbb66b0e7ab830ccdf39bf2c35bab67f4390d",
+   "kind": "spawn",
+   "payload": {
+    "draft": "1 of 3",
+    "drafted_by": "scripted",
+    "edge_id": "e-cedfe303be1aec7f",
+    "exam": "16 of 16",
+    "grounds": "handbook-1",
+    "node_id": "n-7714f614c79d983d",
+    "node_type": "agent.grown",
+    "parent": "root",
+    "privilege": [
+     "read_claim"
+    ],
+    "specialises": "travel",
+    "strategy": "{\"instructions\":\"You decide travel claims by this handbook.\\nTravel claims handbook, version 1.\\nEach travel claim gets exactly one route: approve_fast, request_documents, refer_to_person or decline.\\nDocuments each kind of claim needs: a flight delay needs the boarding pass (boarding_pass). Lost baggage needs a police report (police_report) and receipts (receipts). Medical treatment abroad needs the medical receipts (medical_receipts). A trip cancellation needs receipts (receipts).\\nRules, in order. The first rule that applies decides the claim:\\n1. A claim for more than 2,500 EUR is referred to a person.\\n2. Medical treatment abroad for a condition that existed before the trip is referred to a person.\\n3. A flight delay shorter than 3 hours is declined.\\n4. If any needed document is missing, request the missing documents, naming each one.\\n5. Otherwise, approve fast.\",\"tools\":[\"read_claim\"]}"
+   },
+   "record": {
+    "chain": "sha256:2109384182461136ca7a576166a0f5637cfc5a78610158f67a51f971ee8d2867",
+    "post_digest": "sha256:ddcbe18d9e586dba0f0b5f37124a9b7785d40b665624a414dfeb98bc0c3d3ae6",
+    "pre_digest": "sha256:459d19bda4ac6996787fea39b1b507ed3189a831da9c8eda09c2950d5295d004"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-grow",
+    "production": "add-agent",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:simulated",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "decision_error_rate.travel",
+    "value": "0.50",
+    "window": "batch:4",
+    "writable_by": [
+     "evaluation-service"
+    ]
+   },
+   "event_id": "growth-0011",
+   "framework_graph": "eada5b7a9221bea17c7614e085c09143c03372786261acd5fea02ce9a7a7ad10",
+   "kind": "promote",
+   "payload": {
+    "ledger_ref": "ledger:batch-4",
+    "node_id": "n-7714f614c79d983d",
+    "prior_status": "quarantine"
+   },
+   "record": {
+    "chain": "sha256:475e803674240f110b7db64a9f364a756b25d87421a2e89b9a9d14481ee49051",
+    "post_digest": "sha256:2638e2bfeb6f134176ae04f830b34e0fa915d05793fb3f12ab22bd27343a25e4",
+    "pre_digest": "sha256:ddcbe18d9e586dba0f0b5f37124a9b7785d40b665624a414dfeb98bc0c3d3ae6"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-promote",
+    "production": "promote-on-evidence",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:simulated",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "decision_error_rate.travel",
+    "value": "0.50",
+    "window": "batch:4",
+    "writable_by": [
+     "evaluation-service"
+    ]
+   },
+   "event_id": "growth-0012",
+   "framework_graph": "eada5b7a9221bea17c7614e085c09143c03372786261acd5fea02ce9a7a7ad10",
+   "kind": "route",
+   "payload": {
+    "edge_id": "e-dfad713d6059ea0d",
+    "from": "root",
+    "to": "n-7714f614c79d983d"
+   },
+   "record": {
+    "chain": "sha256:948726f8573b0feac5b835087e971fc3e5c90d618a3a19fb7a22115fe531013b",
+    "post_digest": "sha256:31cb0d7eb1b20f5cc03df57f2c06aef5787156a103d1be38a93e59c4d0f07cb9",
+    "pre_digest": "sha256:2638e2bfeb6f134176ae04f830b34e0fa915d05793fb3f12ab22bd27343a25e4"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-promote",
+    "production": "promote-on-evidence",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "policy:requalify",
+    "tier": "auto",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "exam_pass_rate.travel",
+    "value": "0.75",
+    "window": "batch:5",
+    "writable_by": [
+     "evaluation-service"
+    ]
+   },
+   "event_id": "growth-0013",
+   "framework_graph": "9d7c3a9933d18220750c31ebf39cbb66b0e7ab830ccdf39bf2c35bab67f4390d",
+   "kind": "quarantine",
+   "payload": {
+    "node_id": "n-7714f614c79d983d",
+    "prior_status": "live"
+   },
+   "record": {
+    "chain": "sha256:25e352039929e042f53de3b55c5ce93199afda82d67f9a3e4921205c9931b139",
+    "post_digest": "sha256:159ecddc0be49eb35453c940d24705bd42ce4136c47d7dfe5263093a1fc8002d",
+    "pre_digest": "sha256:31cb0d7eb1b20f5cc03df57f2c06aef5787156a103d1be38a93e59c4d0f07cb9"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-requalify",
+    "production": "requalify-on-new-grounds",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "policy:remove-on-measurement",
+    "tier": "auto",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "decision_error_rate.travel",
+    "value": "1.00",
+    "window": "batch:6",
+    "writable_by": [
+     "evaluation-service"
+    ]
+   },
+   "event_id": "growth-0014",
+   "framework_graph": "8599ae3d22fc0c3449ace2bf1e429f52aab3d795807c3c22d46bf06f2a27d6ac",
+   "kind": "reverse",
+   "payload": {
+    "node_id": "n-7714f614c79d983d",
+    "prior_status": "quarantine"
+   },
+   "record": {
+    "chain": "sha256:e262033f37d64f70adf2376820c0e510478807d3ce9341270418a66d3afbfabb",
+    "post_digest": "sha256:cba85e3da6079b0b2f86a1c7784c5c7f85002f176e8babad1094f3af2b3f9ca5",
+    "pre_digest": "sha256:159ecddc0be49eb35453c940d24705bd42ce4136c47d7dfe5263093a1fc8002d"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-remove",
+    "production": "remove-on-measurement",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:simulated",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "decision_error_rate.travel",
+    "value": "1.00",
+    "window": "batch:6",
+    "writable_by": [
+     "evaluation-service"
+    ]
+   },
+   "event_id": "growth-0015",
+   "framework_graph": "9d7c3a9933d18220750c31ebf39cbb66b0e7ab830ccdf39bf2c35bab67f4390d",
+   "kind": "spawn",
+   "payload": {
+    "draft": "1 of 3",
+    "drafted_by": "scripted",
+    "edge_id": "e-d85006e9cbbcea4f",
+    "exam": "16 of 16",
+    "grounds": "handbook-2",
+    "node_id": "n-0a5129cfdcb70561",
+    "node_type": "agent.grown",
+    "parent": "root",
+    "privilege": [
+     "read_claim"
+    ],
+    "specialises": "travel",
+    "strategy": "{\"instructions\":\"You decide travel claims by this handbook.\\nTravel claims handbook, version 2.\\nEach travel claim gets exactly one route: approve_fast, request_documents, refer_to_person or decline.\\nDocuments each kind of claim needs: a flight delay needs the boarding pass (boarding_pass). Lost baggage needs a police report (police_report) and receipts (receipts). Medical treatment abroad needs the medical receipts (medical_receipts). A trip cancellation needs receipts (receipts).\\nRules, in order. The first rule that applies decides the claim:\\n1. A claim for more than 1,500 EUR is referred to a person.\\n2. Medical treatment abroad for a condition that existed before the trip is referred to a person.\\n3. A flight delay shorter than 3 hours is declined.\\n4. If any needed document is missing, request the missing documents, naming each one.\\n5. Otherwise, approve fast.\",\"tools\":[\"read_claim\"]}"
+   },
+   "record": {
+    "chain": "sha256:68f186a63425a4e75cdbb705274edb64e97006a28bd53ffdc16680ef16191c0a",
+    "post_digest": "sha256:2158fb27c8e554bb28bc228671016fbb653a159b9b5c4b0176c91e44b7e3ceb4",
+    "pre_digest": "sha256:cba85e3da6079b0b2f86a1c7784c5c7f85002f176e8babad1094f3af2b3f9ca5"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-grow",
+    "production": "add-agent",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:simulated",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "decision_error_rate.travel",
+    "value": "0.50",
+    "window": "batch:7",
+    "writable_by": [
+     "evaluation-service"
+    ]
+   },
+   "event_id": "growth-0016",
+   "framework_graph": "eada5b7a9221bea17c7614e085c09143c03372786261acd5fea02ce9a7a7ad10",
+   "kind": "promote",
+   "payload": {
+    "ledger_ref": "ledger:batch-7",
+    "node_id": "n-0a5129cfdcb70561",
+    "prior_status": "quarantine"
+   },
+   "record": {
+    "chain": "sha256:3d2b5a4cc83b0260485f312d6cd70f52b01abb361f1e8d224e570982d2857fa2",
+    "post_digest": "sha256:c55d48df94f079f43169f5d738cdc00cd1cbe08894a7471bd41609e1139bcf97",
+    "pre_digest": "sha256:2158fb27c8e554bb28bc228671016fbb653a159b9b5c4b0176c91e44b7e3ceb4"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-promote",
+    "production": "promote-on-evidence",
+    "version": "1"
+   }
+  },
+  {
+   "approval": {
+    "predicate": {
+     "id": "P-confirm",
+     "version": "3"
+    },
+    "ratifier": "principal:simulated",
+    "tier": "confirm",
+    "verdict": "permit"
+   },
+   "condition": {
+    "instrument": "decision_error_rate.travel",
+    "value": "0.50",
+    "window": "batch:7",
+    "writable_by": [
+     "evaluation-service"
+    ]
+   },
+   "event_id": "growth-0017",
+   "framework_graph": "eada5b7a9221bea17c7614e085c09143c03372786261acd5fea02ce9a7a7ad10",
+   "kind": "route",
+   "payload": {
+    "edge_id": "e-f15ad2f3423b79e2",
+    "from": "root",
+    "to": "n-0a5129cfdcb70561"
+   },
+   "record": {
+    "chain": "sha256:c015a7413db7650fdedace4f20ea4f972893da42df91469568e4f28972d8fe2b",
+    "post_digest": "sha256:f0872fcdba58859b9d59c2639dde88015a16eeea1e4346352ffc06c76c00f249",
+    "pre_digest": "sha256:c55d48df94f079f43169f5d738cdc00cd1cbe08894a7471bd41609e1139bcf97"
+   },
+   "requester": "root",
+   "rule": {
+    "composition_check": "C0",
+    "id": "R-promote",
+    "production": "promote-on-evidence",
+    "version": "1"
+   }
+  }
+ ]
+}

@@ -64,7 +64,7 @@ def _steps_by_name(run, store) -> list[dict]:
 def _receipt_state(run, store) -> str:
     from onetrace_console import records
 
-    return "verified" if records.state(run, store) == records.YES else "not verified"
+    return "verified" if records.state(run, store) in (records.YES, records.RULE_BROKEN) else "not verified"
 
 
 def _href(run, step: dict, fragment: str) -> str:

@@ -32,6 +32,7 @@ import json
 import re
 from collections import Counter
 from datetime import UTC
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -434,6 +435,18 @@ for _page, _kinds in _RAN_AS_APPROVED_PAGES.items():
 #: Before 0.2.0, the Overview's evidence gains
 #: its anchoring rung, reading its placeholder; nothing on the page is gone or reworded.
 _A1 = "the Overview's anchoring rung, item 8's placeholder until 0.2.0"
+#: The anchor that would be added, named for what it is (console 1.2): "can be checked against a timestamp anchor held
+#: outside this console", where it read "checkable against an independent anchor". The same sentence on each answer page.
+_ANCHOR_WORDING = "the anchor named for what it is, a timestamp held outside this console"
+for _page in ("run[forged]/answer.html", "run[held-a]/answer.html", "run[held-b]/answer.html", "run[r11]/answer.html"):
+    EXPLAINED.setdefault(_page, {}).setdefault("gone", {})[
+        "Anchored, it would read: this record existed by a stated date and hasn't changed since \u2014 checkable "
+        "against an independent anchor."
+    ] = _ANCHOR_WORDING
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {})[
+        "Anchored, it would read: this record existed by a stated date and hasn't changed since \u2014 it can be "
+        "checked against a timestamp anchor held outside this console."
+    ] = _ANCHOR_WORDING
 EXPLAINED.setdefault("home.html + counts.html", {}).setdefault("new", {}).update(
     dict.fromkeys(["Committed by a known time", "not available until onetrace 0.2.0"], _A1)
 )
@@ -1793,6 +1806,7 @@ NEW_PAGES: dict[str, str] = {
     "run[held-a]/receipt.html": "the run receipt page",
     "run[held-b]/receipt.html": "the run receipt page",
     "run[r11]/receipt.html": "the run receipt page",
+    "executions-partly-checked.html": "the runs the partly-checked count counted",
 }
 
 #: The Overview's cards in 0.1.1's look: a one-line subtitle, the page's rule folded under "How
@@ -3429,6 +3443,20 @@ for _run in ("forged", "held-a", "held-b", "preview", "r11"):
     ] = _RUN_TABS
 
 
+#: A run's head says which verifier checked it, and when, after the time the console received it (`run_head._checked`).
+_CHECKED_BY = "the run's head names the verifier its stored check names, and when it ran"
+for _page in EXPLAINED.values():
+    _new = _page.get("new", {})
+    for _block in [b for b in _new if b.endswith("received by this console <time>")]:
+        del _new[_block]
+        _new[f"{_block} · checked by onetrace-verify {version('onetrace-verify')} <time>"] = _CHECKED_BY
+#: The preview run's line was in the baseline as it stood, so no block above gave it.
+EXPLAINED["run[preview]/case.html + run[preview]/proof.html"]["new"][
+    "recorded in the format stage-receipt-chain/0.0-preview · ran <time> · received by this console <time> · checked by "
+    f"onetrace-verify {version('onetrace-verify')} <time>"
+] = _CHECKED_BY
+
+
 @pytest.fixture(scope="module")
 def now(tmp_path_factory, explain_command):
     """The pages as they read with onetrace-explain installed beside the console and no model configured for it,
@@ -3951,6 +3979,25 @@ _CONFIG_SECTION_PAGES: dict[str, dict[str, list[str]]] = {
 for _page, _kinds in _CONFIG_SECTION_PAGES.items():
     for _kind, _texts in _kinds.items():
         EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _CONFIG_SECTION))
+
+
+#: Rung 1's state "Partly checked" (console 1.2): the check held for every part this console's verifier checks, and the
+#: record holds parts it doesn't. Home and All counts count it beside the other states, with its own list.
+_PARTLY_CHECKED = "rung 1's state Partly checked, counted beside the others (console 1.2)"
+_PARTLY_CHECKED_PAGES = {
+    "home.html + counts.html": {
+        "new": [
+            "0 of 4 in the other states: couldn't check, partly checked, no verdict recorded",
+            "0 runs of 4 — whose records were partly checked",
+            "1 of 4 · 1 not checked (held without its output files required) · 0 partly checked · 0 couldn't check · "
+            "2 contradict their record · 0 no verdict recorded",
+            "Partly checked",
+        ]
+    },
+}
+for _page, _kinds in _PARTLY_CHECKED_PAGES.items():
+    for _kind, _texts in _kinds.items():
+        EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _PARTLY_CHECKED))
 
 
 def test_no_page_is_lost_and_every_new_page_is_declared(now, before, examined):
@@ -4994,3 +5041,38 @@ for _page in _TRAIL_10_PAGES:
     EXPLAINED.setdefault(_page, {}).setdefault("new", {})["4 Decide A signed decision Decide what happens next"] = (
         _DECIDE_STEP
     )
+
+#: 1.2, a run that broke a rule, its record intact: a state, a chip and an incident's rule of their own, at 0 on these
+#: pages, whose runs broke none. Measured, not typed.
+_RULE_BROKEN_12 = "a run that broke a rule, its record intact: its own state and incident rule (console 1.2)"
+NEW_PAGES.update(
+    {
+        "executions-rule-broken.html": "the runs the count of runs that broke a rule opens",
+        "incidents-i-rule-broken.html": "the incidents of runs that broke a rule, their record intact",
+    }
+)
+for _page, _texts in {
+    "home.html + counts.html": [
+        "0 of 4",
+        "0 of 4 in the other states: broke a rule, couldn't check, no verdict recorded",
+        "0 runs of 4 — runs raising I-RULE-BROKEN",
+        "0 runs of 4 — whose record is intact, and that broke a rule",
+        "Order: contradicts itself, then rule broken, then couldn't check, then not checked, then no verdict recorded, "
+        "then a declared stage missing, then last attempt failed, then stopped at a step, then changed vs baseline; "
+        "newest first within each.",
+        "Rule broken",
+    ],
+    "incidents.html": [
+        "I-RULE-BROKEN · The record is intact, and the verifier's report carries a failing row about a rule the run "
+        "declared 0 of 4",
+    ],
+}.items():
+    EXPLAINED.setdefault(_page, {}).setdefault("new", {}).update(dict.fromkeys(_texts, _RULE_BROKEN_12))
+
+#: 1.1.1, the look: each page's layout, with what it moved, folded or shortened. Every difference with its item's reason,
+#: in a file of its own: {reason: {page: {"new" or "gone": [blocks]}}}. Measured, not typed.
+LOOK_111 = json.loads((BASELINE.parent / "look_111.json").read_text(encoding="utf-8"))
+for _why, _pages in LOOK_111.items():
+    for _page, _kinds in _pages.items():
+        for _kind, _texts in _kinds.items():
+            EXPLAINED.setdefault(_page, {}).setdefault(_kind, {}).update(dict.fromkeys(_texts, _why))

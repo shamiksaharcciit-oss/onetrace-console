@@ -42,6 +42,7 @@ POST = {
     "/forwarding/setup": (A, A),
     "/noise": (A, A),
     "/decide": (A, A),
+    "/check-again": (A, A),
     "/follow-up": (V, I),
 }
 #: The pages that need more than viewer with Entra ID: rendered path -> role.

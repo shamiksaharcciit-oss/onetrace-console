@@ -34,6 +34,7 @@ cannot find words to quote, it **raises** rather than inventing any.
 | id | source | field | condition | words shown |
 |---|---|---|---|---|
 | `I-CONTRADICTS` | the run's stored verifier report (`check_report`) | `stdout`, its `[FAIL   ]` rows, or all of it where the rows cannot be read line by line | the run's recorded verdict is `contradicts` | the verifier's report carries a failing row |
+| `I-RULE-BROKEN` | the run's stored verifier report (`check_report`) | `stdout`, its `[FAIL   ]` rows, each marked in `rows_json` as about the run | the run's recorded verdict is `rule_broken` | the record is intact, and the verifier's report carries a failing row about a rule the run declared |
 | `I-RUNID-REUSED` | the run's own record, as the store wrote it | `flags`, the `run_id reused` entry | the store flagged `'run_id reused'` at ingest | two chains arrived under one run name |
 | `I-HEADER-DISAGREES` | the run's own record, as the store wrote it | `flags`, the header entry | the store flagged that a delivery header disagrees with the manifest | the delivery's header contradicted its own manifest |
 | `I-COULD-NOT-CHECK` | the check runner's record on the run | `check_note` and `topology_note` | the runner recorded a check it did not run, with a stated reason | a check was not run, and the record says why |
@@ -46,6 +47,10 @@ report carries, joined and unedited — *"listing each contradicting node or rec
 names it"*. A run recorded as contradicting whose report holds no failing row is a disagreement
 inside the stored data: the derivation **raises**, because there is nothing to quote and an
 incident that summarised the situation in its own words would be the console forming a view.
+
+**`I-RULE-BROKEN`** raises one incident per run, and quotes every `[FAIL   ]` row of its stored report, each of which the
+verifier marks as about the run and not about its record. A run with any failing row about its record, or with a row that
+does not say, raises `I-CONTRADICTS` instead, never both.
 
 **`I-RUNID-REUSED`** and **`I-HEADER-DISAGREES`** read the store's own flags, recorded at
 ingest. Their quoted text is the flag exactly as the store wrote it. Each matches only its own
@@ -80,7 +85,7 @@ the same): without it, two such runs that contradict their records would share o
 
 **The source sha differs by rule, deliberately.**
 
-- `I-CONTRADICTS`, and the `check_note` half of `I-COULD-NOT-CHECK`, use the **stored check
+- `I-CONTRADICTS`, `I-RULE-BROKEN` and the `check_note` half of `I-COULD-NOT-CHECK` use the **stored check
   report's object key**, which is the sha of the report itself.
 - `I-RUNID-REUSED`, `I-HEADER-DISAGREES`, `I-HEAD-SHARED` and the `topology_note` half use the run's
   **`MANIFEST.json` object key**. Those sources are the store's flags and the runner's note —

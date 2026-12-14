@@ -9,7 +9,8 @@ Where they are drawn:
 - a comparison: each run's totals side by side, composing no verdict on them.
 
 The rules:
-- a value onetrace marks `not observed` reads "not recorded", never 0, and a total says how many calls recorded none;
+- a value onetrace marks `not observed` reads "not observed", one the record does not hold "not recorded", neither ever
+  0; a total says how many calls gave none, and is "not observed" where every call says so;
 - cost is drawn only where a record holds `cost` (`{value, currency}`), summed only within one currency, never across
   currencies, never from a price table; where no record in a view holds one, the cost reads "not recorded", with one
   line on why;
@@ -22,11 +23,13 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from onetrace_console import chips
 from onetrace_console.step_kinds import _fail_block, failed, holds_members, prose
 from onetrace_console.words import escape
 
 HEADING = "Tokens and cost"
 NOT_RECORDED = "not recorded"
+NOT_OBSERVED = chips.NOT_OBSERVED
 #: Why a view with no cost says so: what onetrace records of cost (`docs/format.md`).
 NO_COST = "onetrace records cost only where the provider reports it, and no record here holds one."
 #: onetrace 0.8's `docs/format.md`, "What it does not show", on usage and cost.
@@ -42,13 +45,17 @@ NOT_INDEXED = "not indexed for tokens: the run index these pages were drawn with
 
 
 def _observed(v) -> str | None:
-    """The value of an `observed` member, as written; None where onetrace marks it otherwise (`not observed`)."""
+    """The value of an `observed` member, as written; `NOT_OBSERVED` where the record says so; None where it holds none."""
+    if isinstance(v, dict) and v.get("status") == NOT_OBSERVED:
+        return NOT_OBSERVED
     if isinstance(v, dict) and v.get("status") == "observed" and isinstance(v.get("value"), (str, dict)):
         return v["value"] if isinstance(v["value"], str) else None
     return None
 
 
-def _cost(v) -> tuple[str, str] | None:
+def _cost(v) -> tuple[str, str] | str | None:
+    if isinstance(v, dict) and v.get("status") == NOT_OBSERVED:
+        return NOT_OBSERVED
     if isinstance(v, dict) and v.get("status") == "observed" and isinstance(v.get("value"), dict):
         value, currency = v["value"].get("value"), v["value"].get("currency")
         if isinstance(value, str) and isinstance(currency, str):
@@ -57,8 +64,8 @@ def _cost(v) -> tuple[str, str] | None:
 
 
 def entries(receipt: dict) -> list[dict]:
-    """A step's usage entries, as the index keeps them: the record's name, each token count as written or None where
-    not observed, and the cost as (value, currency) or None."""
+    """A step's usage entries, as the index keeps them: the record's name, each token count as written, and the cost as
+    (value, currency); each of them `NOT_OBSERVED` where the record says so, and None where it holds none."""
     out = []
     for e in receipt.get("model_usage") or [] if isinstance(receipt.get("model_usage"), list) else []:
         if not isinstance(e, dict) or not isinstance(e.get("record"), str):
@@ -67,7 +74,7 @@ def entries(receipt: dict) -> list[dict]:
             {
                 "record": e["record"],
                 **{k: _observed(e.get(k)) for k, _ in TOKENS},
-                "cost": list(c) if (c := _cost(e.get("cost"))) else None,
+                "cost": list(c) if isinstance(c := _cost(e.get("cost")), tuple) else c,
             }
         )
     return out
@@ -81,6 +88,11 @@ def usable(receipt: dict, receipt_file: str, rows: list[dict]) -> tuple[list[dic
     return ([] if fails else entries(receipt)), fails
 
 
+def _shown(value: str) -> str:
+    """A count, a cost or a word for none, as a page shows it: "not observed" as the glossary's chip."""
+    return chips.not_observed(value) or escape(value)
+
+
 def _dec(text: str) -> Decimal | None:
     try:
         return Decimal(text)
@@ -89,20 +101,24 @@ def _dec(text: str) -> Decimal | None:
 
 
 def _total(values: list[str | None]) -> str:
-    """A sum of the recorded counts, said with how many recorded none; "not recorded" where none did."""
+    """A sum of the recorded counts, said with how many recorded none; where none did, "not observed" if every call's
+    record says so, else "not recorded"."""
     got = [d for v in values if v is not None and (d := _dec(v)) is not None]
     missing = len(values) - len(got)
     if not got:
-        return NOT_RECORDED
+        return NOT_OBSERVED if values and all(v == NOT_OBSERVED for v in values) else NOT_RECORDED
     said = str(sum(got, Decimal(0)))
     return said + (f" ({UNRECORDED.format(n=missing, s='' if missing == 1 else 's')})" if missing else "")
 
 
 def _costs(costs: list) -> str:
-    """Cost summed within each currency, each currency on its own; "" where none is recorded."""
+    """Cost summed within each currency, each currency on its own; where there is none, `NOT_OBSERVED` if every call's
+    record says so, else ""."""
+    if costs and all(c == NOT_OBSERVED for c in costs):
+        return NOT_OBSERVED
     by: dict[str, Decimal] = {}
     for c in costs:
-        if c and (d := _dec(c[0])) is not None:
+        if isinstance(c, (list, tuple)) and (d := _dec(c[0])) is not None:
             by[c[1]] = by.get(c[1], Decimal(0)) + d
     return "; ".join(f"{v} {cur}" for cur, v in sorted(by.items()))
 
@@ -121,14 +137,14 @@ def totals(by_model: dict[str, list[dict]]) -> list[dict]:
 
 
 def _cell(text: str) -> str:
-    return f'<td><span class="mono" data-words="record">{escape(text)}</span></td>'
+    return f'<td><span class="mono" data-words="record">{_shown(text)}</span></td>'
 
 
 def table(rows_: list[dict], label: str) -> str:
-    """The totals as a table; where no model's cost is recorded, its column reads "not recorded", with the line."""
+    """The totals as a table; where no model's cost is recorded, its column says so, with the line on why."""
     from onetrace_console.words import scroll_region
 
-    any_cost = any(r["cost"] for r in rows_)
+    any_cost = any(r["cost"] not in ("", NOT_OBSERVED) for r in rows_)
     head = "".join(f'<th scope="col">{escape(c)}</th>' for c in COLUMNS)
     body = "".join(
         "<tr>"
@@ -176,13 +192,14 @@ def step_section(receipt: dict, receipt_file: str, rows: list[dict], read_file) 
     models = models_of(receipt, receipt_file, read_file) if read_file is not None else {}
     items = []
     for e in got:
-        said = " · ".join(f"{label}: {e[k] if e[k] is not None else NOT_RECORDED}" for k, label in TOKENS)
-        cost = f"{e['cost'][0]} {e['cost'][1]}" if e["cost"] else NOT_RECORDED
+        said = " · ".join(f"{label}: {_shown(e[k] if e[k] is not None else NOT_RECORDED)}" for k, label in TOKENS)
+        cost = e["cost"] or NOT_RECORDED
+        cost = cost if isinstance(cost, str) else f"{cost[0]} {cost[1]}"
         items.append(
             f'<li data-usage-record="{escape(e["record"], quote=True)}">'
             f'<span class="mono" data-words="record">{escape(e["record"])}</span>, model '
             f'<span class="mono" data-words="record">{escape(models.get(e["record"], NOT_RECORDED))}</span>: '
-            f'<span data-words="record">{escape(said)} · Cost: {escape(cost)}</span></li>'
+            f'<span data-words="record">{said} · Cost: {_shown(cost)}</span></li>'
         )
     return _section("usage", f'<ul class="plain">{"".join(items)}</ul>')
 

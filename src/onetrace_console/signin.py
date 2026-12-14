@@ -4,6 +4,9 @@ together, kept separate so each is testable without a live server. Standard libr
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import re
 import secrets
 import ssl
 from html import escape
@@ -134,7 +137,15 @@ def clear_cookie_header(name: str, *, secure: bool) -> str:
     return "; ".join(parts)
 
 
-def new_csrf_form_token() -> str:
+#: The form tokens' key where the console has none beside its accounts: good for this process only.
+_PROCESS_KEY = secrets.token_bytes(32)
+
+
+def _form_tag(key: bytes, nonce: str) -> str:
+    return hmac.new(key, f"signin-form\n{nonce}".encode("utf-8", "replace"), hashlib.sha256).hexdigest()
+
+
+def new_csrf_form_token(key: bytes | None = None) -> str:
     """A pre-auth CSRF token for the sign-in FORM itself -- there is no session yet to
     hang a synchronizer token off, so this is the double-submit-cookie pattern: the
     same value goes into a cookie and a hidden form field; `POST /signin` checks they
@@ -143,8 +154,34 @@ def new_csrf_form_token() -> str:
     it never needs JS access at all -- kept non-HttpOnly only because the cookie and
     the rendered field must demonstrably be independent channels for the check to
     mean anything).
+
+    `nonce.tag`: 32 random bytes, and their HMAC-SHA256 under `key`, by which the console knows its own.
     """
-    return secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
+    return f"{nonce}.{_form_tag(key or _PROCESS_KEY, nonce)}"
+
+
+def made_here(key: bytes | None, value: str | None) -> bool:
+    """Whether `value` is a form token made under `key`: not malformed, altered, another console's or a session's."""
+    nonce, dot, tag = (value or "").partition(".")
+    return bool(nonce and dot) and hmac.compare_digest(
+        tag.encode("utf-8", "replace"), _form_tag(key or _PROCESS_KEY, nonce).encode("ascii")
+    )
+
+
+def form_token(held: str | None, session_token: str | None, key: bytes | None) -> str:
+    """The token a sign-in form is shown with: the open session's own; else the one the browser already holds, where
+    this console made it for a form; else a new one. A browser has one CSRF cookie for every tab, and loads pages nobody
+    asked for: a new token at each load would put every form already shown out of date. Signing in still gives the
+    session a token of its own. `key` is the one beside the accounts, which replicas share."""
+    if session_token:
+        return session_token
+    return held if held and made_here(key, held) else new_csrf_form_token(key)
+
+
+#: The icons a browser asks for unprompted, where a page names none or a phone keeps a shortcut. The console has none at
+#: these addresses, and says so: the way to the sign-in page would be followed, for an icon.
+ICON_PATH = re.compile(r"/favicon\.ico|/apple-touch-icon(-\d+x\d+)?(-precomposed)?\.png")
 
 
 def render_signin_page(*, csrf_token: str, error: str | None = None) -> str:
@@ -196,7 +233,8 @@ def _frame(title: str, body: str) -> str:
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)}</title>
-{THEME_HEAD_SCRIPT}<link rel="stylesheet" href="{STYLESHEET}"></head>
+{THEME_HEAD_SCRIPT}<link rel="stylesheet" href="{STYLESHEET}">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"></head>
 <body>
 <div class="shell"><main><div class="cp">
 <header data-frame><div class="brand">onetrace</div></header>

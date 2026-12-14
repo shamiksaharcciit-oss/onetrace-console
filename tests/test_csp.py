@@ -56,8 +56,10 @@ def policy_problems(policy: str, *, local: bool) -> list[str]:
     from onetrace_console.benchmark_script import BENCHMARK_SCRIPT
     from onetrace_console.busy_script import BUSY_SCRIPT
     from onetrace_console.compare_script import COMPARE_SCRIPT
+    from onetrace_console.compare_with_script import COMPARE_WITH_SCRIPT
     from onetrace_console.expectations_script import EXPECTATIONS_SCRIPT
     from onetrace_console.explain_script import EXPLAIN_SCRIPT
+    from onetrace_console.notice_script import NOTICE_SCRIPT
     from onetrace_console.run_lock_script import LOAD_NOT_CLOSED_SCRIPT
     from onetrace_console.token_script import TOKEN_SCRIPT
 
@@ -70,10 +72,12 @@ def policy_problems(policy: str, *, local: bool) -> list[str]:
             (
                 EXPLAIN_SCRIPT,
                 COMPARE_SCRIPT,
+                COMPARE_WITH_SCRIPT,
                 BENCHMARK_SCRIPT,
                 EXPECTATIONS_SCRIPT,
                 TOKEN_SCRIPT,
                 LOAD_NOT_CLOSED_SCRIPT,
+                NOTICE_SCRIPT,
                 BUSY_SCRIPT,
             )
             if local

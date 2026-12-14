@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from urllib.parse import quote
 
-from onetrace_console import chips
+from onetrace_console import chips, install_from
 from onetrace_console.words import escape, hidden_header
 
 PATH = "neighbours/setup"
@@ -20,8 +20,8 @@ TITLE = "Neighbours by input"
 INTRO = (
     "Neighbours suggest earlier runs of the same configuration whose kept inputs are near this run's, "
     "and, on a comparison of two of them, the step where they part in meaning. An embedding model reads "
-    "the kept inputs and kept outputs to say how near they are. It is optional and off until you turn "
-    "it on here."
+    "the kept inputs and kept outputs to say how near they are, on this machine. It is on by default on "
+    "a local console, and you can turn it off here."
 )
 WHAT_IS_READ = (
     "Only kept inputs, and the kept outputs of a run that keeps inputs, are embedded: never a "
@@ -37,11 +37,11 @@ ENDPOINT = (
     "then sent to it; no key is sent, and what it does not say of itself is recorded as not observed."
 )
 RECORDED = "Each embedding batch is recorded as a onetrace run of its own, with a model-call record per text."
-LABEL = "suggested by an embedding model you turned on; the comparison itself is exact"
+LABEL = "suggested by the embedding model neighbours runs; the comparison itself is exact"
 LADDER_TITLE = "Nearness ladder: the embedder's view"
 LADDER_LABEL = (
-    "Per step, how near the two runs' kept inputs and kept outputs are, as an embedding model you "
-    "turned on reads them. 1.00 by the record where the digests are equal: nothing is embedded "
+    "Per step, how near the two runs' kept inputs and kept outputs are, as the embedding model "
+    "neighbours runs reads them. 1.00 by the record where the digests are equal: nothing is embedded "
     "there. The exact ladder, the short answer and every verdict are unchanged."
 )
 LADDER_COLUMNS = ("Step", "Input nearness", "Output nearness", "Drop", "Exact difference at this step")
@@ -57,8 +57,22 @@ NEAR_ONE = "≥ 0.9995, digests differ"
 KEPT_NOTHING = "This run kept no input, so it has no neighbours."
 NONE_NEAR = "No other run of this configuration kept the same inputs."
 OFF = "Neighbours by input are off."
+#: On by default (1.2): when the model is fetched, how large it is, and what happens without a network.
+BY_DEFAULT = (
+    "On by default on a console on this machine (one listening on 127.0.0.1): when it first starts, it fetches the "
+    "default model, {model}, about {size} MB, once "
+    "from huggingface.co, each file checked by its sha256; then kept inputs and kept outputs are embedded on this "
+    "machine, and nothing is sent anywhere. Until the files are here, neighbours shows nothing. Without a network "
+    "the fetch fails, this page says why, and it is tried again the next time the console starts; the rest of the "
+    "console works as it does. Turn it off below, and it stays off. A console others reach turns it on only when its "
+    "operator does."
+)
+NOT_FETCHED = "The default model could not be fetched: {why}. It is tried again the next time the console starts."
+
 TURN_ON = "Turn them on"
 ON_WITH = "Neighbours are on, with {who}."
+#: Each local model's files together, in MB as fetched (model.onnx is most of it).
+SIZE_MB = {"all-MiniLM-L6-v2": 90, "bge-small-en-v1.5": 133}
 TURN_OFF = "Turn neighbours off"
 CONFIRM = "Confirm and turn on"
 CHOOSE = "Continue"
@@ -263,6 +277,7 @@ def setup_page(store, *, query: dict | None = None, said: str = "", csrf: str | 
     parts = [
         f"<h1>{escape(TITLE)}</h1>",
         f"<p>{escape(INTRO)}</p>",
+        f'<p data-neighbours="by-default">{escape(BY_DEFAULT.format(model=MODELS[DEFAULT].repo, size=SIZE_MB[DEFAULT]))}</p>',
         f"<p>{escape(WHAT_IS_READ)}</p>",
         f"<p>{escape(RECORDED)}</p>",
         '<section data-section="non-claims"><h2>What this is not</h2><ul>'
@@ -280,7 +295,12 @@ def setup_page(store, *, query: dict | None = None, said: str = "", csrf: str | 
             f'<p class="note">{escape(FETCHING_NOTE.format(s=fetching.REFRESH_SECONDS))}</p></section>'
         )
     elif fetch is not None and fetch.refused:
-        parts.append(f'<p data-neighbours="refused" role="alert">{escape("Not turned on: " + fetch.refused)}</p>')
+        said_by_default = fetch.model == DEFAULT and not settings.chosen(store)
+        parts.append(
+            '<p data-neighbours="refused" role="alert">'
+            + escape(NOT_FETCHED.format(why=fetch.refused) if said_by_default else "Not turned on: " + fetch.refused)
+            + "</p>"
+        )
     if setting is not None:
         e = setting["embedder"]
         who = (
@@ -345,9 +365,11 @@ def document(store, **kw) -> str:
     return html
 
 
-MISSING = "The neighbours extra is not installed in the Python this console runs from."
+MISSING = (
+    "Neighbours by input comes with the console, but its packages are missing from the Python this console runs from."
+)
 MISSING_PYTHON = "This console runs from:"
-MISSING_INSTALL = "Install the extra into that Python, then start the console again:"
+MISSING_INSTALL = "Install the console into that Python again, then start it again:"
 
 
 #: Where Windows' shells need the Python quoted, each takes its own line (PowerShell runs a quoted program
@@ -356,8 +378,9 @@ IN_CMD = "In Command Prompt:"
 IN_POWERSHELL = "In PowerShell:"
 
 
-#: What the neighbours page installs; the Set up Explain page names its own (`explain_setup.KEYRING_EXTRA`).
-EXTRA = '"onetrace-console[neighbours]"'
+#: What the neighbours page installs again, from where the console came (`install_from`); the Set up Explain page
+#: names its own (`explain_setup.KEYRING_EXTRA`).
+EXTRA = install_from.requirement()
 
 
 def install_line(package: str = EXTRA) -> str:
@@ -426,7 +449,7 @@ def missing_page() -> str:
         f'<p data-neighbours="extra-missing">{escape(MISSING)}</p>'
         f'<p>{escape(MISSING_PYTHON)} <code data-neighbours="python">{verbatim(sys.executable or "(not known)")}</code></p>'
         f"<p>{escape(MISSING_INSTALL)}</p>"
-        f'<pre><code data-neighbours="install">pip install "onetrace-console[neighbours]"</code></pre>'
+        f'<pre><code data-neighbours="install">{verbatim(f"pip install {EXTRA}")}</code></pre>'
         + _install_named(verbatim)
         + "</section>"
     )

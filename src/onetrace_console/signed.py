@@ -38,8 +38,8 @@ NOT_CHECKED = "Its signature couldn't be checked here: {detail}."
 IN_FORCE = "In force: {said} (record {n})."
 NONE_IN_FORCE = "No decision on this run is in force here."
 #: The trail's fourth step, on a page that isn't sealed where the run has a record: the decision in force, or that none is.
-STEP_4 = "{said} · signed · {key}"
-STEP_4_NOT_IN_FORCE = "No decision in force: {n} record(s), none by a key trusted here"
+STEP_4 = "{said} · {key}"
+STEP_4_NOT_IN_FORCE = "No decision in force"
 #: The label the demo's key is shown by, as a decider.
 DEMO_KEY = "demo key"
 
@@ -237,9 +237,5 @@ def step_4(run, store, *, sealed: bool) -> str:
     if reading is None:
         return go
     made = reading.in_force
-    said = (
-        STEP_4.format(said=made.said, key=made.key)
-        if made is not None
-        else STEP_4_NOT_IN_FORCE.format(n=len(reading.made))
-    )
-    return f'<a href="{PAGE}#{SECTION}">{escape(said)}</a> · {go}'
+    said = STEP_4.format(said=made.said, key=made.key) if made is not None else STEP_4_NOT_IN_FORCE
+    return f'<a href="{PAGE}#{SECTION}">{escape(said)}</a>'

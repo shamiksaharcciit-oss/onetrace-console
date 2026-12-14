@@ -14,7 +14,8 @@ def test_not_compared_starts_as_a_sentence(shared_demo, examined):
     said = [
         m.group(1)
         for p in pages
-        for m in re.finditer(r'<span data-what-changed="not-held">([^<]*)</span>', p.read_text(encoding="utf-8"))
+        #: The card's line where its run is not compared (on the rule line itself).
+        for m in re.finditer(r'<p data-what-changed="rule"[^>]*>(Not compared[^<]*)', p.read_text(encoding="utf-8"))
     ]
     examined(len(said), "not-compared lines")
     assert said, "no run page says it: the demo changed, and this test reads nothing"

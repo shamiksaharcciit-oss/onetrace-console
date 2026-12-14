@@ -305,13 +305,13 @@ def wanted_section(groups: dict, *, example: frozenset, decodes: bool) -> str:
 
 
 def page_body(store, store_dir, *, named: tuple) -> str:
-    """The Tokenizers page: the steps that ask for one, then the tokenizers kept, with Remove."""
+    """The Tokenizers page: the tokenizers kept, with Remove, under the page's title; then the steps that ask for one."""
     groups = grouped(wanting(store, named))
-    #: One section, which a Remove replaces in place: the steps that ask, and the tokenizers kept.
+    #: One section, which a Remove replaces in place: the tokenizers kept, and the steps that ask.
     return (
         "<div data-tokenizer-section>"
-        + wanted_section(groups, example=example_digests(), decodes=can_decode())
         + settings_page(store_dir)
+        + wanted_section(groups, example=example_digests(), decodes=can_decode())
         + "</div>"
     )
 

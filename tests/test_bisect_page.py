@@ -84,7 +84,9 @@ def _left(page: str, step: str = "call") -> str:
 
 
 def _before(page: str, step: str = "call") -> str:
-    m = re.search(r'<td[^>]*\bdata-before\b[^>]*><a href="runs/([0-9a-f]{64})/case\.html"', _row(page, step))
+    m = re.search(
+        r'<td[^>]*\bdata-before\b[^>]*><a href="runs/([0-9a-f]{64})/(?:case|compared)\.html"', _row(page, step)
+    )
     return m.group(1) if m else ""
 
 

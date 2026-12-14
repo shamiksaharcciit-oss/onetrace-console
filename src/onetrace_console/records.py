@@ -6,6 +6,7 @@ it reads `state` here and nothing else, so a run reads one way everywhere:
 
     yes            Records agree           the check held, with the run's output files required
     no             Contradicts its record  the check, or its run with the output files required, failed
+    rule-broken    Rule broken             the record holds; the run broke a rule it declared
     couldnt-check  Couldn't check          the check could not settle it
     not-checked    Not checked             the check did not look at what rung 1 needs; where it held
                                            without the run's output files required, that is said
@@ -17,30 +18,47 @@ a page presents that output, never as a count of runs.
 
 from __future__ import annotations
 
+from onetrace_console import chips
+from onetrace_console import held as holding
 from onetrace_console.store import Store, StoredRun
 
 YES, NO, COULDNT, NOT_CHECKED, NO_VERDICT = "yes", "no", "couldnt-check", "not-checked", "no-verdict"
-#: In the order every summary counts them.
-STATES = (YES, NO, COULDNT, NOT_CHECKED, NO_VERDICT)
-#: What a summary counts each state under, and what a one-line list says of one run.
-LABEL = {
-    YES: "Records agree",
-    NO: "Contradicts its record",
-    COULDNT: "Couldn't check",
-    NOT_CHECKED: "Not checked",
-    NO_VERDICT: "No verdict recorded",
+#: The check held for every part this console's verifier checks, and the record holds parts it doesn't: written by a
+#: newer onetrace, or decision rows with non-ASCII text.
+PARTLY_CHECKED = "partly-checked"
+RULE_BROKEN = "rule-broken"
+#: Each state's chip in the glossary's table (`chips.CHIPS`), in the order every summary counts them. A list that means
+#: every state is read from here, and a state's word from the table. A run the check has not reached is "Not recorded"
+#: there: the record holds no verdict, which says nothing of whether a check ran.
+CHIP = {
+    YES: "records-agree",
+    NO: "contradicts",
+    RULE_BROKEN: "rule-broken",
+    COULDNT: "couldnt-check",
+    NOT_CHECKED: "not-checked",
+    PARTLY_CHECKED: "partly-checked",
+    NO_VERDICT: "not-recorded",
 }
-#: Each state as its chip says it, a word of the glossary's table: a run the check has not reached is "Not recorded",
-#: as the record holds no verdict, which says nothing of whether a check ran.
-CHIP_WORD = {**LABEL, NO_VERDICT: "Not recorded"}
+#: Held in this build (`held.RULE_BROKEN`): no state of it, so nothing counts or draws one.
+STATES = tuple(state for state in CHIP if state != RULE_BROKEN or holding.RULE_BROKEN)
+#: Each state as its chip says it.
+CHIP_WORD = {state: chips.BY_SLUG[slug].word for state, slug in CHIP.items()}
+#: What a summary counts each state under, and what a one-line list says of one run.
+LABEL = {**CHIP_WORD, NO_VERDICT: "No verdict recorded"}
 #: Each state as a count says it in a sentence: "28 of 31 records agree".
 COUNTED = {
     YES: "records agree",
     NO: "contradict their record",
+    RULE_BROKEN: "broke a rule",
     COULDNT: "couldn't check",
     NOT_CHECKED: "not checked",
+    PARTLY_CHECKED: "partly checked",
     NO_VERDICT: "no verdict recorded",
 }
+#: Held in this build (`held.RULE_BROKEN`): no state of it is counted, labelled or drawn.
+if not holding.RULE_BROKEN:
+    for _table in (CHIP, CHIP_WORD, LABEL, COUNTED):
+        _table.pop(RULE_BROKEN, None)
 #: The one reason a count says: a check that held, without the run's output files required.
 HELD_WITHOUT = "held without its output files required"
 
@@ -52,10 +70,12 @@ def counted(wanted: str, runs, store: Store) -> str:
     words = COUNTED[wanted]
     if wanted != NOT_CHECKED:
         return words
-    held = sum(1 for r in runs if why(r, store))
-    if not held:
+    reasons = [why(r, store) for r in runs]
+    kinds = tuple(dict.fromkeys(w for w in reasons if w))
+    if not kinds:
         return words
-    return f"{words} ({HELD_WITHOUT})" if held == len(runs) else f"{words} ({held} {HELD_WITHOUT})"
+    said = [w if reasons.count(w) == len(runs) else f"{reasons.count(w)} {w}" for w in kinds]
+    return f"{words} ({'; '.join(said)})"
 
 
 def state(run: StoredRun, store: Store) -> str:
@@ -67,12 +87,20 @@ def state(run: StoredRun, store: Store) -> str:
     run failed, otherwise not checked."""
     if not run.check_verdict:
         return NO_VERDICT
-    if run.agree in (YES, NO, COULDNT, NOT_CHECKED):
+    if run.agree in (YES, NO, COULDNT, NOT_CHECKED, PARTLY_CHECKED) or (
+        run.agree == RULE_BROKEN and holding.RULE_BROKEN
+    ):
         return run.agree
+    from onetrace_console import checks
     from onetrace_console.checks import CONTRADICTS, HOLDS
 
     if run.check_verdict == CONTRADICTS:
         return NO
+    if run.check_verdict == checks.RULE_BROKEN:
+        from onetrace_console import held
+
+        #: Held: a check stored as such by another build reads as it did in 1.1, a failed check.
+        return RULE_BROKEN if held.RULE_BROKEN else NO
     if run.check_verdict != HOLDS:
         return COULDNT
     from onetrace_console.home import artifacts_required, outputs_required_exit
@@ -83,15 +111,39 @@ def state(run: StoredRun, store: Store) -> str:
 
 
 def why(run: StoredRun, store: Store) -> str:
-    """`HELD_WITHOUT` where the run is not checked because its check held without its output files
-    required; otherwise empty."""
+    """Why the run is not checked, where a count says it: `HELD_WITHOUT` where its check held without its output
+    files required; otherwise empty."""
     if state(run, store) != NOT_CHECKED:
         return ""
     if run.agree:
-        return HELD_WITHOUT if run.agree_why == "no-outputs" else ""
+        return {"no-outputs": HELD_WITHOUT}.get(run.agree_why, "")
     from onetrace_console.checks import HOLDS
 
     return HELD_WITHOUT if run.check_verdict == HOLDS else ""
+
+
+def broken_rules(run: StoredRun, store: Store) -> tuple[str, ...]:
+    """The rules the run broke, each once, as its stored check names them; none where its state is another."""
+    if state(run, store) != RULE_BROKEN or not run.check_report:
+        return ()
+    from onetrace_console.bounded_json import load_json_bounded
+    from onetrace_console.viewer.report import parse, rule_name
+
+    report = parse(load_json_bounded(store.get(run.check_report).decode("utf-8"), "the check report"))
+    return tuple(dict.fromkeys(rule_name(f) for f in report.broken_rules()))
+
+
+#: A run that broke a rule, its output files required or not.
+INTACT = "The record is intact."
+INTACT_WITHOUT = "The record is intact, checked without its output files."
+
+
+def broken_said(names: tuple[str, ...], *, outputs: bool = True) -> str:
+    """What a run's page says of it: 'The record is intact. The run broke 2 rules: "a" and "b".'"""
+    quoted = [f'"{n}"' for n in names]
+    listed = quoted[0] if len(quoted) == 1 else f"{', '.join(quoted[:-1])} and {quoted[-1]}"
+    count = "1 rule" if len(names) == 1 else f"{len(names)} rules"
+    return f"{INTACT if outputs else INTACT_WITHOUT} The run broke {count}: {listed}."
 
 
 def said(run: StoredRun, store: Store) -> str:

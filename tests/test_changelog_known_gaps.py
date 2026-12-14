@@ -101,8 +101,11 @@ def test_the_install_line_names_the_readmes_that_give_it(examined):
     line = _entry("onetrace-explain 0.3 with its keyring extra, beside the console.")
     examined(1, "entry")
     assert "The READMEs" not in line and "`README.md`" in line and "`PYPI_DESCRIPTION.md`" in line
+    #: The READMEs it names now say onetrace-explain comes with the console (1.2), in that sentence's place.
     for f in ("README.md", "PYPI_DESCRIPTION.md"):
-        assert "onetrace-explain[keyring]>=0.3.2" in (REPO / f).read_text(encoding="utf-8"), f
+        assert "onetrace-explain, with its `keyring` extra, is installed with the console" in (REPO / f).read_text(
+            encoding="utf-8"
+        ), f
 
 
 def test_the_tokenizer_zip_line_says_a_member_in_a_folder_is_taken_by_its_file_name(examined):

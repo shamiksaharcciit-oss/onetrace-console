@@ -26,6 +26,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
+from onetrace_console import held as holding
 from onetrace_console.bounded_json import load_json_bounded
 from onetrace_console.store import Store, StoredRun
 
@@ -40,17 +41,22 @@ PIPELINE_RULE = (
 #: "Last attempt failed" comes after a declared stage missing; the order's own sentence names it
 #: there in the reason's fixed words, so the stated order stays true.
 ATTENTION_RULE = (
-    "Order: contradicts itself, then couldn't check, then not checked, then no "
+    "Order: contradicts itself, then rule broken, then couldn't check, then not checked, then no "
     "verdict recorded, then a declared stage missing, then last attempt failed, then stopped at a step, then "
     "changed vs baseline; newest first within each."
 )
+#: Held in this build (`held.RULE_BROKEN`): the order names only the reasons there are.
+if not holding.RULE_BROKEN:
+    ATTENTION_RULE = ATTENTION_RULE.replace(" then rule broken,", "")
 #: The Need attention tile's parts count each run once, under the first reason in that order; the rungs count every
 #: run on each question, so the two can differ for the same words, and the tile says which it is.
 FIRST_REASON = "Each run once, by its first reason."
 ATTENTION_KINDS = (
     "contradicts",
+    *(("rule-broken",) if holding.RULE_BROKEN else ()),
     "couldnt-check",
     "not-checked",
+    "partly-checked",
     "no-verdict",
     "missing-stage",
     "last-attempt-failed",
@@ -59,8 +65,10 @@ ATTENTION_KINDS = (
 )
 ATTENTION_WORDS = {
     "contradicts": "Contradicts itself",
+    "rule-broken": "Rule broken",
     "couldnt-check": "Couldn't check",
     "not-checked": "Not checked",
+    "partly-checked": "Partly checked",
     "no-verdict": "No verdict recorded",
     "missing-stage": "A declared stage missing",
     "last-attempt-failed": "Last attempt failed",
@@ -329,12 +337,14 @@ def attention_kind(run: StoredRun, store: Store) -> str | None:
     agree = records.state(run, store)
     if agree == records.NO:
         return "contradicts"
+    if agree == records.RULE_BROKEN:
+        return "rule-broken"
     from onetrace_console.checks import is_preview_not_verified
 
     if agree == records.COULDNT and not is_preview_not_verified(run):
         #: A preview run's NOT VERIFIED does not need attention.
         return "couldnt-check"
-    if agree in (records.NOT_CHECKED, records.NO_VERDICT):
+    if agree in (records.NOT_CHECKED, records.PARTLY_CHECKED, records.NO_VERDICT):
         return agree
     if missing_a_declared_stage(run):
         return "missing-stage"

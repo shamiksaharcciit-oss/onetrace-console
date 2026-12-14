@@ -98,28 +98,8 @@ def test_concurrent_requests_for_one_font_all_answer_200(server, monkeypatch, ex
     assert got == [200] * 16
 
 
-def test_sabotage_the_append_unlocked_is_named(tmp_path, monkeypatch, examined):
-    """The append without its lock: the modelled refusal reaches it, and the chain breaks."""
-    import contextlib
-
-    from onetrace_console import access_log
-    from onetrace_console import store as store_module
-
-    monkeypatch.setattr(store_module.os, "replace", _windows_like_replace(os.replace))
-    monkeypatch.setattr(access_log, "_APPEND_LOCK", contextlib.nullcontext())
-    log = access_log.AccessLog(tmp_path / "log", max_segment_bytes=10_000_000)
-    errors = []
-
-    def append(i):
-        for _ in range(10):
-            try:
-                log.append(principal="anonymous", method="GET", path=FONT, status=200)
-            except BaseException as e:  # noqa: BLE001 - counted
-                errors.append(type(e).__name__)
-
-    _concurrently(8, append)
-    examined(1, "unlocked appends")
-    assert errors or log.verify_chain()[0] is False
+#: The append without its lock: made certain, each kind of damage on its own, in tests/test_access_log_two_writers.py
+#: (this file's eight writers racing could pass by chance, and missed a line laid over another).
 
 
 def test_the_start_up_line_names_the_store_s_own_folder(examined):

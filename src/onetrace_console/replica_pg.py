@@ -540,3 +540,26 @@ def others_live(db: Coordination, *, now: float | None = None) -> list[str]:
             (db.replica, now - LIVE_SECONDS),
         ).fetchall()
     return [r[0] for r in rows]
+
+
+def standby_refusal(coordination) -> tuple[str, str] | None:
+    """At start: (problem, fix) where the shared database is a standby (`pg_is_in_recovery()`), which can't take the
+    instances' writes; None where it is the primary, or can't be reached now (the readiness probe says that)."""
+    import psycopg
+
+    from onetrace_console import pg_auth
+
+    try:
+        with pg_auth.connect("replicas", coordination.dsn) as conn:
+            row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
+    except psycopg.OperationalError:
+        return None
+    if not row or not row[0]:
+        return None
+    from onetrace_console.serve import REPLICAS_DSN_VARIABLE
+
+    return (
+        f"{REPLICAS_DSN_VARIABLE} names a standby (pg_is_in_recovery() is true): the console's instances write to the "
+        "database they share, which a standby refuses",
+        f"set {REPLICAS_DSN_VARIABLE} to the shared primary database, read-write",
+    )

@@ -15,8 +15,8 @@ import pytest
 
 #: The thirteen verdicts and the six colours, as the glossary screen reads them.
 WORDS = (
-    "Records agree", "Contradicts its record", "Not checked", "Couldn't check", "Same", "Differs",
-    "Stopped by policy", "Not recorded", "Did not run", "Not time-anchored", "Demo key", "Didn't hold up",
+    "Records agree", "Contradicts its record", "Rule broken", "Not checked", "Partly checked", "Couldn't check", "Same",
+    "Differs", "Stopped by policy", "Not recorded", "Not observed", "Did not run", "Not time-anchored", "Demo key", "Didn't hold up",
     "After untrusted input",
 )  # fmt: skip
 COLOURS = ("held", "differs", "bad", "policy", "untrusted", "none")
@@ -38,12 +38,18 @@ def _rows(page: str, section: str = "glossary") -> list[tuple[str, str, str | No
 
 
 def _table() -> list[tuple[str, str, str | None, str, str]]:
-    from onetrace_console import chips
+    """The table's chips the page should draw: all of them, but for a state held in this build (`held.RULE_BROKEN`). Read
+    from the table itself, never from the page's own choice, so a page that leaves one out is caught."""
+    from onetrace_console import chips, held
 
-    return [(c.slug, c.colour, c.icon, c.word, c.meaning) for c in chips.CHIPS]
+    return [
+        (c.slug, c.colour, c.icon, c.word, c.meaning)
+        for c in chips.CHIPS
+        if c.slug != "rule-broken" or held.RULE_BROKEN
+    ]
 
 
-def test_the_table_holds_thirteen_chips_in_the_screen_s_order_and_six_colours(examined):
+def test_the_table_holds_sixteen_chips_in_the_screen_s_order_and_six_colours(examined):
     from onetrace_console import chips
 
     examined(len(chips.CHIPS), "chips in the table")
@@ -85,6 +91,14 @@ def test_the_page_draws_each_chip_of_the_table_once_in_its_order(examined):
     assert glossary_page.LEAD in page and "Every verdict on every page uses one of these" in page
     legend = re.findall(r'<li><span class="swatch" data-colour="([a-z]+)">([^<]+)</span></li>', page)
     assert [c for c, _ in legend] == list(COLOURS)
+    own = re.findall(r'<li data-legend="([a-z-]+)">(.*?)</li>', page, re.S)
+    from onetrace_console import held
+
+    #: The one chip with an entry of its own is a state held in this build (`held.RULE_BROKEN`): none, where it is off.
+    assert [slug for slug, _ in own] == (["rule-broken"] if held.RULE_BROKEN else [])
+    if own:
+        assert 'data-icon="flag"' in own[0][1] and "Rule broken" in own[0][1] and "its record is intact" in own[0][1]
+    assert dict(legend)["differs"] == "Differs"
     assert "Buttons and links are dark ink, never a verdict colour." in page
     assert 'data-section="truth"' in page
 
@@ -93,11 +107,12 @@ def test_the_page_draws_each_chip_of_the_table_once_in_its_order(examined):
 def test_sabotage_a_chip_left_out_or_a_row_of_the_page_s_own_is_named(planted, monkeypatch, examined):
     from onetrace_console import chips, glossary_page
 
+    drawn = glossary_page._shown()
     if planted == "left out":
-        monkeypatch.setattr(glossary_page, "_shown", lambda: chips.CHIPS[:-1])
+        monkeypatch.setattr(glossary_page, "_shown", lambda: drawn[:-1])
     else:
         extra = chips.Chip("planted", "Planted", None, "none", "A row the table does not hold.")
-        monkeypatch.setattr(glossary_page, "_shown", lambda: (*chips.CHIPS, extra))
+        monkeypatch.setattr(glossary_page, "_shown", lambda: (*drawn, extra))
     rows = _rows(glossary_page.render())
     examined(1, "a planted page")
     assert rows != _table()

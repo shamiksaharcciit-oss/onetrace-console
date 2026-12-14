@@ -77,4 +77,4 @@ def test_the_tokenizers_page_is_one_section_with_its_status_line(tmp_path, exami
     examined(1, "the Tokenizers page")
     assert body.startswith("<div data-tokenizer-section>") and body.endswith("</div>")
     assert '<span data-tokenizer-said role="status" aria-live="polite">' in T.picker("sha256:" + "0" * 64)
-    assert re.search(r'data-section="tokenizers-wanted".*data-section="tokenizers"', body, re.S)
+    assert re.search(r'data-section="tokenizers".*data-section="tokenizers-wanted"', body, re.S)

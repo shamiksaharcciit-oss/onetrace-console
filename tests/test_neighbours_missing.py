@@ -1,7 +1,7 @@
 """Console 0.6.1 item 2: the extra missing, said plainly.
 
 On a local console whose Python lacks the `[neighbours]` extra, `/neighbours/setup` says so, names the
-Python the console runs from (`sys.executable`) and gives `pip install "onetrace-console[neighbours]"`,
+Python the console runs from (`sys.executable`) and gives the line that installs the console again (`install_from`),
 in place of "not rendered". A public console still has no such page, and the routes that turn the
 feature on or off still do not exist without the extra.
 """
@@ -34,13 +34,16 @@ def test_the_page_names_the_python_and_the_install_line(server, monkeypatch):
     status, page = _ask(base + "/neighbours/setup")
     assert status == 200
     assert "not rendered" not in page
-    assert "The neighbours extra is not installed in the Python this console runs from." in page
+    assert (
+        "Neighbours by input comes with the console, but its packages are missing from the Python this console runs from."
+        in page
+    )
     assert f'<code data-neighbours="python">{html.escape(sys.executable)}</code>' in page
-    assert 'pip install "onetrace-console[neighbours]"' in html.unescape(page)
+    assert "pip install onetrace-console" in html.unescape(page)
     #: The Python named as this platform's shell takes it, as the page names it (unquoted, it failed wherever
     #: `sys.executable` holds a space): `shlex.quote`, or on Windows `subprocess.list2cmdline`.
     quoted = subprocess.list2cmdline([sys.executable]) if os.name == "nt" else shlex.quote(sys.executable)
-    assert f'{quoted} -m pip install "onetrace-console[neighbours]"' in html.unescape(page)
+    assert f"{quoted} -m pip install onetrace-console" in html.unescape(page)
     #: Nothing to turn on: no form posts to the routes the extra would add.
     assert "/neighbours/on" not in page and "<form" not in page.split("<main", 1)[1]
 

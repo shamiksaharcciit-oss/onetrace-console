@@ -252,6 +252,11 @@ def test_the_first_difference_leads_and_the_short_answer_opens_the_kind_of_chang
         rest = main[first.end() :]
         #: Inside the header, the two runs' boxes (`compare_view.head`) are part of it, not the part after it.
         rest = re.sub(r'<div class="run-pair" data-section="run-pair">.*?</div>', "", rest, count=1, flags=re.S)
+        #: Where the two runs took different steps, the step lists' card comes first (`compare_view.step_lists_card`),
+        #: then the finding card and the first difference.
+        lists = re.search(r'<div class="compare-first" data-section="step-lists"', rest)
+        if lists and lists.start() == re.search(r"<(section|details|table|div) [^>]*data-section=", rest).start():
+            rest = rest[rest.index("</section></div>", lists.end()) + len("</section></div>") :]
         #: The finding card heads the page (`finding_card`): it restates the page, so the first difference follows it.
         card = re.search(r'<section class="finding-card" data-section="finding-card">.*?</section>', rest, re.S)
         if card and card.start() == re.search(r"<(section|details|table|div) [^>]*data-section=", rest).start():

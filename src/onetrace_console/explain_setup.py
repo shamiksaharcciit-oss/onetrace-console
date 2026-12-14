@@ -19,6 +19,7 @@ machine.
 
 from __future__ import annotations
 
+import contextvars
 import os
 import secrets
 import threading
@@ -64,7 +65,15 @@ BUTTON_USES = (
 )
 #: The install line beside the console (console 0.7.0): onetrace-explain 0.3, which reads the key from the
 #: keychain, with its keyring extra. Never a dependency of the console.
-INSTALL = 'pip install "onetrace-explain[keyring]>=0.3.2"'
+#: onetrace-explain and keyring come with the console (its dependencies); where an install left them out, the console
+#: installed again, from where it came (`install_from`), never another build of it from an index.
+INSTALL_AGAIN = "onetrace-explain and the keychain's library come with this console. Where they are missing, install the console again, as it came:"
+#: The key form is this machine's only: on a console reached at any other address, keys are its operator's to set.
+KEYS_BY_OPERATOR = (
+    "Keys are set on the server by its operator. This console is reached at an address other than 127.0.0.1 or "
+    "localhost, so this page takes no key and shows none."
+)
+NO_KEYS_HERE = "keys are set on the server by its operator, not on this page"
 #: Where the key is (console 0.7.0): the keychain or the variable; the console reads the keychain only to
 #: say whether a key is stored.
 WHERE_THE_KEY_IS = (
@@ -126,7 +135,7 @@ KEYCHAIN_WORDS = (
 KEYRING_EXTRA = '"onetrace-explain[keyring]"'
 NO_KEYCHAIN = "No keychain here: {why}."
 NO_KEYCHAIN_PYTHON = "This console runs from:"
-NO_KEYCHAIN_INSTALL = "To keep the key in this user's keychain, install the keychain's extra into that Python:"
+NO_KEYCHAIN_INSTALL = "The keychain's library comes with this console; it is missing here. Install the console again, as it came, into that Python:"
 NO_KEYCHAIN_TODAY = "Until then, set the key in the variable key_env names, as in the example above."
 PROMISES = (
     "A claim without a cite in the record is left out.",
@@ -158,6 +167,35 @@ SETUP_CSS = """
 .cp .setup [data-setup="remove-key"]{margin-top:20px}
 .cp .setup [data-setup="remove-key"] p{margin:0 0 8px}
 """
+
+
+#: Whether this request's console takes keys on its page (`local_listener`): set by the server for each request to the
+#: page; a page drawn outside a request (tests, the files) is this machine's.
+KEYS_HERE: contextvars.ContextVar[bool] = contextvars.ContextVar("explain_keys_here", default=True)
+
+
+def local_listener(host: str) -> bool:
+    """Whether a console listening at `host` is reached on this machine only: 127.0.0.1 (any loopback address) or
+    localhost."""
+    import ipaddress
+
+    if host.strip().lower() == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        return False
+    return (getattr(ip, "ipv4_mapped", None) or ip).is_loopback
+
+
+def refused_here(form: dict) -> str | None:
+    """Where this console takes no keys (`KEYS_HERE`), what a press that would keep, replace or remove one is told;
+    None where it may."""
+    if KEYS_HERE.get():
+        return None
+    if form.get("action") in ("replace", "remove", "remove-confirmed") or form.get("key"):
+        return NOT_DONE.format(why=NO_KEYS_HERE)
+    return None
 
 
 def config_path() -> Path:
@@ -238,6 +276,8 @@ def save(form: dict) -> tuple[int, str, list[str] | None]:
     from onetrace_console import explain_keychain as K
     from onetrace_console.oserror import said as os_said
 
+    if (refused := refused_here(form)) is not None:
+        return 403, refused, None
     action = form.get("action", "save")
     if action == "remove-confirmed":
         #: Only the confirmation page's own press removes (the server takes its token first).
@@ -389,6 +429,13 @@ def _key_state(model: dict | None) -> tuple[str, str]:
     )
 
 
+def library_missing() -> bool:
+    """Whether keyring itself is missing from this Python (an install that left out the console's dependencies)."""
+    import importlib.util
+
+    return importlib.util.find_spec("keyring") is None
+
+
 def no_keychain() -> str | None:
     """Why no key can be kept in a keychain here, or None where one works (a locked one works)."""
     from onetrace_console import explain_keychain as K
@@ -400,19 +447,27 @@ def no_keychain() -> str | None:
     return None
 
 
-def _no_keychain(why: str) -> str:
+def _no_keychain(why: str, missing: bool = False) -> str:
     """The page's words where there is no keychain: why, the Python, its install line, today's way."""
     import sys
 
+    from onetrace_console import install_from
     from onetrace_console.neighbours.pages import _install_named
     from onetrace_console.words import verbatim
 
-    return (
-        f'<div data-setup="no-keychain"><p>{escape(NO_KEYCHAIN.format(why=why))}</p>'
+    #: The library missing, the console installed again as it came; a keychain missing (keyring there, none for it to
+    #: use), no install line, which would change nothing.
+    again = (
         f"<p>{escape(NO_KEYCHAIN_PYTHON)} <code>{verbatim(sys.executable or '(not known)')}</code></p>"
         f"<p>{escape(NO_KEYCHAIN_INSTALL)}</p>"
-        f"<pre><code>pip install {escape(KEYRING_EXTRA)}</code></pre>"
-        + _install_named(verbatim, KEYRING_EXTRA)
+        f"<pre><code>{verbatim(install_from.line())}</code></pre>"
+        + _install_named(verbatim, install_from.requirement())
+        if missing
+        else ""
+    )
+    return (
+        f'<div data-setup="no-keychain"><p>{escape(NO_KEYCHAIN.format(why=why))}</p>'
+        + again
         + f"<p>{escape(NO_KEYCHAIN_TODAY)}</p></div>"
     )
 
@@ -474,9 +529,11 @@ def _said(said: str, written: list[str] | None, *, in_section: bool = False) -> 
 def _model_form(model: dict | None) -> str:
     """The form, and the key's state; where there is no keychain, the form without its key field, and
     the page's words on it."""
+    if not KEYS_HERE.get():
+        return _form(model, keychain=False) + f'<p data-setup="keys-by-operator">{escape(KEYS_BY_OPERATOR)}</p>'
     why = no_keychain()
     if why is not None:
-        return _form(model, keychain=False) + _no_keychain(why)
+        return _form(model, keychain=False) + _no_keychain(why, missing=library_missing())
     state, section = _key_state(model)
     return (
         _form(model, key_stored=state == "stored")
@@ -569,14 +626,18 @@ def body(store, *, said: str = "", written: list[str] | None = None, at: str = "
         f'<section class="step" id="step-3" data-step="3"><h2>3 · {escape(STEPS[2])}</h2>'
         f'<ul data-setup="promises">{promises}</ul>{stop}'
         '<p class="label">Then, yourself</p><ol data-setup="todo">'
-        f"<li>{_code_block(INSTALL)}</li>"
         f"<li>Set <code>[model]</code> in <code>{_as_written(path)}</code>, as in step 1.</li>"
-        "<li>Keep your key in this user's keychain with the form in step 1, or set it in your own "
-        "environment, in the variable <code>key_env</code> names.</li></ol>"
+        + (
+            "<li>Keep your key in this user's keychain with the form in step 1, or set it in your own "
+            "environment, in the variable <code>key_env</code> names.</li></ol>"
+            if KEYS_HERE.get()
+            else f"<li>{escape(KEYS_BY_OPERATOR)}</li></ol>"
+        )
         + (
             '<p data-setup="installed">onetrace-explain is installed with this console.</p>'
             if installed
-            else f'<p data-setup="installed">{escape(explain.NOT_INSTALLED)}</p>'
+            else f'<p data-setup="installed">{escape(explain.NOT_INSTALLED)} {escape(INSTALL_AGAIN)}</p>'
+            + _code_block(_install_from_line())
         )
         + "</section>"
     )
@@ -585,6 +646,12 @@ def body(store, *, said: str = "", written: list[str] | None = None, at: str = "
         f"{'' if here else _said(said, written)}"
         f'<ol class="steps" aria-label="The three steps">{steps}</ol>{one}{two}{three}</div>'
     )
+
+
+def _install_from_line() -> str:
+    from onetrace_console import install_from
+
+    return install_from.line()
 
 
 def page(store, *, said: str = "", written: list[str] | None = None, at: str = "") -> str:

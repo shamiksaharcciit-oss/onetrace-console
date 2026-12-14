@@ -38,6 +38,8 @@ import re
 
 import pytest
 
+from onetrace_console import run_href
+
 DEMO: dict = {}
 
 
@@ -120,7 +122,7 @@ def order_problems(page: str) -> list[str]:
     if after:
         out.append(f"after the guide blocks: {after}")
     tiles = re.findall(r'data-card="([^"]+)"', page[at["cards"] :])
-    if tiles[:4] != ["pipelines", "runs", "records-agree", "need-attention"]:
+    if tiles[:4] != ["need-attention", "records-agree", "runs", "stopped"]:
         out.append(f"the four count cards are not first: {tiles[:4]}")
     return out
 
@@ -194,7 +196,7 @@ def table_problems(page: str) -> list[str]:
             if len(cells) != 3:
                 out.append(f"{key[:12]}: {len(cells)} cells, not 3")
                 continue
-            if f'href="runs/{key}/case.html"' not in cells[0] or re.search(
+            if not re.search(rf'href="runs/{key}/(case|compared)\.html"', cells[0]) or re.search(
                 r"data-reading|data-signed", cells[0] + cells[1]
             ):
                 out.append(f"{key[:12]}: the first two cells are not the run's link and the builder's line")
@@ -327,7 +329,7 @@ def not_planted_problems(page: str, store) -> list[str]:
         if not attention_kind(run, store):
             out.append(f"{folder}: named as flagged, and no check flags it")
         shown = html.unescape(re.sub(r"<[^>]+>", "", lines.get(run.key, "")))
-        if said not in shown or f'href="runs/{run.key}/case.html"' not in lines.get(run.key, ""):
+        if said not in shown or f'href="runs/{run.key}/{run_href.page(store, run.key)}"' not in lines.get(run.key, ""):
             out.append(f"{folder}: its line or its link is not there")
     if len(lines) != len(demo_store.NOT_PLANTED):
         out.append(f"{len(lines)} lines for {len(demo_store.NOT_PLANTED)} runs")

@@ -51,8 +51,10 @@ BOTH_VERIFY = "Both records verify"
 RECORD_STATE = {
     "yes": "verifies",
     "no": "contradicts itself",
+    "rule-broken": "is intact, and its run broke a rule",
     "couldnt-check": "could not be checked",
     "not-checked": "checked without its files",
+    "partly-checked": "is partly checked",
     "no-verdict": "not checked yet",
 }
 RECORDS_SAID = "Run A's record {a} · run B's {b}"
@@ -65,6 +67,20 @@ NO_DIFFERENCE_LABEL = "No difference"
 STEP_OF = "step {n} of {m} · checked from the records"
 HEADLINE = "The runs first part at"
 SAME_HEADLINE = "The runs are the same at every step"
+#: The step lists, compared before any output: a step one run took and the other did not is a difference.
+STEPS_HEADLINE = "Different steps: {a} only in run A, {b} only in run B"
+STEPS_LABEL = "Different steps"
+ONLY_IN = "{step}: only in run {side}"
+#: Where no step differs but some could not be compared: never "No difference", as a step not checked is not the same.
+UNCOMPARED_LABEL = "Not compared in full"
+UNCOMPARED_HEADLINE = "{n} of {total} steps couldn't be compared"
+UNCOMPARED_SAID = (
+    "onetrace could not check these steps, so they are not counted as the same. No step it could check differs."
+)
+STEPS_SAID = (
+    "The two runs did not take the same steps, so they are not the same, whatever their outputs at the steps both "
+    "took. Each step one run took and the other did not:"
+)
 SAME_SAID = "At every step both runs recorded the same outputs, by fingerprint."
 SAME_SETTINGS = "The settings recorded differ at {where}: {names}."
 #: The sentences, each from the records.
@@ -117,7 +133,7 @@ MARKS = {
     "FIRST DIFFERENCE": "First difference",
     "downstream": "Differs",
     "reconverged": "Same",
-    "COULD NOT CHECK": "Couldn't check",
+    "COULD NOT CHECK": "Couldn't compare this step",
 }
 #: A step whose outputs differ only in fields marked noise, where every difference in the pair is in such a field.
 NOISE_ONLY_MARK = "Noise only"
@@ -587,9 +603,50 @@ def sentences(f: Facts, comparison, store) -> str:
     return " ".join(out)
 
 
+def step_lists(comparison, store) -> tuple[list[str], list[str]]:
+    """The steps only run A took, and the steps only run B took, each in its run's order, by `stage#instance`
+    (`config_compare.node_id`). Both empty where the two runs took the same steps, or where a run is not held."""
+    from onetrace_console.config_compare import steps_of
+
+    run_a, run_b = store.get_run(comparison.run_a), store.get_run(comparison.run_b)
+    if run_a is None or run_b is None:
+        return [], []
+    a, b = [s.node for s in steps_of(run_a, store)], [s.node for s in steps_of(run_b, store)]
+    return [n for n in a if n not in set(b)], [n for n in b if n not in set(a)]
+
+
+def step_lists_card(only_a: list[str], only_b: list[str]) -> str:
+    """The step lists' card, first on the page where they differ; empty where they don't."""
+    if not only_a and not only_b:
+        return ""
+    items = "".join(
+        f'<li class="mono" data-only="{side}">{escape(ONLY_IN.format(step=step, side=side))}</li>'
+        for side, steps in (("A", only_a), ("B", only_b))
+        for step in steps
+    )
+    return (
+        '<div class="compare-first" data-section="step-lists" data-state="different-steps">'
+        '<section class="first-card" data-first="steps">'
+        f'<p class="card-label"><span class="mark" data-mark="differs">{escape(STEPS_LABEL)}</span></p>'
+        f"<h2>{escape(STEPS_HEADLINE.format(a=len(only_a), b=len(only_b)))}</h2>"
+        f'<p data-section="said">{escape(STEPS_SAID)}</p><ul class="plain">{items}</ul>'
+        "</section></div>"
+    )
+
+
 def first_card(f: Facts, comparison, store, *, text_tab: bool) -> str:
     """The first-difference card and, beside it, What changed here; for a pair the same at every step, that."""
     total = len(f.steps)
+    uncompared = sum(1 for s in f.steps if s.verdict == "COULD NOT CHECK")
+    if f.first is None and uncompared:
+        return (
+            '<div class="compare-first" data-section="compare-first" data-state="uncompared">'
+            '<section class="first-card" data-first="uncompared">'
+            f'<p class="card-label"><span class="mark" data-mark="couldnt">{escape(UNCOMPARED_LABEL)}</span></p>'
+            f"<h2>{escape(UNCOMPARED_HEADLINE.format(n=uncompared, total=total))}</h2>"
+            f'<p data-section="said">{escape(UNCOMPARED_SAID)}</p>'
+            "</section></div>"
+        )
     if f.first is None:
         return (
             '<div class="compare-first" data-section="compare-first" data-state="same">'

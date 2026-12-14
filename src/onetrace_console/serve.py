@@ -204,6 +204,15 @@ def _remove_policy_pages_not_in(root: Path, keep: set[str]) -> None:
             path.unlink()
 
 
+def _remove_list_pages_not_in(root: Path, rendered) -> None:
+    """Remove a runs list's further page (executions-all-2.html) this render no longer produces, its list now shorter:
+    never left showing an old value. Only where the list itself was drawn, and only these generated pages."""
+    for path in _pages(root).glob("executions-*.html"):
+        numbered = re.fullmatch(r"(executions-.+)-\d+\.html", path.name)
+        if numbered and path.name not in rendered and f"{numbered.group(1)}.html" in rendered:
+            path.unlink()
+
+
 def _rendering(config: Config | None, root=None, *, store=None):
     """The configuration a sealed page's frame states, for a render now, and the team whose set `root` is. With
     no configuration -- a caller outside a running console -- sealed pages are drawn unframed. `store`: the store
@@ -279,7 +288,7 @@ def _render_run_pages_one(run, store: Store, root: Path, config: Config | None =
                 ANSWER: page,
                 CASE: page,
                 RUN_PROOF: page,
-                AUTHORIZATION: render_authorization(run, generated_at=_now(), case=CASE),
+                AUTHORIZATION: render_authorization(run, generated_at=_now(), case=CASE, not_read="unreadable"),
             }
             for name, html in pages.items():
                 _write(root, f"runs/{run.key}/{name}", html)
@@ -295,7 +304,7 @@ def _render_run_pages_one(run, store: Store, root: Path, config: Config | None =
             ANSWER: page,
             CASE: page,
             RUN_PROOF: page,
-            AUTHORIZATION: render_authorization(run, generated_at=_now(), case=CASE),
+            AUTHORIZATION: render_authorization(run, generated_at=_now(), case=CASE, not_read="not-checked"),
         }
     for name, html in pages.items():
         _write(root, f"runs/{run.key}/{name}", html)
@@ -333,6 +342,7 @@ def _render_all_pages_one(store: Store, root: Path, config: Config | None = None
             rendered = render_all(store, generated_at=_now())
     for href, html in rendered.items():
         _write(root, href, html)
+    _remove_list_pages_not_in(root, rendered)
     run_index.write(store, root, index)
     #: A decision export names no team until its token is bound to one, so a team's set draws no Policy page.
     if config is not None and config.extensions.get("onedoor") and not isinstance(root, TeamSet):
@@ -466,6 +476,53 @@ def _neighbours_on(store: Store, config: Config | None) -> bool:
     return settings.read(store) is not None
 
 
+#: The start-up line while `growth.cli_decide` is on.
+CLI_DECIDE_WARNING = (
+    "growth.cli_decide is on: anyone who can run admin commands on this console can answer a growth request for a "
+    "person (onetrace-console admin growth decide --as), each answer audited as given from the command line"
+)
+
+
+#: Set to 0, a console on this machine does not turn neighbours on by default (`_neighbours_by_default`).
+NEIGHBOURS_BY_DEFAULT = "ONETRACE_NEIGHBOURS_BY_DEFAULT"
+
+
+def _neighbours_by_default(store: Store, root: Path, config: Config | None) -> None:
+    """On by default: a console on this machine (listening on a loopback address) whose store no one has chosen for
+    starts fetching the default model in the background, each file checked by its sha256, and turns neighbours on once
+    they all match. With no network the fetch fails, its setup page says why, and it is tried again at the next start;
+    the rest of the console is as it is. A console others reach, a deployment among them, turns it on only when its
+    operator does."""
+    if config is None or config.public or not _loopback_listener(config.host):
+        return
+    #: Kept off without a choice where the environment says so: the test suite's own consoles, which never fetch.
+    if os.environ.get(NEIGHBOURS_BY_DEFAULT, "1") == "0":
+        return
+    from onetrace_console import neighbours
+
+    if not neighbours.installed():
+        return
+    from onetrace_console.neighbours import fetching, settings
+
+    if settings.chosen(store) or fetching.running(store):
+        return
+
+    def after() -> None:
+        _neighbours_refresh(store, config)
+        _render_neighbour_pages(store, root, config)
+
+    try:
+        fetching.start(
+            store,
+            settings.DEFAULT_CHOICE,
+            who=settings.DEFAULT_WHO,
+            confirmed=settings.confirmation(settings.DEFAULT_CHOICE),
+            after=after,
+        )
+    except Exception:  # noqa: BLE001 - logged; the setup page says what is there
+        traceback.print_exc(file=sys.stderr)
+
+
 def _neighbours_refresh(store: Store, config: Config | None) -> None:
     """Where neighbours by input are on (a local console with the extra): embed every kept text not yet
     embedded, as recorded batches, before pages are drawn. A failure is logged and the pages draw what
@@ -514,15 +571,16 @@ def clear_unfinished_writes(pages: Path) -> list[Path]:
     return cleared
 
 
-def _render_startup_pages(store: Store, root: Path, config: Config | None = None) -> None:
+def _render_startup_pages(store: Store, root: Path, config: Config | None = None, *, recheck: bool = True) -> None:
     """`_render_startup_pages_read`, in one reading of the store (`Store.reading`), after the temporary files a cut-off
-    write left are cleared (`clear_unfinished_writes`)."""
+    write left are cleared (`clear_unfinished_writes`). `recheck`: False for a static export, which draws the stored
+    checks as they are (the console serving the store shows them) and checks no run again."""
     clear_unfinished_writes(_pages(root))
     with store.reading():
-        _render_startup_pages_read(store, root, config)
+        _render_startup_pages_read(store, root, config, recheck=recheck)
 
 
-def _render_startup_pages_read(store: Store, root: Path, config: Config | None = None) -> None:
+def _render_startup_pages_read(store: Store, root: Path, config: Config | None = None, *, recheck: bool = True) -> None:
     """Every page `pages/` should hold, rebuilt from `store/` alone -- so a restart is a
     re-render, never a loss. `_render_all_pages` alone (Home, the tally pages, Incidents,
     the rule lists) is not enough on its own: it does not touch a run's own detail pages
@@ -563,7 +621,9 @@ def _render_startup_pages_read(store: Store, root: Path, config: Config | None =
     current_tsa = tsa_record(options["tsa_cert"], options["tsa_roots"])
     current_recipients = trust_record(options["recipients_file"])
     rechecked = 0
-    for run in store.runs():
+    #: A static export knows no trust file or time-stamp authority of the console it exports from: it checks nothing
+    #: again, so a run checked with the console's trust file keeps that check (`export_static`).
+    for run in store.runs() if recheck else ():
         recorded, recorded_tsa = stored_trust_record(run, store), stored_tsa_record(run, store)
         recorded_recipients = stored_recipients_record(run, store)
         if recorded is not None and (
@@ -582,6 +642,7 @@ def _render_startup_pages_read(store: Store, root: Path, config: Config | None =
             f"{current_tsa}; {rechecked} stored run(s) checked again with them",
             file=sys.stderr,
         )
+    _neighbours_by_default(store, root, config)
     _neighbours_refresh(store, config)
     from onetrace_console import startup_progress
 
@@ -910,6 +971,42 @@ class Handler(BaseHTTPRequestHandler):
             return MOST_UPLOAD
         return self.config.max_request_body
 
+    #: How long, and how much, of a request's unread body is taken and dropped after an answer made without reading it
+    #: (every refusal, 404 and 501, and the standard server's own answers), before its connection is closed
+    #: (`finish`): enough that a client sending its whole body before it reads, as a client on Windows does, gets the
+    #: answer whole; small enough that a refusal still costs little.
+    LATE_BODY_SECONDS = 2.0
+    LATE_BODY_BYTES = 1024 * 1024
+    #: Whether this connection's request had its body read whole (`_read_body_bounded`).
+    _body_taken = False
+
+    def finish(self) -> None:
+        """The answer sent, the connection ends. Where the request said it had a body and the console did not read it, as
+        in every refusal made from the headers, what still arrives is dropped first (`_drop_late_body`)."""
+        super().finish()
+        headers = getattr(self, "headers", None)
+        if headers is None or self._body_taken:
+            return
+        if headers.get("Transfer-Encoding") or (headers.get("Content-Length") or "0").strip() != "0":
+            self._drop_late_body()
+
+    def _drop_late_body(self) -> None:
+        """End the console's side, so that the client has the whole answer and its end, then drop what it still sends:
+        until it closes, or for `LATE_BODY_SECONDS`, or past `LATE_BODY_BYTES`. Closed at once, the connection is reset
+        by the next bytes to arrive, and a client on Windows then loses an answer it has not read yet (WinError 10053).
+        Nothing dropped here is looked at, and a large or slow body still costs no more than the bound."""
+        deadline, left = time.monotonic() + self.LATE_BODY_SECONDS, self.LATE_BODY_BYTES
+        try:
+            self.connection.shutdown(socket.SHUT_WR)
+            while left > 0 and (budget := deadline - time.monotonic()) > 0:
+                self.connection.settimeout(budget)
+                got = len(self.connection.recv(min(left, 65536)))
+                if not got:
+                    return
+                left -= got
+        except OSError:
+            return  # the client is gone, or said nothing more in time
+
     def _read_body_bounded(self, length: int) -> bytes | None:
         """Read exactly `length` bytes, refusing before the read starts if `length`
         already exceeds the configured limit, and abandoning the read -- returning
@@ -958,6 +1055,7 @@ class Handler(BaseHTTPRequestHandler):
                 return None  # the connection closed before the body arrived in full
             chunks.append(chunk)
             remaining -= len(chunk)
+        self._body_taken = True
         return b"".join(chunks)
 
     # -------------------------------------------------------------- logging
@@ -1082,6 +1180,21 @@ class Handler(BaseHTTPRequestHandler):
         except AuditRefused as e:
             if undo is not None:
                 undo()
+            self._respond(503, f"Not done: {e}.\n".encode(), "text/plain; charset=utf-8", [("Retry-After", "1")])
+            return False
+        return True
+
+    def _pseudonym_given(self, sign_in: str, display_name: str = "") -> bool:
+        """The person's pseudonym, given at their first sign-in and the same after (`pseudonyms`): True, or False once
+        the refusal is answered as `_audited` answers it (`503`, no session), where the assignment can't be recorded."""
+        from onetrace_console.audit import AuditRefused
+        from onetrace_console.pseudonyms import mapping
+
+        if not self.store_root:
+            return True
+        try:
+            mapping(Path(self.store_root), self.audit, self.coordination).of(sign_in, display_name)
+        except AuditRefused as e:
             self._respond(503, f"Not done: {e}.\n".encode(), "text/plain; charset=utf-8", [("Retry-After", "1")])
             return False
         return True
@@ -1233,6 +1346,21 @@ class Handler(BaseHTTPRequestHandler):
         self._respond(403, b"this credential does not grant the required role\n", "text/plain")
         return False
 
+    def _may(self, method: str, path: str) -> bool:
+        """Whether this request's credential would be let through `_enforce_role` for `method` and `path`, asked
+        without answering anything: a page draws what this person can press. True where sign-in is off."""
+        if not self.config.sign_in.get("enabled"):
+            return True
+        from onetrace_console import roles
+
+        try:
+            required = roles.required_role(method, path, oidc=self.config.sign_in.get("method") == "oidc")
+        except roles.NoRouteTableEntry:
+            return False
+        if required is None:
+            return True
+        return self._request_role is not None and roles.role_includes(self._request_role, required)
+
     def _unsigned(self) -> bool:
         """Sign-in is on and this request carries no credential at all: it is answered the same for every path."""
         return bool(self.config.sign_in.get("enabled")) and self._request_role is None
@@ -1314,7 +1442,7 @@ class Handler(BaseHTTPRequestHandler):
             self._probe()
             return
         with self._reading(), self._answering():
-            if not self._scim("GET"):
+            if not self._growth("GET") and not self._scim("GET"):
                 self._do_get()
 
     def do_PUT(self) -> None:  # noqa: N802
@@ -1331,6 +1459,48 @@ class Handler(BaseHTTPRequestHandler):
         with self._reading(), self._answering():
             if not self._scim("DELETE"):
                 self._unsupported()
+
+    def _growth(self, method: str) -> bool:
+        """The growth API's copy endpoints (`growth_api`), which `govern()` calls with its workflow's token, never a
+        console session or role: True where the path is one of them, answered here. A public console has none. A body
+        over the API's limit is refused unread."""
+        from onetrace_console import growth_api, growth_copy
+
+        path = urlsplit(self.path).path
+        if self.config.public or not growth_api.handles(path):
+            return False
+        said = self.headers.get("Authorization", "")
+        token = said[7:].strip() if said[:7].lower() == "bearer " else None
+        body: bytes | None = b""
+        if method == "POST":
+            raw = self.headers.get("Content-Length", "0") or "0"
+            length = int(raw) if raw.strip().isdigit() else -1
+            if length < 0:
+                self.close_connection = True
+                self._respond_json(400, {"error": "bad_request", "reason": "Content-Length is not a length"})
+                return True
+            if length > growth_copy.MOST_BYTES:
+                self.close_connection = True
+                body = None
+            elif length:
+                body = self._read_body_bounded(length)
+                if body is None:
+                    self.close_connection = True
+                    self._respond_json(408, {"error": "bad_request", "reason": "the body did not arrive in full"})
+                    return True
+        got = growth_api.answer(
+            method,
+            path,
+            token=token,
+            body=body,
+            store_root=self.store_root,
+            coordination=self.coordination,
+            audit=self.audit,
+        )
+        if got is None:
+            return False
+        self._respond_json(*got)
+        return True
 
     def _as_unknown(self) -> None:
         """A SCIM path, answered as any path the console does not have, by this request's method: a GET or a POST as
@@ -1520,6 +1690,11 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/signin/oidc/start", "/signin/oidc/callback") and self._oidc():
             self._handle_oidc(path)
             return
+        from onetrace_console.signin import ICON_PATH
+
+        if ICON_PATH.fullmatch(path):
+            self._respond(404, b"not found\n", "text/plain")
+            return
         if path == "/robots.txt" and self.config.public:
             #: A public console lets search engines crawl, so each page's `noindex` can be read (`search_engines`).
             from onetrace_console.search_engines import ROBOTS_TXT
@@ -1605,6 +1780,11 @@ class Handler(BaseHTTPRequestHandler):
             #: A run's Flag for follow-up page (`follow_up`), drawn as asked.
             self._follow_up_page(follow_up_page.group(1))
             return
+        compare_with = _COMPARE_WITH_PATH.fullmatch(rel)
+        if compare_with:
+            #: A run's baseline list on its own, for its sealed page's "Choose another run" (`compare_with_script`).
+            self._compare_with(compare_with.group(1))
+            return
         same_page = _SAME_VALUE_PATH.fullmatch(rel)
         if same_page:
             #: A run's pipeline's runs with the same value at one field (`field_pages`), drawn as asked.
@@ -1634,6 +1814,7 @@ class Handler(BaseHTTPRequestHandler):
             facts = admin_pages.gather(
                 self.store_root,
                 self.config,
+                coordination=self.coordination,
                 audit_log=self.audit.log,
                 refused_sources=type(self).scim_refused_sources,
                 refused_writes=list(type(self).scim_refused_writes),
@@ -1656,9 +1837,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.config.public:
                 self._respond(404, b"not found\n", "text/plain")
                 return
+            from onetrace_console import explain_setup
             from onetrace_console.explain_setup import page as setup_page
             from onetrace_console.frame import fill
 
+            #: The key form only where this console is reached on this machine (`explain_setup.local_listener`).
+            explain_setup.KEYS_HERE.set(explain_setup.local_listener(self.config.host))
             user = self._signed_in_as()
             self._setup_page(200, setup_page(self.store), rel, user)
             return
@@ -1839,11 +2023,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             #: The public mode's one check, ahead of everything else -- the routing, the
             #: Content-Length, the body: every other POST is refused, a route added later included,
-            #: and not a byte of the body is read. The connection is closed rather than drained.
+            #: and the answer is sent before a byte of the body is read (`finish` then drops what still arrives).
             from onetrace_console.public import REFUSAL
 
             self.close_connection = True
             self._respond(403, (REFUSAL + "\n").encode("utf-8"), "text/plain; charset=utf-8")
+            return
+        if self._growth("POST"):
             return
         if self._scim("POST"):
             return
@@ -1854,7 +2040,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         split = urlsplit(self.path)
         #: With sign-in off no credential is checked, so a delivery is taken only on a loopback listener; on any other
-        #: address it is refused before its body is read, and the connection closed.
+        #: address it is refused before its body is read, and the connection closed (`finish`).
         if split.path == "/v1/runs" and not self.config.sign_in.get("enabled"):
             bound = self.server.server_address
             address = str(bound[0]) if isinstance(bound, tuple) else str(bound)
@@ -1876,9 +2062,8 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return
 
-        #: Refused BEFORE the read starts, and the connection is closed rather than
-        #: drained: reading and discarding a body that was refused for being too large
-        #: is the same cost the limit exists to avoid.
+        #: Refused BEFORE the read starts, and the body is not read to its end: reading and discarding a body that was
+        #: refused for being too large is the same cost the limit exists to avoid. `finish` drops only its first part.
         if length > self._body_limit():
             self._respond(
                 413,
@@ -1981,6 +2166,15 @@ class Handler(BaseHTTPRequestHandler):
                     self._respond(403, b"missing or mismatched CSRF token\n", "text/plain")
                     return
                 self._handle_explain_setup(body)
+            elif split.path == "/check-again":
+                #: A stored run checked again on request (`check_again`), every earlier check kept. A public console
+                #: refused every POST above, this one included.
+                if not self._enforce_role("POST", split.path):
+                    return
+                if not self._check_action_csrf(body=body):
+                    self._respond(403, b"missing or mismatched CSRF token\n", "text/plain")
+                    return
+                self._handle_check_again(body)
             elif split.path == "/decide":
                 #: A decision on a run (`decisions`), signed and appended next to it. A public console refused every
                 #: POST above, this one included.
@@ -2056,8 +2250,18 @@ class Handler(BaseHTTPRequestHandler):
 
         return cookies_secure(self.config)
 
+    def _signin_form_token(self) -> str:
+        """The token for a sign-in form shown to this browser (`signin.form_token`)."""
+        from onetrace_console import device_cookie
+        from onetrace_console.signin import CSRF_COOKIE, form_token, parse_cookies
+
+        session = self._current_session()
+        held = parse_cookies(self.headers.get("Cookie")).get(CSRF_COOKIE)
+        key = device_cookie.read_key(self.account_store.root) if self.account_store is not None else None
+        return form_token(held, session.csrf_token if session else None, key)
+
     def _handle_signin_get(self) -> None:
-        from onetrace_console.signin import CSRF_COOKIE, new_csrf_form_token, render_signin_page, set_cookie_header
+        from onetrace_console.signin import CSRF_COOKIE, render_signin_page, set_cookie_header
 
         if self._oidc():
             from onetrace_console.oidc_flow import safe_next
@@ -2067,7 +2271,7 @@ class Handler(BaseHTTPRequestHandler):
             page = render_oidc_signin_page(safe_next(asked)).encode("utf-8")
             self._respond(200, page, "text/html; charset=utf-8")
             return
-        token = new_csrf_form_token()
+        token = self._signin_form_token()
         body = render_signin_page(csrf_token=token).encode("utf-8")
         cookie = set_cookie_header(CSRF_COOKIE, token, http_only=False, secure=self._cookie_secure())
         self._respond(200, body, "text/html; charset=utf-8", [("Set-Cookie", cookie)])
@@ -2077,7 +2281,6 @@ class Handler(BaseHTTPRequestHandler):
             CSRF_COOKIE,
             CSRF_FIELD,
             SESSION_COOKIE,
-            new_csrf_form_token,
             parse_cookies,
             parse_signin_form,
             render_signin_page,
@@ -2123,7 +2326,7 @@ class Handler(BaseHTTPRequestHandler):
                 named = username if self.account_store.exists(username) else "unknown"
                 self._audit_removal("signin.refused", named, {"method": "local", "reason": "locked out"}, actor=named)
                 #: The same words and status whether or not the name has an account.
-                token = new_csrf_form_token()
+                token = self._signin_form_token()
                 page = render_signin_page(csrf_token=token, error=SIGNIN_LIMIT_WORDS[refused]).encode("utf-8")
                 self._respond(
                     429,
@@ -2161,6 +2364,8 @@ class Handler(BaseHTTPRequestHandler):
             after_right_password(username, client_key, device, self._signin_limiters())
             if not self._audited("signin.ok", username, self._signin_detail(username, "local", (), ()), actor=username):
                 return
+            if not self._pseudonym_given(username):
+                return
             session = self.session_store.create(username)
             cookie = set_cookie_header(SESSION_COOKIE, session.session_id, http_only=True, secure=self._cookie_secure())
             #: The CSRF cookie is no longer just cleared on
@@ -2188,9 +2393,8 @@ class Handler(BaseHTTPRequestHandler):
         #: A name that matches no account is not kept: it may be a password typed into the wrong field.
         named = username if username and self.account_store.exists(username) else "unknown"
         self._audit_removal("signin.refused", named, {"method": "local", "reason": "wrong password"}, actor=named)
-        #: A fresh CSRF token for the re-shown form -- the one just submitted is spent
-        #: either way, matching the "one token per render" shape the GET side sets up.
-        token = new_csrf_form_token()
+        #: The form shown again keeps the browser's token, so another tab's form stays good too.
+        token = self._signin_form_token()
         retry_cookie = set_cookie_header(CSRF_COOKIE, token, http_only=False, secure=self._cookie_secure())
         page = render_signin_page(csrf_token=token, error="wrong username or password").encode("utf-8")
         self._respond(401, page, "text/html; charset=utf-8", [("Set-Cookie", retry_cookie)])
@@ -2365,6 +2569,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._audited(
             "signin.ok", who.key, self._signin_detail(who.key, "oidc", roles_granted, teams), actor=who.key
         ):
+            return
+        if not self._pseudonym_given(who.key, who.display_name or ""):
             return
         session = self.session_store.create(
             who.key, role=who.role, display_name=who.display_name, expires_at=who.expires_at, teams=teams
@@ -2990,6 +3196,13 @@ class Handler(BaseHTTPRequestHandler):
 
         form = parse_signin_form(body) if body else {}
         user = self._signed_in_as()
+        explain_setup.KEYS_HERE.set(explain_setup.local_listener(self.config.host))
+        if (refused := explain_setup.refused_here(form)) is not None:
+            #: No key kept, replaced or removed, and no confirmation asked, where the page takes no key.
+            self._setup_page(
+                403, explain_setup.page(self.store, said=refused, at=explain_setup.FORM_SECTION), user=user
+            )
+            return
         if form.get("action") == "always-stop":
             #: "Always stop before sending": kept for this store; the checkbox unticked, off.
             from onetrace_console import explain
@@ -3086,6 +3299,20 @@ class Handler(BaseHTTPRequestHandler):
         rel = f"pipelines/{pipeline.label.lower()}/fields"
         self._respond(200, self._framed(drawn, rel, store), "text/html; charset=utf-8")
 
+    def _compare_with(self, key: str) -> None:
+        """A run's baseline list on its own (`baseline_picker.section`), as the run's compared page draws it, read and
+        never written; 404 where the run is not one this person can see."""
+        from onetrace_console import baseline_picker
+
+        store = getattr(self, "_seen", None) or self.store
+        run = store.get_run(key)
+        if run is None:
+            self._respond(404, b"no such run\n", "text/plain")
+            return
+        with store.reading():
+            drawn = baseline_picker.section(run, store, public=self.config.public, up="../../")
+        self._respond(200, drawn.encode("utf-8"), "text/html; charset=utf-8", [("Cache-Control", "no-store")])
+
     def _same_value(self, key: str) -> None:
         """A run's pipeline's runs with the same value at a step, output and path (`field_pages`), read and never
         written; 404 where the run is not one this person can see."""
@@ -3113,8 +3340,37 @@ class Handler(BaseHTTPRequestHandler):
             self._respond(404, b"no such run\n", "text/plain")
             return
         with store.reading():
-            drawn = decisions.render(run, store, public=self.config.public, refused=refused, made=made)
+            drawn = decisions.render(
+                run,
+                store,
+                public=self.config.public,
+                refused=refused,
+                made=made,
+                may_decide=self._may("POST", "/decide"),
+            )
         self._respond(status, self._framed(drawn, f"runs/{key}/decide", store), "text/html; charset=utf-8")
+
+    def _handle_check_again(self, body: bytes) -> None:
+        """One press of Check again on a run's "As it is now" page: recorded in the audit log, the run checked again with
+        this console's trust file and time-stamp authority (`checks.check_options`), the check it held before kept
+        (`check_again`); then its pages and the pages over all runs drawn again, and the page, at its checks."""
+        from onetrace_console import check_again
+        from onetrace_console.checks import check_options
+        from onetrace_console.signin import parse_signin_form
+
+        form = parse_signin_form(body) if body else {}
+        key = form.get("run", "")
+        store = getattr(self, "_seen", None) or self.store
+        run = store.get_run(key) if re.fullmatch(r"[0-9a-f]{64}", key) else None
+        if run is None:
+            self._respond(404, b"no such run\n", "text/plain")
+            return
+        if not self._audited("run.checked-again", run.key, {"verifier before": check_again.verifier_of(run, store)}):
+            return
+        updated = check_again.check_again(run, self.store, check_options(self.config), when=_now())
+        _render_run_pages(updated, self.store, self.store_root, self.config)
+        _render_all_pages(self.store, self.store_root, self.config)
+        self._respond(303, b"", "text/plain", [("Location", f"/runs/{run.key}/compared.html#checks")])
 
     def _handle_decide(self, body: bytes) -> None:
         """One press on a run's Decide page: refused, saying why, where it cannot be made (`decisions.plan`); otherwise
@@ -3913,6 +4169,7 @@ _NOISE_PATH = re.compile(r"pipelines/(p[0-9]+)/noise")
 _FIELDS_PATH = re.compile(r"pipelines/(p[0-9]+)/fields")
 #: A run's runs with the same value at one field (`field_pages`), by the run's key.
 _SAME_VALUE_PATH = re.compile(r"runs/([0-9a-f]{64})/same-value")
+_COMPARE_WITH_PATH = re.compile(r"runs/([0-9a-f]{64})/compare-with\.part")
 _DECIDE_PATH = re.compile(r"runs/([0-9a-f]{64})/decide")
 #: A run's Flag for follow-up page (`follow_up`), by the run's key.
 _FOLLOW_UP_PATH = re.compile(r"runs/([0-9a-f]{64})/follow-up")
@@ -4001,6 +4258,19 @@ def coordination_for(config: Config, *, folder_mode: bool):
     public console writes nothing to share. Nothing is connected here."""
     dsn = os.environ.get(REPLICAS_DSN_VARIABLE, "")
     if not dsn:
+        #: Replicas asked for with nowhere to share: refused, never one console that believes it has company.
+        replicas = config.replicas or {}
+        if replicas.get("enabled"):
+            return None, (
+                f"replicas.enabled is true, but {REPLICAS_DSN_VARIABLE} is not set: the instances have no database to share",
+                f"set {REPLICAS_DSN_VARIABLE} to the shared primary database (read-write), or set replicas.enabled to false",
+            )
+        if replicas.get("auth", "password") != "password":
+            return None, (
+                f"replicas.auth is {replicas.get('auth')!r}, but {REPLICAS_DSN_VARIABLE} is not set: replicas are "
+                "configured with nowhere to share",
+                f"set {REPLICAS_DSN_VARIABLE} to the shared primary database (read-write), or remove replicas.auth",
+            )
         return None, None
     if folder_mode:
         return None, (
@@ -4398,8 +4668,20 @@ def main(
         )
         return 1
     coordination, replicas_refused = coordination_for(config, folder_mode=watch is not None)
+    if replicas_refused is None and coordination is not None:
+        from onetrace_console import replica_pg
+
+        replicas_refused = replica_pg.standby_refusal(coordination)
     if replicas_refused is not None:
         print(f"refusing to start: {replicas_refused[0]}\nfix: {replicas_refused[1]}", file=sys.stderr)
+        return 1
+    #: One console on a store folder (`store_lock`): where it is not shared on purpose (replicas, a public console, a
+    #: store that is no folder), a second console started on it stops here, before it reads or writes anything.
+    from onetrace_console import store_lock
+
+    if store_lock.needed(config, replicas=coordination is not None) and not store_lock.hold(store_root):
+        held_by_another, fix = store_lock.REFUSED
+        print(f"refusing to start: {held_by_another.format(root=store_root)}\nfix: {fix}", file=sys.stderr)
         return 1
     replicas, other_replicas = None, []
     if coordination is not None:
@@ -4416,6 +4698,41 @@ def main(
             )
             return 1
     Handler.coordination = coordination
+    if coordination is not None:
+        #: The people's pseudonyms in the coordination database: a folder's rows copied in once; a difference refused.
+        from onetrace_console.audit import AuditRefused
+        from onetrace_console.pseudonyms import PgPseudonyms, PseudonymsDiffer
+
+        try:
+            PgPseudonyms(coordination, Handler.audit, Path(store_root)).start()
+        except PseudonymsDiffer as e:
+            print(f"refusing to start: {e}", file=sys.stderr)
+            return 1
+        except AuditRefused as e:
+            print(f"refusing to start: the pseudonyms' import could not be recorded: {e}", file=sys.stderr)
+            return 1
+    #: Governed workflows registered while the approvals extra is missing: one error line, their count and the fix.
+    #: A database out of reach here is said by the readiness probe, not by this line.
+    from onetrace_console.growth_api import registered_without_checker
+
+    try:
+        growth_line = registered_without_checker(store_root=store_root, coordination=coordination)
+    except Exception:  # noqa: BLE001 - the shared database's reachability is the readiness probe's to say
+        growth_line = None
+    if growth_line:
+        print(f"error: {growth_line}", file=sys.stderr)
+    #: Answers given from the command line for a person (`admin growth decide --as`), said at every start while on.
+    if (config.growth or {}).get("cli_decide"):
+        print(f"warning: {CLI_DECIDE_WARNING}", file=sys.stderr)
+    #: With replicas on, workflows registered in the store folder alone are not used: said once, with the fix.
+    from onetrace_console.growth_api import registered_in_the_folder_only
+
+    try:
+        folder_line = registered_in_the_folder_only(store_root=store_root, coordination=coordination)
+    except Exception:  # noqa: BLE001 - as above: the database's reachability is the readiness probe's to say
+        folder_line = None
+    if folder_line:
+        print(f"error: {folder_line}", file=sys.stderr)
     try:
         _backend(store_root, config)
     except RuntimeError as e:
@@ -4754,42 +5071,46 @@ def main(
             file=sys.stderr,
             flush=True,
         )
-    #: An IPv6 address is bracketed, or the line is not a URL.
-    shown_host = f"[{config.host}]" if ":" in config.host else config.host
-    base = f"{scheme}://{shown_host}:{config.port}"
-    print(startup_line(base, store_root), flush=True)
-    from onetrace_console import config_env
-
-    for line in config_env.said(config_env.LAST):
-        print(line, flush=True)
-    lines, opened = ready
-    for text, path in lines[:-1]:
-        print(text if path is None else f"{text} {base}/{path}", flush=True)
-    if open_browser:
-        #: Before the last line, so a reader of this output knows, once it has that line,
-        #: whether a browser was asked to open.
-        import webbrowser
-
-        print(f"opening {base}/{opened} in your browser", flush=True)
-        webbrowser.open(f"{base}/{opened}")
-    for text, path in lines[-1:]:
-        print(text if path is None else f"{text} {base}/{path}", flush=True)
-    #: `watch(store, store_root, config)`: the folder watcher, started once the first pages are
-    #: drawn, stopped before the server closes.
-    watcher = watch(store, store_root, config) if watch is not None else None
-    if watcher is not None:
-        Handler.watcher = watcher
-        watcher.start()
-    #: Trace forwarding's sender (`forwarding`), on a thread of its own; never on a public console.
-    forwarder = start_forwarding(store_root, store, config, coordination)
-    if coordination is not None:
-        from onetrace_console import replica_pg
-
-        #: This replica's row, written now and refreshed until it stops (`replica_pg.Replicas`).
-        replicas = replica_pg.Replicas(coordination)
-        replicas.start()
+    #: SIGTERM ends the console as Ctrl+C does from here on: from before the first line a reader waits for
+    #: (`overview:`) is printed, and before the watcher and the forwarding thread start, so a stop sent the moment
+    #: that line appears still unwinds every `with` around this console (`demo --public`'s temporary folder too).
+    watcher = forwarder = None
     try:
         with _sigterm_as_interrupt():
+            #: An IPv6 address is bracketed, or the line is not a URL.
+            shown_host = f"[{config.host}]" if ":" in config.host else config.host
+            base = f"{scheme}://{shown_host}:{config.port}"
+            print(startup_line(base, store_root), flush=True)
+            from onetrace_console import config_env
+
+            for line in config_env.said(config_env.LAST):
+                print(line, flush=True)
+            lines, opened = ready
+            for text, path in lines[:-1]:
+                print(text if path is None else f"{text} {base}/{path}", flush=True)
+            if open_browser:
+                #: Before the last line, so a reader of this output knows, once it has that line,
+                #: whether a browser was asked to open.
+                import webbrowser
+
+                print(f"opening {base}/{opened} in your browser", flush=True)
+                webbrowser.open(f"{base}/{opened}")
+            for text, path in lines[-1:]:
+                print(text if path is None else f"{text} {base}/{path}", flush=True)
+            #: `watch(store, store_root, config)`: the folder watcher, started once the first pages are
+            #: drawn, stopped before the server closes.
+            watcher = watch(store, store_root, config) if watch is not None else None
+            if watcher is not None:
+                Handler.watcher = watcher
+                watcher.start()
+            #: Trace forwarding's sender (`forwarding`), on a thread of its own; never on a public console.
+            forwarder = start_forwarding(store_root, store, config, coordination)
+            if coordination is not None:
+                from onetrace_console import replica_pg
+
+                #: This replica's row, written now and refreshed until it stops (`replica_pg.Replicas`).
+                replicas = replica_pg.Replicas(coordination)
+                replicas.start()
             server.serve_forever()
     except KeyboardInterrupt:
         pass

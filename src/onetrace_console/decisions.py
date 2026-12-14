@@ -74,6 +74,12 @@ LINES = {
 }
 CLOSE_OUT_STOPPED_LINE = "The run stopped at {step} by its own rule. Note the finding and move on."
 NOT_OFFERED = "Not offered here"
+#: A choice only the admin role presses, drawn for someone who can't (a local account is a viewer): no press offered.
+ADMIN_ONLY = "Needs the admin role"
+NOT_ADMIN = (
+    "Closing out and marking a benchmark need the admin role, which your account doesn't hold. You can flag this run "
+    "for follow-up, and read its decisions below."
+)
 BENCHMARK_NOT_OFFERED = "Not offered for a run whose step was refused."
 PLANNED = "Planned"
 #: The flag's form (Flag for follow-up), relative to a run's page.
@@ -466,7 +472,12 @@ def prepare(store, run, choice: str, *, decided_by: str) -> Prepared:
         with tarfile.open(fileobj=io.BytesIO(bundle(run, store)), mode="r") as tar:
             tar.extractall(folder, filter="data")
         key = Path(tmp) / "key.pem"
-        fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        from onetrace_console.private_files import TooOpen, open_private
+
+        try:
+            fd = open_private(key)
+        except TooOpen as e:
+            raise Refused(str(e)) from None
         with os.fdopen(fd, "wb") as f:
             f.write(_pem(store))
         try:
@@ -543,7 +554,11 @@ def _off(title: str, tag: str, line: str) -> str:
     )
 
 
-def _choices(run, store) -> str:
+def _choices(run, store, *, may_decide: bool = True) -> str:
+    """The choices; where this person can't decide (`may_decide`), Close out and Benchmark drawn as the admin's, with
+    no press, and a line saying so."""
+    if not may_decide:
+        return _viewers_choices(run)
     stopped = run_stopped(run)
     close_title = CLOSE_OUT_STOPPED if stopped else CHOICES[CLOSE_OUT]
     close_line = CLOSE_OUT_STOPPED_LINE.format(step=stopped["stage"]) if stopped else LINES[CLOSE_OUT]
@@ -558,6 +573,23 @@ def _choices(run, store) -> str:
         f'<li data-decide-choice="{FLAG}">{_link(FLAG_PAGE, CHOICES[FLAG], LINES[FLAG])}</li>'
         f'<li data-decide-choice="{CLOSE_OUT}">{_press(run, CLOSE_OUT, close_title, close_line)}</li>'
         f"{bench}"
+        f'<li data-decide-choice="{READING}">{_link("compared.html", CHOICES[READING], LINES[READING])}</li>'
+        f'<li data-decide-choice="{RERUN}" data-state="planned">{_off(CHOICES[RERUN], PLANNED, LINES[RERUN])}</li>'
+        "</ul>"
+    )
+
+
+def _viewers_choices(run) -> str:
+    stopped = run_stopped(run)
+    close_title = CLOSE_OUT_STOPPED if stopped else CHOICES[CLOSE_OUT]
+    close_line = CLOSE_OUT_STOPPED_LINE.format(step=stopped["stage"]) if stopped else LINES[CLOSE_OUT]
+    return (
+        f'<p class="sub" data-section="decide-not-admin">{escape(NOT_ADMIN)}</p>'
+        '<ul class="plain decide-choices" data-section="decide-choices">'
+        f'<li data-decide-choice="{FLAG}">{_link(FLAG_PAGE, CHOICES[FLAG], LINES[FLAG])}</li>'
+        f'<li data-decide-choice="{CLOSE_OUT}" data-state="admin-only">{_off(close_title, ADMIN_ONLY, close_line)}</li>'
+        f'<li data-decide-choice="{BENCHMARK}" data-state="admin-only">'
+        f"{_off(CHOICES[BENCHMARK], ADMIN_ONLY, LINES[BENCHMARK])}</li>"
         f'<li data-decide-choice="{READING}">{_link("compared.html", CHOICES[READING], LINES[READING])}</li>'
         f'<li data-decide-choice="{RERUN}" data-state="planned">{_off(CHOICES[RERUN], PLANNED, LINES[RERUN])}</li>'
         "</ul>"
@@ -601,13 +633,18 @@ def _said(store, refused: str, made: Decision | None) -> str:
     return f'<p class="said" data-section="decide-said" data-state="decided">{escape(said)}</p>'
 
 
-def body(run, store, *, public: bool, refused: str = "", made: Decision | None = None) -> str:
+def body(run, store, *, public: bool, refused: str = "", made: Decision | None = None, may_decide: bool = True) -> str:
     """The Decide page: its step, question, rule and baseline, the choices, the key line, what a press did or why it
-    was refused, and the run's decisions so far."""
+    was refused, and the run's decisions so far. `may_decide`: whether this person's role presses a decision (the
+    console's role table, as the press asks it); where not, the choices only an admin presses are drawn as such."""
     name = run.run_id
     against = baseline(run, store)
     rule = escape(RULE) + " " + (escape(AGAINST.format(run=against)) if against else escape(NO_BASELINE))
-    choices = f'<p class="sub" data-section="decide-public">{escape(PUBLIC)}</p>' if public else _choices(run, store)
+    choices = (
+        f'<p class="sub" data-section="decide-public">{escape(PUBLIC)}</p>'
+        if public
+        else _choices(run, store, may_decide=may_decide)
+    )
     return (
         f'<div class="cp" data-view="decide"><section class="decide-card" data-section="decide">'
         f'<p class="decide-step">{escape(STEP)}</p>'
@@ -620,10 +657,15 @@ def body(run, store, *, public: bool, refused: str = "", made: Decision | None =
     )
 
 
-def render(run, store, *, public: bool, refused: str = "", made: Decision | None = None) -> str:
+def render(
+    run, store, *, public: bool, refused: str = "", made: Decision | None = None, may_decide: bool = True
+) -> str:
     from onetrace_console.render import _document
 
-    return _document(TITLE.format(run=run.run_id), body(run, store, public=public, refused=refused, made=made))
+    return _document(
+        TITLE.format(run=run.run_id),
+        body(run, store, public=public, refused=refused, made=made, may_decide=may_decide),
+    )
 
 
 def settings_card(store) -> str:

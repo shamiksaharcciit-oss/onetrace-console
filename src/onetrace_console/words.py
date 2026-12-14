@@ -30,7 +30,12 @@ AUTHORIZED_OVERVIEW = (
 
 #: A check's verdict as a reader reads it. The stored values (`checks.HOLDS` and the rest) stay as
 #: they are; a page or the command line shows these words for them.
-VERDICT_WORDS = {"holds": "Verified", "contradicts": "Contradicts its record", "could_not_check": "Couldn't check"}
+VERDICT_WORDS = {
+    "holds": "Verified",
+    "contradicts": "Contradicts its record",
+    "rule_broken": "Rule broken",
+    "could_not_check": "Couldn't check",
+}
 NO_VERDICT = "No verdict recorded"
 #: A pipeline with no reference: the one line each page that reads against a reference says, each
 #: page then saying how one is made.

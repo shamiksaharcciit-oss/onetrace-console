@@ -232,11 +232,39 @@ def _shown(value) -> str:
     return value if isinstance(value, str) else json.dumps(value, sort_keys=True, ensure_ascii=False)
 
 
+#: Constants that name one run's own things, not how it is set up: Hermes Agent's ids and its call count, as onetrace's
+#: Hermes plugin writes them on its steps. Two equal turns differ in every one, so they are no setting to compare; they
+#: stay on the step's page. Named one by one: a Hermes constant not listed here (its tool's name, a child's role, the
+#: approval's surface, `hermes.transform_tool_result`) is a setting and is compared.
+NOT_SETTINGS = frozenset(
+    {
+        "hermes.session_id",
+        "hermes.turn_id",
+        "hermes.api_request_id",
+        "hermes.task_id",
+        "hermes.tool_call_id",
+        "hermes.request_id",
+        "hermes.parent_session_id",
+        "hermes.parent_turn_id",
+        "hermes.child_session_id",
+        "hermes.parent_run",
+        "hermes.parent_subagent_id",
+        "hermes.subagent_id",
+        "hermes.child_subagent_id",
+        "hermes.child_runs",
+        "hermes.api_call_count",
+    }
+)
+
+
 def _constants(receipt: dict) -> dict:
-    """The step's declared settings (`assertions.constants`), without onetrace's own `onetrace.*`."""
+    """The step's declared settings (`assertions.constants`), without onetrace's own `onetrace.*` and without the
+    constants that name one run's own things (`NOT_SETTINGS`)."""
     assertions = _assertions if isinstance(_assertions := receipt.get("assertions"), dict) else {}
     held = _constants2 if isinstance(_constants2 := assertions.get("constants"), dict) else {}
-    return {k: v for k, v in held.items() if isinstance(k, str) and not k.startswith("onetrace.")}
+    return {
+        k: v for k, v in held.items() if isinstance(k, str) and not k.startswith("onetrace.") and k not in NOT_SETTINGS
+    }
 
 
 def declared_settings(ref: Step, mine: Step, store) -> list[Item]:

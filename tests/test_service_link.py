@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 from dataclasses import replace
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -317,9 +318,9 @@ def test_the_kept_pair_check_is_keyed_by_both_heads_and_says_when_it_ran(tmp_pat
     )
     examined(3, "a pair checked once, its pages, and the same pair with another head")
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00", ran)
-    assert service_link.CHECK_AT.format(at=ran) in _text(callee) and service_link.CHECK_AT.format(at=ran) in _text(
-        calls
-    )
+    assert service_link.CHECK_AT.format(verifier=f"onetrace-verify {version('onetrace-verify')}", at=ran) in _text(
+        callee
+    ) and service_link.CHECK_AT.format(verifier=f"onetrace-verify {version('onetrace-verify')}", at=ran) in _text(calls)
     assert service_link.kept_rows(store, keys["link-desk"], keys["link-billing"], "from_caller") is None
 
 

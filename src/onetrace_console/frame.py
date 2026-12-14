@@ -126,7 +126,8 @@ ICONS = {
 #: The counts drawn in a dark round badge, as the screens draw Follow-ups': the attribute the stylesheet reads.
 BADGED = {"Follow-ups": ' data-badge=""'}
 #: The label heading the links.
-WORKSPACE = "Workspace"
+#: The menu's groups: each label stands before the first item it heads. They rename no page and move no address.
+GROUPS = {"Overview": "Investigate", "Incidents": "Oversight", "Settings": "Reference"}
 #: The foot's mode on a local console, and beside it on the demo's own build (`demo_store.BUILD_RECORD`).
 LOCAL_MODE = "Local mode"
 EXAMPLE_DATA = "example data"
@@ -146,6 +147,9 @@ NO_TEAM_REL = "no-team"
 #: Nothing past the edge unseen.
 PAGE_CSS = """
 .cp{padding:26px 36px;display:flex;flex-direction:column;gap:16px}
+.cp{max-width:var(--content-cap)}
+.cp :is(td.value,span.value,div.value,time,span.rel,div.step){font-family:var(--font-sans);
+  font-variant-numeric:tabular-nums}
 .cp>*,.cp section{margin:0}
 .cp a{color:var(--accent)}
 .shell>main:has(>.cp)>[data-preview]{margin:0;padding:14px 36px 0}
@@ -253,6 +257,11 @@ PAGE_CSS = """
 .cp [data-card] p.lead a{color:var(--ink);text-decoration:none}
 .cp .kpi{font-size:var(--fs-kpi);font-weight:600}
 .cp .of{font-size:15px;color:var(--ink-muted)}
+.cp [data-section=local-notice]:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;
+  border:1px dashed var(--line-node);background:var(--page)}
+.cp [data-section=local-notice] p{margin:0;font-size:var(--fs-small);color:var(--ink-muted)}
+.cp [data-card] h2{letter-spacing:.04em}
+.cp [data-card] p[data-line=short-states]{line-height:1.5}
 .cp .panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .cp :where(section[data-section]:not([data-section=cards])){background:var(--surface);
   border:1px solid var(--line);border-radius:var(--r-card);padding:14px 18px}
@@ -264,12 +273,12 @@ PAGE_CSS = """
 .cp table.rungs td{font-size:var(--fs-body);padding:6px 0;border-bottom:1px solid var(--line-soft)}
 .cp table.rungs td+td{text-align:right;padding-left:12px}
 .cp table.rungs tr:last-child td{border-bottom:none}
-.cp [data-attention]{display:flex;justify-content:space-between;gap:12px;
+.cp li[data-attention]{display:flex;justify-content:space-between;gap:12px;
   font-size:var(--fs-body);padding:6px 0;border-bottom:1px solid var(--line-soft)}
-.cp [data-attention]:last-child{border-bottom:none}
-.cp [data-attention]{flex-wrap:wrap}
-.cp [data-attention]>span:first-child{flex:1 1 16em;min-width:0}
-.cp [data-attention]>.value{margin-left:auto}
+.cp li[data-attention]:last-child{border-bottom:none}
+.cp li[data-attention]{flex-wrap:wrap}
+.cp li[data-attention]>span:first-child{flex:1 1 16em;min-width:0}
+.cp li[data-attention]>.value{margin-left:auto}
 .cp :is([data-section=recent-runs],[data-section=pipelines],[data-section=by-day]){padding:6px 0 0}
 .cp :is([data-section=recent-runs],[data-section=pipelines],[data-section=by-day])>.head{padding:8px 18px}
 .cp :is([data-section=recent-runs],[data-section=pipelines],[data-section=by-day])>p{padding:0 18px}
@@ -280,7 +289,7 @@ PAGE_CSS = """
 .cp table.board td{font-size:var(--fs-body);padding:11px 12px;border-bottom:1px solid var(--line-soft)}
 .cp table.board th:first-child,.cp table.board td:first-child{padding-left:18px}
 .cp table.board tr:last-child td{border-bottom:none}
-.cp table.board td.value,.cp [data-attention]>.value{white-space:nowrap}
+.cp table.board td.value,.cp li[data-attention]>.value{white-space:nowrap}
 .cp table.board td.value:has(time),.cp [data-section=recent-runs] table.board td.value{white-space:normal}
 .cp table.board td .rel{display:block}
 .cp details[data-node-fold]>summary>h3{display:inline;margin:0}
@@ -436,9 +445,9 @@ PAGE_CSS = """
   .cp .io,.cp[data-view=receipt] .io,.cp[data-view=text-diff] .io{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:760px){.cp [data-section=first-difference]:has(>[data-part]){
   grid-template-columns:minmax(0,1fr)}
-  .cp [data-attention]{flex-direction:column;gap:2px}
-  .cp [data-attention]>.value,.cp [data-attention]>.value .rel{text-align:left}
-  .cp [data-attention]>.value{white-space:normal}}
+  .cp li[data-attention]{flex-direction:column;gap:2px}
+  .cp li[data-attention]>.value,.cp li[data-attention]>.value .rel{text-align:left}
+  .cp li[data-attention]>.value{white-space:normal}}
 .cp details>summary{font-size:var(--fs-body);color:var(--ink-muted);cursor:pointer}
 .cp [data-section$=-envelope],.cp [data-section=pair],.cp [data-section=sdk]{font-size:var(--fs-body);
   color:var(--ink-muted)}
@@ -483,26 +492,44 @@ nav.trail .trail-name{display:block;font-weight:600}
 nav.trail .trail-line{display:block;font-size:var(--fs-small);color:var(--ink)}
 nav.trail .trail-status{display:block;font-size:var(--fs-small);color:var(--ink-muted)}
 @media (max-width:600px){nav.trail ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+nav.trail[data-lines="2"] li{display:block;padding:8px 12px}
+nav.trail[data-lines="2"] .trail-num,nav.trail[data-lines="2"] .trail-txt,nav.trail[data-lines="2"] .trail-name{display:inline;width:auto;height:auto;border:0;
+  font-size:var(--fs-body);font-weight:600;color:var(--ink);box-shadow:none;background:none}
+nav.trail[data-lines="2"] .trail-num::after{content:" ·"}
+nav.trail[data-lines="2"] li[aria-current=step] .trail-num{border:0;box-shadow:none}
+nav.trail[data-lines="2"] .trail-status{margin-top:2px;font-weight:400}
 """
 #: The sidebar as the mockups draw it: the mark before the brand's words, the label, an icon before each link, the
 #: count beside Incidents and Follow-ups' in a dark round badge, a compact list, and a rule at its edge in either theme. Every colour is a skin token: the
 #: mark and the foot's dot in the navigation's own inks.
+#: The density pass on a run's sealed page, whose main column (`main.page`) holds its sections directly: the same
+#: width cap and the same faces as `PAGE_CSS` gives a served page's `.cp`.
+SEALED_DENSITY_CSS = """
+.shell>main.page{max-width:var(--content-cap)}
+.shell>main.page :is(td.value,span.value,div.value,time,span.rel,div.step){font-family:var(--font-sans);
+  font-variant-numeric:tabular-nums}
+"""
+
 SIDEBAR_CSS = """
 nav.frame{border-right:1px solid var(--line)}
 nav.frame .brand{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-weight:400;
   font-size:var(--fs-body);padding:0 12px 18px}
 nav.frame .brand::before{content:"";flex:none;width:18px;height:18px;background:var(--nav-on-ink);
   -webkit-mask:url(/static/icons/mark.svg) center/contain no-repeat;mask:url(/static/icons/mark.svg) center/contain no-repeat}
+nav.frame a~.nav-label{margin-top:14px}
 nav.frame .nav-label{margin:0;padding:0 12px 6px;font-size:var(--fs-small);letter-spacing:.06em;
   text-transform:uppercase;color:var(--nav-ink-faint);background:var(--nav-bg)}
-:is(nav.frame>a,nav.frame [data-frame-fold=menu]>a){display:flex;align-items:center;gap:10px;padding:6px 12px}
+:is(nav.frame>a,nav.frame [data-frame-fold=menu]>a){display:flex;align-items:center;gap:10px;padding:0 12px;
+  box-sizing:border-box;min-height:var(--nav-row)}
 :is(nav.frame>a,nav.frame [data-frame-fold=menu]>a)::before{content:"";flex:none;width:16px;height:16px;
   background:currentColor}
-nav.frame .nav-count{display:block;text-align:right;margin:-34px 12px 0 0;height:34px;line-height:34px;
+nav.frame .nav-count{display:block;text-align:right;margin:calc(-1 * var(--nav-row)) 12px 0 0;height:var(--nav-row);
+  line-height:var(--nav-row);
   font-size:var(--fs-small);color:var(--nav-ink-faint);pointer-events:none}
 nav.frame a[aria-current]+.nav-count{color:var(--nav-on-ink)}
 nav.frame .nav-count[data-badge]{width:fit-content;min-width:20px;box-sizing:border-box;height:20px;line-height:20px;
-  margin:-27px 12px 7px auto;padding:0 6px;border-radius:10px;text-align:center;background:var(--nav-on-bg);
+  margin:calc(10px - var(--nav-row) / 2 - 20px) 12px calc(var(--nav-row) / 2 - 10px) auto;padding:0 6px;
+  border-radius:10px;text-align:center;background:var(--nav-on-bg);
   color:var(--nav-on-ink)}
 nav.frame a[aria-current]+.nav-count[data-badge]{background:var(--nav-bg);color:var(--nav-on-ink)}
 nav.frame .frame-fold[popovertarget=frame-menu]::before{content:"";display:inline-block;width:16px;height:16px;
@@ -524,7 +551,7 @@ nav.frame p[data-sealed-frame]{color:var(--nav-ink-faint);background:var(--nav-b
 
 #: The top bar on a served page: a bar across the content under the top-right controls (`jump_to`, fixed at 761 px
 #: and wider, where the content keeps 64 px clear for them), a rule below it, and the console page's breadcrumb in it,
-#: in the small monospace face, wrapping before it reaches the controls (about 330 px wide; 380 kept clear), from
+#: in the small face, wrapping before it reaches the controls (about 330 px wide; 380 kept clear), from
 #: 1100 px: narrower, it keeps its place under the bar. The breadcrumb keeps its place in the page;
 #: only its place on the screen moves: 64 px of clearance and `.cp`'s 26 px padding above it, 73 px back up puts it
 #: 17 px from the top, and 27 px below it puts what follows 26 px under the bar, as before. A run's sealed page carries
@@ -537,9 +564,16 @@ TOP_BAR_CSS = """
 }
 @media (min-width:1100px){
 .shell:has(nav.frame [data-frame=top])>main>.cp>p.crumbs[data-section=crumbs]{position:relative;z-index:1;
-  margin:-73px 0 27px;max-width:calc(100% - 380px);font-family:var(--font-mono);font-size:var(--fs-small)}
+  margin:-73px 0 27px;max-width:calc(100% - 380px);font-family:var(--font-sans);font-size:var(--fs-small);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
 .shell:has(nav.frame [data-frame=top])>main.page [data-section=run-head]>p.crumbs{position:relative;z-index:1;
-  margin:-73px 0 27px;max-width:calc(100% - 380px);font-family:var(--font-mono);font-size:var(--fs-small)}
+  margin:-73px 0 27px;max-width:calc(100% - 380px);font-family:var(--font-sans);font-size:var(--fs-small);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.shell:has(nav.frame [data-frame=top])>main>.cp>[data-section=run-head]>p.crumbs{position:relative;z-index:1;
+  margin:-73px 0 45px;max-width:calc(100% - 380px);font-family:var(--font-sans);font-size:var(--fs-small);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.shell:has(nav.frame [data-frame=top])>main.page [data-section=run-head]:has(>nav.trail[data-lines="2"])>p.crumbs{
+  margin:-47px 0 45px}
 }
 """
 
@@ -624,7 +658,7 @@ CHIP_CSS = (
     #: What the layout check (tools/layout_check.py) found past the edge at 390, each fixed in
     #: the console's stylesheet only: the relative time under its time in "Needs attention"; a
     #: run's id, and a long command, breaking where they must (copied, the same characters).
-    f".cp [data-attention]>.value .rel{{display:block;text-align:right}}\n"
+    f".cp li[data-attention]>.value .rel{{display:block;text-align:right}}\n"
     f".shell .page table.timeline .mono{{overflow-wrap:anywhere}}\n"
     #: A run's graph as a table (its Proof view): its node names are long words, so on a phone the table keeps the
     #: window's width and its cells break anywhere.
@@ -856,7 +890,10 @@ def stylesheet() -> bytes:
     from onetrace_console.chain_page import CSS as CHAIN_CSS
     from onetrace_console.chips import css as chips_css
     from onetrace_console.chips import pill_css as chips_pill_css
+    from onetrace_console.choose_pages import CSS as CHOOSE_CSS
+    from onetrace_console.compare_row import CSS as COMPARE_ROW_CSS
     from onetrace_console.compare_view import COMPARE_PAGE_CSS
+    from onetrace_console.counts_page import CSS as COUNTS_CSS
     from onetrace_console.decisions import CSS as DECIDE_CSS
     from onetrace_console.explain import EXPLAIN_CSS
     from onetrace_console.explain_setup import SETUP_CSS
@@ -874,24 +911,29 @@ def stylesheet() -> bytes:
     from onetrace_console.model_call_pages import MODEL_CALL_PAGES_CSS
     from onetrace_console.next_bar import CSS as NEXT_BAR_CSS
     from onetrace_console.noise_pages import CSS as NOISE_CSS
+    from onetrace_console.page_cards import CSS as PAGE_CARDS_CSS
     from onetrace_console.pipeline_pages import CSS as PIPELINE_RUNS_CSS
     from onetrace_console.proof_questions import CSS as QUESTIONS_CSS
+    from onetrace_console.record_layout import CSS as RECORD_LAYOUT_CSS
     from onetrace_console.record_pills import CSS as PILLS_CSS
     from onetrace_console.red_card import CSS as RED_CARD_CSS
     from onetrace_console.run_head import HEAD_CSS
     from onetrace_console.run_strip import CSS as RUN_STRIP_CSS
+    from onetrace_console.runs_page import CSS as RUNS_PAGE_CSS
     from onetrace_console.service_link import ACROSS_CSS, CALL_TREE_CSS
     from onetrace_console.settings_menu import SETTINGS_CSS
     from onetrace_console.settings_page import CSS as SETTINGS_PAGE_CSS
     from onetrace_console.short_answer import SHORT_CSS
     from onetrace_console.signed import CSS as SIGNED_CSS
     from onetrace_console.step_panel import CSS as STEP_PANEL_CSS
+    from onetrace_console.step_parts import CSS as STEP_PARTS_CSS
     from onetrace_console.stopped import CSS as STOPPED_CSS
     from onetrace_console.timing_page import CSS as TIMING_CSS
     from onetrace_console.token_levels import TOKEN_LEVELS_CSS
     from onetrace_console.verification_panels import CSS as PANELS_CSS
     from onetrace_console.views import VIEWS_CSS
     from onetrace_console.what_changed import CSS as NONE_CARD_CSS
+    from onetrace_console.worklist import CSS as WORKLIST_CSS
 
     return (
         faces
@@ -904,6 +946,7 @@ def stylesheet() -> bytes:
         + CSS
         + FRAME_CSS
         + PAGE_CSS
+        + SEALED_DENSITY_CSS
         + TRAIL_CSS
         + SIDEBAR_CSS
         + TOP_BAR_CSS
@@ -914,6 +957,14 @@ def stylesheet() -> bytes:
         + NEXT_BAR_CSS
         + SIGNED_CSS
         + QUESTIONS_CSS
+        + WORKLIST_CSS
+        + COMPARE_ROW_CSS
+        + RUNS_PAGE_CSS
+        + PAGE_CARDS_CSS
+        + COUNTS_CSS
+        + CHOOSE_CSS
+        + STEP_PARTS_CSS
+        + RECORD_LAYOUT_CSS
         + NONE_CARD_CSS
         + LINEAGE_CSS
         + AUTH_LIST_CSS
@@ -1198,9 +1249,9 @@ def nav(
     links = (
         ""
         if rel == NO_TEAM_REL
-        else f'<p class="nav-label" data-frame="label">{escape(WORKSPACE)}</p>'
-        + "".join(
-            f'<a href="{href}"{' aria-current="page"' if label == here else ""}>{label}</a>'
+        else "".join(
+            (f'<p class="nav-label" data-frame="label">{escape(GROUPS[label])}</p>' if label in GROUPS else "")
+            + f'<a href="{href}"{' aria-current="page"' if label == here else ""}>{label}</a>'
             + (
                 f'<span class="nav-count" data-frame="count"{BADGED.get(label, "")}>{(counted or {})[label]}</span>'
                 if label in (counted or {})

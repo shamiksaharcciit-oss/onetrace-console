@@ -52,6 +52,12 @@ class TeamView:
     #: store's; none before it has derived any.
     underived: tuple[str, ...] = ()
 
+    @property
+    def root(self):
+        """The store's folder, which every team's set shares: read for what the store keeps beside its runs (neighbours
+        by input's setting and model files), never to reach another team's runs, which the view's own methods hold."""
+        return self._store.root
+
     def __init__(self, store: Store, team: str) -> None:
         if not TEAM_NAME.match(team):
             raise ValueError(f"{team!r} is not a team's name")

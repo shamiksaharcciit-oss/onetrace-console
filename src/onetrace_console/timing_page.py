@@ -61,6 +61,7 @@ def _ms(a: datetime, b: datetime) -> int:
 def timing_body(steps: list[dict], *, spans_of) -> str:
     """The time line: `steps`, the chain's steps in order ({index, file, receipt}); `spans_of(step)`, the step page's
     span block for it. A step's times are one line, "N ms, from N ms", a time the record holds, as a size is."""
+    from onetrace_console import page_cards, span_tree
     from onetrace_console.stage_pages import _stage_name, stage_page
 
     times = []
@@ -89,7 +90,9 @@ def timing_body(steps: list[dict], *, spans_of) -> str:
             bar = f'<span class="bar"><i style="left:{left:.2f}%;width:{width:.2f}%"></i></span>'
         items.append(
             f'<li id="time-{escape(index, quote=True)}" data-step>'
-            f'<div class="step-line">{link}{bar or "<span></span>"}{said}</div>{spans_of(s)}</li>'
+            f'<div class="step-line">{link}{bar or "<span></span>"}{said}</div>'
+            + (page_cards.fold(escape(span_tree.HEADING), spans, kind="spans") if (spans := spans_of(s)) else "")
+            + "</li>"
         )
     return (
         f'<h2>{escape(HEADING)}</h2><ol class="timing">{"".join(items)}</ol>'

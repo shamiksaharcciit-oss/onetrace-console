@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import pytest
 
+from onetrace_console import run_index
+
 
 @pytest.fixture(scope="module")
 def demo(shared_demo):
@@ -85,7 +87,7 @@ def test_a_run_whose_record_gives_no_time_matches_neither(demo, examined):
 @pytest.mark.parametrize(
     ("q", "words"),
     [
-        ("agree:maybe", "agree takes yes, no, couldnt-check or not-checked"),
+        ("agree:maybe", "agree takes " + ", ".join(run_index.AGREE_STATES[:-1]) + " or " + run_index.AGREE_STATES[-1]),
         ("after:yesterday", "after takes a date or a time"),
         ("before:12/11/2026", "before takes a date or a time"),
         ("word:", "is not a term"),
