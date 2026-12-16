@@ -391,8 +391,14 @@ class Config:
     replicas: dict = field(default_factory=lambda: {"auth": "password", "enabled": False})
     #: Growth approvals' settings. `cli_decide`: whether `onetrace-console admin growth decide --as <person>` may record
     #: a person's answer to a request from the command line. Off unless set: while it's on, anyone who can run admin
-    #: commands can answer for a person, and the console says so at every start.
-    growth: dict = field(default_factory=lambda: {"cli_decide": False})
+    #: commands can answer for a person, and the console says so at every start. `keep_presented_html`: whether screen
+    #: B keeps the exact HTML bytes it sent with each answer (`screen_b`); on unless set false.
+    growth: dict = field(default_factory=lambda: {"cli_decide": False, "keep_presented_html": True})
+    #: Neighbours by input's default. `by_default` true (the default): a single-user console on this machine turns
+    #: neighbours on by itself, fetching the default model, where its store no one has chosen for. False: it never
+    #: does, from the store's first start on, so nothing is fetched; the operator can still turn it on at
+    #: `/neighbours/setup` (`serve._neighbours_by_default`).
+    neighbours: dict = field(default_factory=lambda: {"by_default": True})
     #: The one folder an expectations file declared after a run (`expectations_after`) may be read from, on a local
     #: console: a file named outside it is refused, and the refusal names this setting. Empty: none is read.
     expectations_folder: str = ""
@@ -737,17 +743,37 @@ def _validate_pg_auth(which: str, value: object, *, source: str) -> dict:
 
 
 def _validate_growth(value: object, *, source: str) -> dict:
-    """`growth`: an object whose one key, `cli_decide`, is true or false (false by default)."""
+    """`growth`: an object of two keys, each true or false: `cli_decide` (false by default) and
+    `keep_presented_html` (true by default)."""
     fix = f'give growth as {{"cli_decide": false}} in {source}, or remove it'
     if not isinstance(value, dict):
         raise ConfigError(f"{source}: growth must be an object with one key, cli_decide, got {value!r}", fix=fix)
-    unknown = sorted(set(value) - {"cli_decide"})
+    unknown = sorted(set(value) - {"cli_decide", "keep_presented_html"})
     if unknown:
-        raise ConfigError(f"{source}: unknown growth key(s) {unknown}. Known keys: ['cli_decide'].", fix=fix)
+        raise ConfigError(
+            f"{source}: unknown growth key(s) {unknown}. Known keys: ['cli_decide', 'keep_presented_html'].", fix=fix
+        )
     on = value.get("cli_decide", False)
     if not isinstance(on, bool):
         raise ConfigError(f"{source}: growth.cli_decide must be true or false, got {on!r}", fix=fix)
-    return {"cli_decide": on}
+    keep = value.get("keep_presented_html", True)
+    if not isinstance(keep, bool):
+        raise ConfigError(f"{source}: growth.keep_presented_html must be true or false, got {keep!r}", fix=fix)
+    return {"cli_decide": on, "keep_presented_html": keep}
+
+
+def _validate_neighbours(value: object, *, source: str) -> dict:
+    """`neighbours`: an object of one key, `by_default`, true or false (true by default)."""
+    fix = f'give neighbours as {{"by_default": false}} in {source}, or remove it'
+    if not isinstance(value, dict):
+        raise ConfigError(f"{source}: neighbours must be an object with one key, by_default, got {value!r}", fix=fix)
+    unknown = sorted(set(value) - {"by_default"})
+    if unknown:
+        raise ConfigError(f"{source}: unknown neighbours key(s) {unknown}. Known keys: ['by_default'].", fix=fix)
+    on = value.get("by_default", True)
+    if not isinstance(on, bool):
+        raise ConfigError(f"{source}: neighbours.by_default must be true or false, got {on!r}", fix=fix)
+    return {"by_default": on}
 
 
 def _validate_tls_proxy(value: object, *, source: str) -> dict:
@@ -1109,6 +1135,8 @@ def _from_mapping(data: dict, *, source: str) -> Config:
             data = {**data, which: _validate_pg_auth(which, data[which], source=source)}
     if "growth" in data:
         data = {**data, "growth": _validate_growth(data["growth"], source=source)}
+    if "neighbours" in data:
+        data = {**data, "neighbours": _validate_neighbours(data["neighbours"], source=source)}
     if "tls_proxy" in data:
         data = {**data, "tls_proxy": _validate_tls_proxy(data["tls_proxy"], source=source)}
         _check_tls_proxy_origin(data["tls_proxy"], data.get("sign_in") or {}, source=source)

@@ -81,15 +81,28 @@ def test_two_writers_composing_from_one_head_break_the_chain_unless_locked(tmp_p
         assert ok is False and "prev=" in why, why
 
 
+@pytest.mark.parametrize("windows", [False, True], ids=["posix", "windows"])
 @pytest.mark.parametrize("locked", [False, True])
-def test_two_writers_replacing_the_head_at_once_fail_a_request_unless_locked(tmp_path, monkeypatch, locked, examined):
+def test_two_writers_replacing_the_head_at_once_fail_a_request_unless_locked(
+    tmp_path, monkeypatch, locked, windows, examined
+):
+    """The clash is Windows' own (access denied on a replace), which the Windows path waits out and tries again
+    (`storage._held_back`) for `BUSY_SECONDS`: here none, so on both paths the loser's request fails unless the
+    append lock keeps them apart."""
+    from onetrace_console import storage
+
     _unlocked(monkeypatch, locked)
+    monkeypatch.setattr(storage, "_WINDOWS", windows)
+    monkeypatch.setattr(storage, "BUSY_SECONDS", 0.0)
     log = access_log.AccessLog(tmp_path / "log", max_segment_bytes=10_000_000)
     meet, tried, busy, real = _meet(), _meet(), threading.Lock(), os.replace
+    #: Whether each replace had the head to itself: a clash is one that didn't.
+    had: list[bool] = []
 
     def replace(src, dst):
         meet()  #: both are replacing the head now
         got = busy.acquire(blocking=False)
+        had.append(got)
         tried()  #: and both have tried before either is done
         if not got:
             raise PermissionError(13, "Access is denied", os.fspath(dst))
@@ -103,8 +116,11 @@ def test_two_writers_replacing_the_head_at_once_fail_a_request_unless_locked(tmp
     examined(2, "writers")
     if locked:
         assert errors == [] and log.verify_chain()[0]
+        assert had == [True, True]
     else:
         assert errors == ["AccessLogExhausted"], errors
+        #: A real clash: the two replaces met, and one found the head taken.
+        assert sorted(had) == [False, True], had
 
 
 @pytest.mark.parametrize("locked", [False, True])

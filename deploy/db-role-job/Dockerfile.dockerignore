@@ -1,0 +1,5 @@
+# The role job's build reads this in place of the repository's .dockerignore (BuildKit: a Dockerfile's own
+# <name>.dockerignore beside it): everything left out, then the two files its COPY lines read let back in.
+*
+!deploy/db-role-job/db_role.sh
+!deploy/terraform/azure/app_role_grants.sql

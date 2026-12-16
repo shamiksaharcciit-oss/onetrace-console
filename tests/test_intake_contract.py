@@ -40,7 +40,11 @@ from tests.http_limits import limit
 REPO = Path(__file__).resolve().parent.parent
 NOTE = REPO / "docs" / "intake.md"
 ROW = re.compile(r"^\| `(\d{3})` \|(.*)$")
-PLACE = re.compile(r"`((?:src|tests|tools)/[\w/.-]+\.py):(\d+)`")
+#: A code citation, `path:first-last`: the whole statement (or the whole expression starting at the first line's first
+#: character) the note points at, both ends pinned (`test_each_citation_is_a_whole_statement_first_to_last`).
+PLACE = re.compile(r"`((?:src|tests|tools)/[\w/.-]+\.py):(\d+)-(\d+)`")
+#: Any code citation, ranged or not: each must be a range.
+CITED = re.compile(r"`((?:src|tests|tools)/[\w/.-]+\.py):[\d-]+`")
 
 #: Codes these functions answer with that never reach `POST /v1/runs`, each with the reason. A function on the route's
 #: way that gains a code fails `test_the_route_answers_with_no_code_the_note_does_not_list`.
@@ -151,16 +155,54 @@ def test_each_place_the_note_names_is_there_and_each_answer_s_place_holds_its_co
     text = NOTE.read_text(encoding="utf-8")
     places = PLACE.findall(text)
     examined(len(places), "places the note names")
-    for path, line in places:
+    for path, first, last in places:
         lines = (REPO / path).read_text(encoding="utf-8").splitlines()
-        assert 1 <= int(line) <= len(lines), f"{path}:{line} is past the file's end ({len(lines)} lines)"
+        assert 1 <= int(first) <= int(last) <= len(lines), (
+            f"{path}:{first}-{last} is past the file's end ({len(lines)} lines)"
+        )
     for code, row in _listed().items():
         cells = [c.strip() for c in row.split("|")]
         named = PLACE.findall(cells[-2])
         assert named, f"the row for {code} names no place"
-        for path, line in named:
-            said = (REPO / path).read_text(encoding="utf-8").splitlines()[int(line) - 1]
-            assert str(code) in said, f"{path}:{line}, named for {code}, reads {said.strip()!r}"
+        for path, first, _last in named:
+            said = (REPO / path).read_text(encoding="utf-8").splitlines()[int(first) - 1]
+            assert str(code) in said, f"{path}:{first}, named for {code}, reads {said.strip()!r}"
+
+
+def _units(path: str) -> set[tuple[int, int]]:
+    """Each (first line, last line) a citation of `path` may name: a whole statement, or a whole expression starting at
+    its first line's first character (an entry of a literal)."""
+    import ast
+
+    source = (REPO / path).read_text(encoding="utf-8")
+    lines = source.splitlines()
+    out: set[tuple[int, int]] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.stmt):
+            out.add((node.lineno, node.end_lineno or node.lineno))
+        elif isinstance(node, ast.expr):
+            line = lines[node.lineno - 1]
+            if node.col_offset == len(line) - len(line.lstrip()):
+                out.add((node.lineno, node.end_lineno or node.lineno))
+    return out
+
+
+def test_each_citation_is_a_whole_statement_first_to_last(examined):
+    """Both ends pinned: a range that no longer starts and ends where its statement does (code added inside it, or
+    above it without the note following) fails here, naming it."""
+    text = NOTE.read_text(encoding="utf-8")
+    cited = CITED.findall(text)
+    places = PLACE.findall(text)
+    examined(len(cited), "code citations in the note")
+    assert len(places) == len(cited), "each code citation is a range, path:first-last"
+    units: dict[str, set[tuple[int, int]]] = {}
+    wrong = []
+    for path, first, last in places:
+        if path not in units:
+            units[path] = _units(path)
+        if (int(first), int(last)) not in units[path]:
+            wrong.append(f"{path}:{first}-{last}")
+    assert wrong == []
 
 
 # ----------------------------------------------------------------------------- a console on loopback

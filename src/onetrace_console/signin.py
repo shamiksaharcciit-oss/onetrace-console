@@ -38,7 +38,9 @@ def refuse_if_insecure(config) -> None:
     """
     if not config.sign_in.get("enabled"):
         return
-    loopback = config.host in ("127.0.0.1", "localhost", "::1")
+    from onetrace_console.local_host import this_machine
+
+    loopback = this_machine(config.host)
     #: The escape hatch that lets a cookie be non-`Secure` (for a
     #: console behind an operator's own TLS-terminating proxy, reached over HTTPS
     #: by the browser but reached in plain HTTP by this process itself) is refused

@@ -3,7 +3,10 @@ can also come from a variable, `ONETRACE_CONSOLE_` then the setting's path in ca
 (`ONETRACE_CONSOLE_PORT`, `ONETRACE_CONSOLE_SIGN_IN__SESSION_IDLE_TIMEOUT_SECONDS`). A variable overrides the file.
 
 - **Its value** is read as the setting's own type, its default's: `true` or `false`, a whole number, a number, a
-  string as it is; a list, a mapping or a setting with no default as JSON.
+  string as it is; a list or a mapping as JSON. A setting that is a string or null (`STRING_OR_NULL`: a path, a
+  header's name, a team's name) takes its value as written, `/data/trust.json`; JSON is still read there, a quoted
+  string as that string and `null` as null (so a path named `null`, or one starting with `"`, is given as a JSON
+  string).
 - **Refused, as the file's unknown keys are:** a variable with the prefix that names no setting.
 - **Not settings:** the variables with the prefix that are each for one thing (`NOT_SETTINGS`), and any variable a
   setting names to hold a secret (a setting ending `_env`).
@@ -36,6 +39,35 @@ NOT_SETTINGS = frozenset(
         "CAPTURES_URL",
     }
 )
+
+
+#: The settings whose default is null, each a string or null: a variable's value is taken as written, so a bare path
+#: is that path (`tests/test_config_env_bare_strings.py` holds this list to the defaults).
+STRING_OR_NULL = frozenset(
+    {
+        "trust_file",
+        "recipients_file",
+        "tsa_cert",
+        "compare_cache",
+        "compare_client_header",
+        "folder_team",
+        "audit.head_location",
+    }
+)
+
+
+def _string_or_null(name: str, text: str):
+    """A string-or-null setting's value: JSON where it is a quoted string or `null`, else the text as written."""
+    from onetrace_console.bounded_json import load_json_bounded
+
+    if text == "null":
+        return None
+    if text.startswith('"'):
+        value = load_json_bounded(text, name)
+        if not isinstance(value, str):
+            raise ValueError(f"{name} must be a string, or null")
+        return value
+    return text
 
 
 def _secret_names(value) -> set[str]:
@@ -109,14 +141,18 @@ def overlay(
             if not isinstance(default, Mapping) or p not in default:
                 raise ValueError(f"{name} names no setting")
             default = default[p]
-        value = _read(name, environ[name], default)
+        path = ".".join(parts)
+        if path in STRING_OR_NULL:
+            value = _string_or_null(name, environ[name])
+        else:
+            value = _read(name, environ[name], default)
         at = data
         for p in parts[:-1]:
             at = at.setdefault(p, {})
             if not isinstance(at, dict):
                 raise ValueError(f"{name} sets a key inside a setting another variable sets whole")
         at[parts[-1]] = value
-        used.append((".".join(parts), name))
+        used.append((path, name))
     return data, used
 
 

@@ -124,17 +124,67 @@ def test_a_client_that_goes_quiet_is_closed_on(console, monkeypatch, examined):
 
 
 def test_a_client_that_never_stops_is_closed_on_by_size(console, monkeypatch, examined):
+    """The console drops at most `LATE_BODY_BYTES` of a late body, then closes. Counted where it reads them: at most
+    the cap. And the client: what it can have sent when it sees the close is that, plus what the two systems hold
+    unread in between, plus the one write in flight (measured on Linux: the cap, then a refused write within two 64 KiB
+    writes; 1.2.0's Windows CI counted 106,299,392 bytes sent, which this test now tells apart: the console's count over
+    the cap, or the client's over its systems' buffers). Held unread: the client's send buffer; at the console, its
+    receive queue (its receive buffer) and, while its reading thread holds the socket, the kernel's queue of packets waiting for it, whose limit
+    Linux sets from the receive and send buffers (TCP's add-to-queue rule: at most twice the one, plus the other, plus 64 KiB,
+    across kernel versions). Each buffer is read when the dropping starts and when it ends, the larger kept: the kernel
+    grows them while data flows."""
+    import socket
+
     from onetrace_console.serve import Handler
 
     monkeypatch.setattr(Handler, "LATE_BODY_SECONDS", 600.0)
+    dropped: list[int] = []
+    buffered: list[int] = []
+    held: list[int] = []
+    real = Handler._drop_late_body
+
+    def counted(self):
+        conn, n = self.connection, [0]
+        buffered.append(conn.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF))
+        held.append(conn.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF))
+
+        class Counting:
+            def __getattr__(self, name):
+                return getattr(conn, name)
+
+            def recv(self, size, *a):
+                got = conn.recv(size, *a)
+                n[0] += len(got)
+                return got
+
+        self.connection = Counting()
+        try:
+            return real(self)
+        finally:
+            self.connection = conn
+            dropped.append(n[0])
+            buffered.append(conn.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF))
+            held.append(conn.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF))
+
+    monkeypatch.setattr(Handler, "_drop_late_body", counted)
     s, _answer = _ask(console(public=True), 10**9)
     examined(1, "endless client")
+    sending = [s.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF)]
     sent, end = 0, time.monotonic() + limit(30)
     with s, pytest.raises(OSError):
         while time.monotonic() < end:
             s.sendall(b"x" * 65536)
             sent += 65536
-    assert sent < 64 * 1024 * 1024, "the console went on reading"
+            sending.append(s.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF))
+    assert len(dropped) == 1 and 0 < dropped[0] <= Handler.LATE_BODY_BYTES, dropped
+    receive, send = max(buffered), max(held)
+    at_the_console = receive + 2 * receive + send + 65536
+    assert sent <= Handler.LATE_BODY_BYTES + max(sending) + at_the_console + 65536, (
+        sent,
+        (sending[0], max(sending)),
+        buffered,
+        held,
+    )
 
 
 def test_the_bounds_are_small():

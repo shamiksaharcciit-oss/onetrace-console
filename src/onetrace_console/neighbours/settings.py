@@ -4,13 +4,15 @@ store's neighbours/ folder, `setting.json`. No file, or one this version does no
 Turning on is one confirmed act (`turn_on`): the confirmation names the embedder (the model and its
 revision, or the endpoint and its model) and says that kept inputs will be embedded, and the file keeps
 those words as they were confirmed. For the local model its files are fetched then, each checked by its
-sha256 (`embedder.fetch`), and the setting is written only once they all match. Turning off removes the
-file; the embedder's files and the recorded embedding runs stay, and say nothing until it is on again.
+sha256 (`embedder.fetch`), and the setting is written only once they all match. Turning off (`turn_off`)
+writes an "off" choice in the same file, so the console does not turn it on again by default; the embedder's files
+and the recorded embedding runs stay, and say nothing until it is on again.
 """
 
 from __future__ import annotations
 
 import json
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,6 +22,10 @@ FILE = "setting.json"
 #: starts (`serve`), confirmed in these words, `confirmation(DEFAULT_CHOICE)`, by the console itself.
 DEFAULT_CHOICE = {"kind": "local", "model": "all-MiniLM-L6-v2"}
 DEFAULT_WHO = "the console, on by default"
+#: Why the default's fetch turned nothing on: an Off was written while it ran (`turn_on(..., unless_chosen=True)`).
+OFF_DURING_FETCH = "turned off while the default model was fetched; it stays off"
+#: Held while the file is read and written, so that an Off and the end of the default's fetch never cross.
+_WRITE = threading.Lock()
 
 
 def _path(store) -> Path:
@@ -80,9 +86,11 @@ def choose(form: dict) -> dict:
     raise Refused(f"no embedder is named {kind!r}")
 
 
-def turn_on(store, chosen: dict, *, who: str, confirmed: str, get=None) -> dict:
+def turn_on(store, chosen: dict, *, who: str, confirmed: str, get=None, unless_chosen: bool = False) -> dict:
     """Turn neighbours on with `chosen`, after `confirmed` -- the exact words `confirmation` gives for
-    it -- fetching and checking the local model's files first. Refused, with nothing written, otherwise."""
+    it -- fetching and checking the local model's files first. Refused, with nothing written, otherwise.
+    `unless_chosen`: the default's own turning on, refused (`OFF_DURING_FETCH`) where someone chose since it
+    started, as the file is written: an Off during the default's fetch wins."""
     from onetrace_console.neighbours import embedder
     from onetrace_console.store import _atomic_write
 
@@ -101,7 +109,10 @@ def turn_on(store, chosen: dict, *, who: str, confirmed: str, get=None) -> dict:
     }
     path = _path(store)
     path.parent.mkdir(parents=True, exist_ok=True)
-    _atomic_write(path, (json.dumps(entry, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8"))
+    with _WRITE:
+        if unless_chosen and path.is_file():  # `chosen(store)`, which the argument's name hides here
+            raise embedder.Refused(OFF_DURING_FETCH)
+        _atomic_write(path, (json.dumps(entry, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8"))
     return entry
 
 
@@ -109,9 +120,10 @@ def turn_off(store) -> bool:
     """Off, and kept off: the file says so, so the console does not turn it on again by default. Whether it was on."""
     from onetrace_console.store import _atomic_write
 
-    was = read(store) is not None
     path = _path(store)
     path.parent.mkdir(parents=True, exist_ok=True)
     entry = {"format": FORMAT, "off": True, "when": datetime.now(UTC).isoformat(timespec="seconds")}
-    _atomic_write(path, (json.dumps(entry, indent=1, sort_keys=True) + "\n").encode("utf-8"))
+    with _WRITE:
+        was = read(store) is not None
+        _atomic_write(path, (json.dumps(entry, indent=1, sort_keys=True) + "\n").encode("utf-8"))
     return was

@@ -1,0 +1,1311 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.49.2.45890",
+      "templateHash": "7059055414660050666"
+    }
+  },
+  "parameters": {
+    "name": {
+      "type": "string",
+      "defaultValue": "onetraceconsole",
+      "minLength": 3,
+      "maxLength": 18,
+      "metadata": {
+        "description": "The name every resource is named by: lower-case letters and digits, 3 to 18."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "The region: one the button offers (createUiDefinition.json), where PostgreSQL Flexible offers Burstable B1ms."
+      }
+    },
+    "postgresEntraAdminName": {
+      "type": "string",
+      "metadata": {
+        "description": "The existing Microsoft Entra ID group of people who administer the database, by its display name."
+      }
+    },
+    "postgresEntraAdminObjectId": {
+      "type": "string",
+      "metadata": {
+        "description": "That group's object id."
+      }
+    },
+    "publicUrl": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "The https origin people open the console at, where a custom domain is pointed at it; empty for the app's own address."
+      }
+    },
+    "buildFromSource": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Build the images in your registry from the release's source at its tag, instead of copying the release's images by digest. Slower (10 to 20 minutes); the same fingerprint check."
+      }
+    },
+    "azCliVersion": {
+      "type": "string",
+      "defaultValue": "2.67.0",
+      "metadata": {
+        "description": "Where these scripts run on Azure: the Azure CLI version of the deployment scripts."
+      }
+    }
+  },
+  "variables": {
+    "$fxv#0": {
+      "note": "The release's images, by digest, and their fingerprints (sha256 of the config's rootfs.diff_ids joined by commas). Filled at the release from the images built and pushed then; until then these placeholders, which the pin test names, and which the fingerprint gate refuses. sourceDateEpoch: the release commit's time, which the build path's recipe needs.",
+      "version": "1.3.0",
+      "ghcr": "ghcr.io/shamiksaharcciit-oss",
+      "source": "https://github.com/shamiksaharcciit-oss/onetrace-console.git",
+      "images": {
+        "console": {
+          "repository": "onetrace-console",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+          "dockerfile": "deploy/service/Dockerfile"
+        },
+        "dbRole": {
+          "repository": "onetrace-console-db-role",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+          "dockerfile": "deploy/db-role-job/Dockerfile"
+        }
+      },
+      "sourceDateEpoch": "0"
+    },
+    "$fxv#1": "#!/usr/bin/env bash\n# The Deploy-to-Azure button's first step: before anything is made, the region must offer PostgreSQL Flexible's\n# Burstable B1ms to this subscription. Otherwise the deployment stops here, naming the missing SKU and the region.\n#\n# Inputs: LOCATION, SKU (Standard_B1ms). Run by the template's first deployment script (Azure CLI).\nset -euo pipefail\n\noffered=\"$(az postgres flexible-server list-skus --location \"$LOCATION\" -o json \\\n  | jq --arg sku \"$SKU\" '[.. | objects | select(.name? == $sku)] | length')\"\nif [ \"${offered:-0}\" -eq 0 ]; then\n  echo \"refusing: PostgreSQL Flexible's $SKU is not offered to this subscription in $LOCATION: nothing was made. Choose another region.\" >&2\n  exit 1\nfi\necho \"$SKU is offered in $LOCATION\"\n",
+    "$fxv#2": "#!/usr/bin/env bash\n# The Deploy-to-Azure button's fingerprint gate: an image is taken only where its fingerprint is the release's.\n#\n# An image's fingerprint is the SHA-256 of its config's `rootfs.diff_ids`, joined by commas: the content of its layers,\n# whatever registry holds it and however it was compressed. The release notes list each image's fingerprint; the\n# template carries them. On the copy path (`az acr import` of the release's image by digest) and on the build path\n# (the image built from the release's source at its tag), the image's config is read from the user's registry and\n# its fingerprint compared with the release's. A mismatch stops the deployment, naming the image, before the console's\n# app is made.\n#\n# usage: fingerprint_gate.sh <image name> <config json file> <expected fingerprint (64 hex)>\n# exit 0 where they are equal; 1 naming the image and both fingerprints where they differ; 2 where the config holds\n# no diff_ids or the arguments are wrong.\nset -euo pipefail\n\nif [ $# -ne 3 ]; then\n  echo \"usage: fingerprint_gate.sh <image name> <config json file> <expected fingerprint>\" >&2\n  exit 2\nfi\nname=\"$1\"; config=\"$2\"; want=\"$3\"\nif ! printf '%s' \"$want\" | grep -Eq '^[0-9a-f]{64}$'; then\n  echo \"refusing: the expected fingerprint for $name is not 64 hex characters\" >&2\n  exit 2\nfi\nids=\"$(jq -r 'if (.rootfs.diff_ids | type) == \"array\" and (.rootfs.diff_ids | length) > 0 then .rootfs.diff_ids | join(\",\") else empty end' \"$config\")\"\nif [ -z \"$ids\" ]; then\n  echo \"refusing: $name's config holds no layers (rootfs.diff_ids): the deployment stops before the console is made\" >&2\n  exit 2\nfi\ngot=\"$(printf '%s' \"$ids\" | sha256sum | cut -d' ' -f1)\"\nif [ \"$got\" != \"$want\" ]; then\n  echo \"refusing: $name's fingerprint is $got, not the release's $want: the deployment stops before the console is made\" >&2\n  exit 1\nfi\necho \"$name: fingerprint $got, the release's\"\n",
+    "$fxv#3": "#!/usr/bin/env bash\n# The Deploy-to-Azure button's images step, run by the template's deployment script (Azure CLI), after the registry\n# exists and before the console's app is made.\n#\n# For each image of the release (the console, and its database role job): on the copy path (the default) it is\n# imported into the user's own registry by its digest from GHCR; on the build path (\"build from source\") it is built\n# in the user's registry from the release's public source at its tag. Either way, its config is then read from the\n# user's registry and its fingerprint checked against the release's (fingerprint_gate.sh): a mismatch stops the\n# deployment, naming the image. The console then runs from the user's registry only.\n#\n# Inputs, as the template sets them: REGISTRY, MODE (copy or build), VERSION, GHCR, SOURCE, SOURCE_DATE_EPOCH (the\n# release commit's time, the recipe's), and for each image its\n# REPOSITORY, DIGEST, FINGERPRINT and DOCKERFILE (CONSOLE_*, DBROLE_*), and GATE_SH (the gate's own text).\n# Output ($AZ_SCRIPTS_OUTPUT_PATH): {\"console\": \"<registry>/<repository>@<digest>\", \"dbRole\": \"…\"}.\nset -euo pipefail\n#: A refusal inside each image's step, which runs in `$(…)`, ends the whole step: bash doesn't carry `set -e` into a\n#: command substitution without this.\nshopt -s inherit_errexit\n\ngate=\"$(mktemp)\"\nprintf '%s' \"$GATE_SH\" > \"$gate\"\nlogin=\"${REGISTRY}.azurecr.io\"\n\none() {  # <name> <repository> <digest> <fingerprint> <dockerfile>; prints the image's reference in the user's registry\n  local name=\"$1\" repo=\"$2\" digest=\"$3\" want=\"$4\" dockerfile=\"$5\" got config cfg token\n  if [ \"$MODE\" = \"copy\" ]; then\n    az acr import --name \"$REGISTRY\" --source \"${GHCR}/${repo}@${digest}\" --image \"${repo}:${VERSION}\" --force >&2\n    got=\"$digest\"\n  else\n    az acr build --registry \"$REGISTRY\" --image \"${repo}:${VERSION}\" --file \"$dockerfile\" \\\n      --build-arg \"SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}\" --no-cache \"${SOURCE}#v${VERSION}\" >&2\n    got=\"$(az acr repository show --name \"$REGISTRY\" --image \"${repo}:${VERSION}\" --query digest -o tsv)\"\n  fi\n  config=\"$(az acr manifest show --registry \"$REGISTRY\" --name \"${repo}@${got}\" -o json | jq -r '.config.digest')\"\n  token=\"$(az acr login --name \"$REGISTRY\" --expose-token --query accessToken -o tsv)\"\n  cfg=\"$(mktemp)\"\n  curl -fsSL -H \"Authorization: Bearer ${token}\" \"https://${login}/v2/${repo}/blobs/${config}\" -o \"$cfg\"\n  bash \"$gate\" \"$name\" \"$cfg\" \"$want\" >&2 || exit 1\n  printf '%s' \"${login}/${repo}@${got}\"\n}\n\nconsole=\"$(one onetrace-console \"$CONSOLE_REPOSITORY\" \"$CONSOLE_DIGEST\" \"$CONSOLE_FINGERPRINT\" \"$CONSOLE_DOCKERFILE\")\"\ndbrole=\"$(one onetrace-console-db-role \"$DBROLE_REPOSITORY\" \"$DBROLE_DIGEST\" \"$DBROLE_FINGERPRINT\" \"$DBROLE_DOCKERFILE\")\"\njq -n --arg c \"$console\" --arg d \"$dbrole\" '{console: $c, dbRole: $d}' > \"$AZ_SCRIPTS_OUTPUT_PATH\"\n",
+    "release": "[variables('$fxv#0')]",
+    "unique": "[uniqueString(resourceGroup().id, parameters('name'))]",
+    "vaultName": "[take(format('{0}kv{1}', parameters('name'), variables('unique')), 24)]",
+    "registryName": "[take(format('{0}acr{1}', parameters('name'), variables('unique')), 50)]",
+    "postgresSuffix": "postgres.database.azure.com",
+    "dsn": "[format('host={0}-db.{1} dbname=onetrace user={2}-console sslmode=verify-full sslrootcert=system', parameters('name'), variables('postgresSuffix'), parameters('name'))]",
+    "contributor": "b24988ac-6180-42a0-ab88-20f7382dd24c",
+    "reader": "acdd72a7-3385-48ef-bd42-f606fba81ae7"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+      "apiVersion": "2023-01-31",
+      "name": "[format('{0}-scripts', parameters('name'))]",
+      "location": "[parameters('location')]"
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name'))), variables('reader'))]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('reader'))]",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name'))), '2023-01-31').principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deploymentScripts",
+      "apiVersion": "2023-08-01",
+      "name": "[format('{0}-sku-check', parameters('name'))]",
+      "location": "[parameters('location')]",
+      "kind": "AzureCLI",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name'))))]": {}
+        }
+      },
+      "properties": {
+        "azCliVersion": "[parameters('azCliVersion')]",
+        "retentionInterval": "PT1H",
+        "environmentVariables": [
+          {
+            "name": "LOCATION",
+            "value": "[parameters('location')]"
+          },
+          {
+            "name": "SKU",
+            "value": "Standard_B1ms"
+          }
+        ],
+        "scriptContent": "[variables('$fxv#1')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name')))]",
+        "[resourceId('Microsoft.Authorization/roleAssignments', guid(resourceGroup().id, resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name'))), variables('reader')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.OperationalInsights/workspaces",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}-logs', parameters('name'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "sku": {
+          "name": "PerGB2018"
+        },
+        "retentionInDays": 30
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deploymentScripts', format('{0}-sku-check', parameters('name')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}-net', parameters('name'))]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.40.0.0/16"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "apps",
+            "properties": {
+              "addressPrefix": "10.40.0.0/23",
+              "delegations": [
+                {
+                  "name": "apps",
+                  "properties": {
+                    "serviceName": "Microsoft.App/environments"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "postgres",
+            "properties": {
+              "addressPrefix": "10.40.2.0/24",
+              "delegations": [
+                {
+                  "name": "postgres",
+                  "properties": {
+                    "serviceName": "Microsoft.DBforPostgreSQL/flexibleServers"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deploymentScripts', format('{0}-sku-check', parameters('name')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/privateDnsZones",
+      "apiVersion": "2024-06-01",
+      "name": "[format('privatelink.{0}', variables('postgresSuffix'))]",
+      "location": "global",
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deploymentScripts', format('{0}-sku-check', parameters('name')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+      "apiVersion": "2024-06-01",
+      "name": "[format('{0}/{1}', format('privatelink.{0}', variables('postgresSuffix')), format('{0}-net', parameters('name')))]",
+      "location": "global",
+      "properties": {
+        "registrationEnabled": false,
+        "virtualNetwork": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-net', parameters('name')))]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-net', parameters('name')))]",
+        "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.{0}', variables('postgresSuffix')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.KeyVault/vaults",
+      "apiVersion": "2023-07-01",
+      "name": "[variables('vaultName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "tenantId": "[subscription().tenantId]",
+        "sku": {
+          "family": "A",
+          "name": "standard"
+        },
+        "enableRbacAuthorization": true,
+        "enableSoftDelete": true
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deploymentScripts', format('{0}-sku-check', parameters('name')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.KeyVault/vaults/secrets",
+      "apiVersion": "2023-07-01",
+      "name": "[format('{0}/{1}', variables('vaultName'), format('{0}-index-dsn', parameters('name')))]",
+      "properties": {
+        "value": "[variables('dsn')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.KeyVault/vaults', variables('vaultName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.KeyVault/vaults/secrets",
+      "apiVersion": "2023-07-01",
+      "name": "[format('{0}/{1}', variables('vaultName'), format('{0}-replicas-dsn', parameters('name')))]",
+      "properties": {
+        "value": "[variables('dsn')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.KeyVault/vaults', variables('vaultName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.ContainerRegistry/registries",
+      "apiVersion": "2023-07-01",
+      "name": "[variables('registryName')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Basic"
+      },
+      "properties": {
+        "adminUserEnabled": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deploymentScripts', format('{0}-sku-check', parameters('name')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.ContainerRegistry/registries', variables('registryName'))]",
+      "name": "[guid(resourceId('Microsoft.ContainerRegistry/registries', variables('registryName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name'))), variables('contributor'))]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('contributor'))]",
+        "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name'))), '2023-01-31').principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ContainerRegistry/registries', variables('registryName'))]",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deploymentScripts",
+      "apiVersion": "2023-08-01",
+      "name": "[format('{0}-images', parameters('name'))]",
+      "location": "[parameters('location')]",
+      "kind": "AzureCLI",
+      "identity": {
+        "type": "UserAssigned",
+        "userAssignedIdentities": {
+          "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name'))))]": {}
+        }
+      },
+      "properties": {
+        "azCliVersion": "[parameters('azCliVersion')]",
+        "retentionInterval": "PT1H",
+        "timeout": "PT45M",
+        "environmentVariables": [
+          {
+            "name": "REGISTRY",
+            "value": "[variables('registryName')]"
+          },
+          {
+            "name": "MODE",
+            "value": "[if(parameters('buildFromSource'), 'build', 'copy')]"
+          },
+          {
+            "name": "VERSION",
+            "value": "[variables('release').version]"
+          },
+          {
+            "name": "GHCR",
+            "value": "[variables('release').ghcr]"
+          },
+          {
+            "name": "SOURCE",
+            "value": "[variables('release').source]"
+          },
+          {
+            "name": "SOURCE_DATE_EPOCH",
+            "value": "[variables('release').sourceDateEpoch]"
+          },
+          {
+            "name": "CONSOLE_REPOSITORY",
+            "value": "[variables('release').images.console.repository]"
+          },
+          {
+            "name": "CONSOLE_DIGEST",
+            "value": "[variables('release').images.console.digest]"
+          },
+          {
+            "name": "CONSOLE_FINGERPRINT",
+            "value": "[variables('release').images.console.fingerprint]"
+          },
+          {
+            "name": "CONSOLE_DOCKERFILE",
+            "value": "[variables('release').images.console.dockerfile]"
+          },
+          {
+            "name": "DBROLE_REPOSITORY",
+            "value": "[variables('release').images.dbRole.repository]"
+          },
+          {
+            "name": "DBROLE_DIGEST",
+            "value": "[variables('release').images.dbRole.digest]"
+          },
+          {
+            "name": "DBROLE_FINGERPRINT",
+            "value": "[variables('release').images.dbRole.fingerprint]"
+          },
+          {
+            "name": "DBROLE_DOCKERFILE",
+            "value": "[variables('release').images.dbRole.dockerfile]"
+          },
+          {
+            "name": "GATE_SH",
+            "value": "[variables('$fxv#2')]"
+          }
+        ],
+        "scriptContent": "[variables('$fxv#3')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ContainerRegistry/registries', variables('registryName'))]",
+        "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name')))]",
+        "[extensionResourceId(resourceId('Microsoft.ContainerRegistry/registries', variables('registryName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.ContainerRegistry/registries', variables('registryName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-scripts', parameters('name'))), variables('contributor')))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "[format('{0}-console', parameters('name'))]",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "name": {
+            "value": "[parameters('name')]"
+          },
+          "location": {
+            "value": "[parameters('location')]"
+          },
+          "logAnalyticsWorkspaceName": {
+            "value": "[format('{0}-logs', parameters('name'))]"
+          },
+          "infrastructureSubnetId": {
+            "value": "[reference(resourceId('Microsoft.Network/virtualNetworks', format('{0}-net', parameters('name'))), '2024-05-01').subnets[0].id]"
+          },
+          "postgresSubnetId": {
+            "value": "[reference(resourceId('Microsoft.Network/virtualNetworks', format('{0}-net', parameters('name'))), '2024-05-01').subnets[1].id]"
+          },
+          "postgresPrivateDnsZoneId": {
+            "value": "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.{0}', variables('postgresSuffix')))]"
+          },
+          "postgresEntraAdminObjectId": {
+            "value": "[parameters('postgresEntraAdminObjectId')]"
+          },
+          "postgresEntraAdminName": {
+            "value": "[parameters('postgresEntraAdminName')]"
+          },
+          "publicUrl": {
+            "value": "[parameters('publicUrl')]"
+          },
+          "image": {
+            "value": "[reference(resourceId('Microsoft.Resources/deploymentScripts', format('{0}-images', parameters('name'))), '2023-08-01').outputs.console]"
+          },
+          "dbRoleJobImage": {
+            "value": "[reference(resourceId('Microsoft.Resources/deploymentScripts', format('{0}-images', parameters('name'))), '2023-08-01').outputs.dbRole]"
+          },
+          "registryName": {
+            "value": "[variables('registryName')]"
+          },
+          "keyVaultName": {
+            "value": "[variables('vaultName')]"
+          },
+          "indexDsnSecretUri": {
+            "value": "[reference(resourceId('Microsoft.KeyVault/vaults/secrets', variables('vaultName'), format('{0}-index-dsn', parameters('name'))), '2023-07-01').secretUri]"
+          },
+          "replicasDsnSecretUri": {
+            "value": "[reference(resourceId('Microsoft.KeyVault/vaults/secrets', variables('vaultName'), format('{0}-replicas-dsn', parameters('name'))), '2023-07-01').secretUri]"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.49.2.45890",
+              "templateHash": "11301533414634108704"
+            }
+          },
+          "parameters": {
+            "name": {
+              "type": "string",
+              "defaultValue": "onetraceconsole",
+              "minLength": 3,
+              "maxLength": 18,
+              "metadata": {
+                "description": "The name every resource is named by: lower-case letters and digits."
+              }
+            },
+            "location": {
+              "type": "string",
+              "defaultValue": "[resourceGroup().location]"
+            },
+            "logAnalyticsWorkspaceName": {
+              "type": "string",
+              "metadata": {
+                "description": "The Log Analytics workspace the Container Apps environment logs to: its customer id and key are read from it."
+              }
+            },
+            "infrastructureSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "The Container Apps environment's own subnet (a /23 or larger, empty, delegated to Microsoft.App/environments), in the network the database's subnet is in. The console doesn't trust it as its TLS proxy: its other workloads are clients (tlsProxyTrusted)."
+              }
+            },
+            "tlsProxyTrusted": {
+              "type": "array",
+              "defaultValue": [
+                "100.100.0.0/17"
+              ],
+              "metadata": {
+                "description": "The CIDR ranges the console trusts as its TLS proxy: Container Apps' ingress alone, never the environment's subnet."
+              }
+            },
+            "publicUrl": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "The https origin people open the console at: the custom domain the deployer points at it, or empty for the app's own address (https://<name>-app.<the environment's default domain>)."
+              }
+            },
+            "postgresSubnetId": {
+              "type": "string",
+              "metadata": {
+                "description": "A subnet delegated to Microsoft.DBforPostgreSQL/flexibleServers: the server has no public address."
+              }
+            },
+            "postgresPrivateDnsZoneId": {
+              "type": "string",
+              "metadata": {
+                "description": "The private DNS zone (privatelink.postgres.database.azure.com) the server resolves in."
+              }
+            },
+            "postgresEntraAdminObjectId": {
+              "type": "string",
+              "metadata": {
+                "description": "The object id of the Entra ID group of people who administer the server: sign-in by Entra ID, no password. Always an admin, beside the bootstrap identity: the way in when the role job fails, and the one that runs app_role.sql by hand where createDbRole is false."
+              }
+            },
+            "createDbRole": {
+              "type": "bool",
+              "defaultValue": true,
+              "metadata": {
+                "description": "Whether the template makes the console's PostgreSQL role itself: a bootstrap identity, made an Entra admin of the server, and a job that runs as it (dbRoleJobImage). False keeps 1.1's step: the admin group runs app_role.sql by hand."
+              }
+            },
+            "dbRoleJobImage": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "The role job's image (deploy/db-role-job), by digest alone: <registry>/<repository>@sha256:<64 hex>. Needed where createDbRole is true."
+              }
+            },
+            "image": {
+              "type": "string",
+              "metadata": {
+                "description": "The console's image, by digest alone: <registry>/<repository>@sha256:<64 hex>. Bicep reads no pattern, so the deploy names it so; the Terraform refuses a tag."
+              }
+            },
+            "registryName": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "A private Azure Container Registry the image is in, by name, in this resource group: the app and the init-store job pull from it through an identity that may only pull. Empty: the image is pulled without credentials."
+              }
+            },
+            "replicas": {
+              "type": "int",
+              "defaultValue": 2,
+              "minValue": 1
+            },
+            "postgresSku": {
+              "type": "string",
+              "defaultValue": "Standard_B1ms",
+              "metadata": {
+                "description": "The database server's size (Standard_B1ms: burstable, 1 vCore, 2 GiB), with its tier below. Some regions refuse a size to a subscription (SkuNotAvailable): az postgres flexible-server list-skus --location <region> lists those offered."
+              }
+            },
+            "postgresSkuTier": {
+              "type": "string",
+              "defaultValue": "Burstable",
+              "allowedValues": [
+                "Burstable",
+                "GeneralPurpose",
+                "MemoryOptimized"
+              ],
+              "metadata": {
+                "description": "The tier of postgresSku: Burstable (B...), GeneralPurpose (D...) or MemoryOptimized (E...)."
+              }
+            },
+            "postgresEntraAdminName": {
+              "type": "string",
+              "defaultValue": "onetrace-console-admins",
+              "metadata": {
+                "description": "The display name of the Entra ID group postgresEntraAdminObjectId names: the PostgreSQL role its members sign in as. Azure acts on the object id; set this to the group's display name."
+              }
+            },
+            "postgresMajorVersion": {
+              "type": "string",
+              "defaultValue": "18",
+              "metadata": {
+                "description": "PostgreSQL's major version (docs/design/service.md, section 2)."
+              }
+            },
+            "keyVaultName": {
+              "type": "string",
+              "metadata": {
+                "description": "The Key Vault holding the connection strings, which the app's identity reads."
+              }
+            },
+            "indexDsnSecretUri": {
+              "type": "string",
+              "metadata": {
+                "description": "The Key Vault secret holding the index's connection string, by its versionless URI: exactly host=<server fqdn> dbname=onetrace user=<name>-console sslmode=verify-full sslrootcert=system, with no password (the console signs in with its identity's Entra ID token)."
+              }
+            },
+            "replicasDsnSecretUri": {
+              "type": "string",
+              "metadata": {
+                "description": "The Key Vault secret holding the replicas' connection string, by its versionless URI: exactly host=<server fqdn> dbname=onetrace user=<name>-console sslmode=verify-full sslrootcert=system, with no password (the console signs in with its identity's Entra ID token)."
+              }
+            },
+            "explainKeySecretUri": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "Optional: the Key Vault secret holding Explain's model key, by its versionless URI (https://<vault>.vault.azure.net/secrets/<name>), made by the operator beforehand. Named here, never read: the template takes no key. Empty leaves Explain not set up."
+              }
+            },
+            "storePrefix": {
+              "type": "string",
+              "defaultValue": "console/",
+              "metadata": {
+                "description": "The prefix the store's names begin with in the container, ending in /."
+              }
+            }
+          },
+          "variables": {
+            "dbRoleJobImageChecked": "[if(and(parameters('createDbRole'), empty(parameters('dbRoleJobImage'))), fail('createDbRole is true: dbRoleJobImage must name the role job''s image by its digest.'), parameters('dbRoleJobImage'))]",
+            "explainSecrets": "[if(empty(parameters('explainKeySecretUri')), createArray(), createArray(createObject('name', 'explain-key', 'keyVaultUrl', parameters('explainKeySecretUri'), 'identity', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))))))]",
+            "explainEnv": "[if(empty(parameters('explainKeySecretUri')), createArray(), createArray(createObject('name', 'ONETRACE_EXPLAIN_KEY', 'secretRef', 'explain-key'), createObject('name', 'ONETRACE_EXPLAIN_CONFIG', 'value', '/data/explain/explain.toml')))]",
+            "storageBlobDataContributor": "ba92f5b4-2d11-453d-a403-e96b0029c9fe",
+            "keyVaultSecretsUser": "4633458b-17de-408a-b874-0445c86b69e6",
+            "acrPull": "7f951dda-4ed3-4680-a7ca-43fe172d538d",
+            "usePrivateRegistry": "[not(empty(parameters('registryName')))]"
+          },
+          "resources": [
+            {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}store', parameters('name'))]",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard_ZRS"
+              },
+              "kind": "StorageV2",
+              "properties": {
+                "minimumTlsVersion": "TLS1_2",
+                "supportsHttpsTrafficOnly": true,
+                "allowBlobPublicAccess": false,
+                "allowSharedKeyAccess": false,
+                "encryption": {
+                  "requireInfrastructureEncryption": true,
+                  "keySource": "Microsoft.Storage",
+                  "services": {
+                    "blob": {
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/blobServices",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}/{1}', format('{0}store', parameters('name')), 'default')]",
+              "properties": {
+                "isVersioningEnabled": true
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', format('{0}store', parameters('name')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}/{1}/{2}', format('{0}store', parameters('name')), 'default', 'store')]",
+              "properties": {
+                "publicAccess": "None"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices', format('{0}store', parameters('name')), 'default')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}data', parameters('name'))]",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard_ZRS"
+              },
+              "kind": "StorageV2",
+              "properties": {
+                "minimumTlsVersion": "TLS1_2",
+                "supportsHttpsTrafficOnly": true,
+                "allowBlobPublicAccess": false
+              }
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/fileServices",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}/{1}', format('{0}data', parameters('name')), 'default')]",
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', format('{0}data', parameters('name')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/fileServices/shares",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}/{1}/{2}', format('{0}data', parameters('name')), 'default', 'data')]",
+              "properties": {
+                "shareQuota": 100
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/fileServices', format('{0}data', parameters('name')), 'default')]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}heads', parameters('name'))]",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "Standard_ZRS"
+              },
+              "kind": "StorageV2",
+              "properties": {
+                "minimumTlsVersion": "TLS1_2",
+                "supportsHttpsTrafficOnly": true,
+                "allowBlobPublicAccess": false
+              }
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/fileServices",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}/{1}', format('{0}heads', parameters('name')), 'default')]",
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', format('{0}heads', parameters('name')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Storage/storageAccounts/fileServices/shares",
+              "apiVersion": "2023-05-01",
+              "name": "[format('{0}/{1}/{2}', format('{0}heads', parameters('name')), 'default', 'audit-heads')]",
+              "properties": {
+                "shareQuota": 1
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/fileServices', format('{0}heads', parameters('name')), 'default')]"
+              ]
+            },
+            {
+              "type": "Microsoft.DBforPostgreSQL/flexibleServers",
+              "apiVersion": "2024-08-01",
+              "name": "[format('{0}-db', parameters('name'))]",
+              "location": "[parameters('location')]",
+              "sku": {
+                "name": "[parameters('postgresSku')]",
+                "tier": "[parameters('postgresSkuTier')]"
+              },
+              "properties": {
+                "version": "[parameters('postgresMajorVersion')]",
+                "storage": {
+                  "storageSizeGB": 32
+                },
+                "network": {
+                  "delegatedSubnetResourceId": "[parameters('postgresSubnetId')]",
+                  "privateDnsZoneArmResourceId": "[parameters('postgresPrivateDnsZoneId')]",
+                  "publicNetworkAccess": "Disabled"
+                },
+                "authConfig": {
+                  "activeDirectoryAuth": "Enabled",
+                  "passwordAuth": "Disabled",
+                  "tenantId": "[subscription().tenantId]"
+                }
+              }
+            },
+            {
+              "type": "Microsoft.DBforPostgreSQL/flexibleServers/configurations",
+              "apiVersion": "2024-08-01",
+              "name": "[format('{0}/{1}', format('{0}-db', parameters('name')), 'require_secure_transport')]",
+              "properties": {
+                "value": "on",
+                "source": "user-override"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('{0}-db', parameters('name')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.DBforPostgreSQL/flexibleServers/administrators",
+              "apiVersion": "2024-08-01",
+              "name": "[format('{0}/{1}', format('{0}-db', parameters('name')), parameters('postgresEntraAdminObjectId'))]",
+              "properties": {
+                "principalType": "Group",
+                "principalName": "[parameters('postgresEntraAdminName')]",
+                "tenantId": "[subscription().tenantId]"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('{0}-db', parameters('name')))]"
+              ]
+            },
+            {
+              "condition": "[parameters('createDbRole')]",
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2023-01-31",
+              "name": "[format('{0}-db-bootstrap', parameters('name'))]",
+              "location": "[parameters('location')]"
+            },
+            {
+              "type": "Microsoft.DBforPostgreSQL/flexibleServers/databases",
+              "apiVersion": "2024-08-01",
+              "name": "[format('{0}/{1}', format('{0}-db', parameters('name')), 'onetrace')]",
+              "dependsOn": [
+                "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('{0}-db', parameters('name')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2023-01-31",
+              "name": "[format('{0}-console', parameters('name'))]",
+              "location": "[parameters('location')]"
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', format('{0}store', parameters('name')), 'default', 'store')]",
+              "name": "[guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', format('{0}store', parameters('name')), 'default', 'store'), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))), variables('storageBlobDataContributor'))]",
+              "properties": {
+                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))), '2023-01-31').principalId]",
+                "principalType": "ServicePrincipal",
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageBlobDataContributor'))]"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', format('{0}store', parameters('name')), 'default', 'store')]",
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name')))]"
+              ]
+            },
+            {
+              "condition": "[variables('usePrivateRegistry')]",
+              "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
+              "apiVersion": "2023-01-31",
+              "name": "[format('{0}-pull', parameters('name'))]",
+              "location": "[parameters('location')]"
+            },
+            {
+              "condition": "[variables('usePrivateRegistry')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.ContainerRegistry/registries', parameters('registryName'))]",
+              "name": "[guid(resourceId('Microsoft.ContainerRegistry/registries', parameters('registryName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name'))), variables('acrPull'))]",
+              "properties": {
+                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name'))), '2023-01-31').principalId]",
+                "principalType": "ServicePrincipal",
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('acrPull'))]"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]",
+              "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))), variables('keyVaultSecretsUser'))]",
+              "properties": {
+                "principalId": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))), '2023-01-31').principalId]",
+                "principalType": "ServicePrincipal",
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsUser'))]"
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.App/managedEnvironments",
+              "apiVersion": "2024-03-01",
+              "name": "[format('{0}-env', parameters('name'))]",
+              "location": "[parameters('location')]",
+              "properties": {
+                "vnetConfiguration": {
+                  "infrastructureSubnetId": "[parameters('infrastructureSubnetId')]"
+                },
+                "workloadProfiles": [
+                  {
+                    "name": "Consumption",
+                    "workloadProfileType": "Consumption"
+                  }
+                ],
+                "appLogsConfiguration": {
+                  "destination": "log-analytics",
+                  "logAnalyticsConfiguration": {
+                    "customerId": "[reference(resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName')), '2023-09-01').customerId]",
+                    "sharedKey": "[listKeys(resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName')), '2023-09-01').primarySharedKey]"
+                  }
+                }
+              }
+            },
+            {
+              "type": "Microsoft.App/managedEnvironments/storages",
+              "apiVersion": "2024-03-01",
+              "name": "[format('{0}/{1}', format('{0}-env', parameters('name')), 'audit-heads')]",
+              "properties": {
+                "azureFile": {
+                  "accountName": "[format('{0}heads', parameters('name'))]",
+                  "accountKey": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', format('{0}heads', parameters('name'))), '2023-05-01').keys[0].value]",
+                  "shareName": "audit-heads",
+                  "accessMode": "ReadWrite"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', format('{0}heads', parameters('name')))]",
+                "[resourceId('Microsoft.Storage/storageAccounts/fileServices/shares', format('{0}heads', parameters('name')), 'default', 'audit-heads')]",
+                "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('name')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.App/managedEnvironments/storages",
+              "apiVersion": "2024-03-01",
+              "name": "[format('{0}/{1}', format('{0}-env', parameters('name')), 'data')]",
+              "properties": {
+                "azureFile": {
+                  "accountName": "[format('{0}data', parameters('name'))]",
+                  "accountKey": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', format('{0}data', parameters('name'))), '2023-05-01').keys[0].value]",
+                  "shareName": "data",
+                  "accessMode": "ReadWrite"
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.Storage/storageAccounts', format('{0}data', parameters('name')))]",
+                "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('name')))]",
+                "[resourceId('Microsoft.Storage/storageAccounts/fileServices/shares', format('{0}data', parameters('name')), 'default', 'data')]"
+              ]
+            },
+            {
+              "type": "Microsoft.App/containerApps",
+              "apiVersion": "2024-03-01",
+              "name": "[format('{0}-app', parameters('name'))]",
+              "location": "[parameters('location')]",
+              "identity": {
+                "type": "UserAssigned",
+                "userAssignedIdentities": "[union(createObject(format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name')))), createObject()), if(variables('usePrivateRegistry'), createObject(format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name')))), createObject()), createObject()))]"
+              },
+              "properties": {
+                "managedEnvironmentId": "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('name')))]",
+                "workloadProfileName": "Consumption",
+                "configuration": {
+                  "activeRevisionsMode": "Single",
+                  "registries": "[if(variables('usePrivateRegistry'), createArray(createObject('server', reference(resourceId('Microsoft.ContainerRegistry/registries', parameters('registryName')), '2023-07-01').loginServer, 'identity', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name'))))), createArray())]",
+                  "ingress": {
+                    "external": true,
+                    "targetPort": 8080,
+                    "transport": "http"
+                  },
+                  "secrets": "[concat(createArray(createObject('name', 'index-dsn', 'keyVaultUrl', parameters('indexDsnSecretUri'), 'identity', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name')))), createObject('name', 'replicas-dsn', 'keyVaultUrl', parameters('replicasDsnSecretUri'), 'identity', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))))), variables('explainSecrets'))]"
+                },
+                "template": {
+                  "scale": {
+                    "minReplicas": "[parameters('replicas')]",
+                    "maxReplicas": "[parameters('replicas')]"
+                  },
+                  "volumes": [
+                    {
+                      "name": "data",
+                      "storageType": "AzureFile",
+                      "storageName": "data",
+                      "mountOptions": "file_mode=0600,dir_mode=0700,uid=10001,gid=10001"
+                    },
+                    {
+                      "name": "audit-heads",
+                      "storageType": "AzureFile",
+                      "storageName": "audit-heads",
+                      "mountOptions": "file_mode=0600,dir_mode=0700,uid=10001,gid=10001"
+                    }
+                  ],
+                  "containers": [
+                    {
+                      "name": "console",
+                      "image": "[parameters('image')]",
+                      "resources": {
+                        "cpu": "[json('0.5')]",
+                        "memory": "1Gi"
+                      },
+                      "env": "[concat(createArray(createObject('name', 'ONETRACE_CONSOLE_HOST', 'value', '0.0.0.0'), createObject('name', 'ONETRACE_CONSOLE_AUDIT__ENABLED', 'value', 'true'), createObject('name', 'ONETRACE_CONSOLE_AUDIT__HEAD_LOCATION', 'value', '\"/audit-heads/heads.jsonl\"'), createObject('name', 'ONETRACE_CONSOLE_STORAGE__BACKEND', 'value', 'azure'), createObject('name', 'ONETRACE_CONSOLE_STORAGE__ACCOUNT_URL', 'value', reference(resourceId('Microsoft.Storage/storageAccounts', format('{0}store', parameters('name'))), '2023-05-01').primaryEndpoints.blob), createObject('name', 'ONETRACE_CONSOLE_STORAGE__CONTAINER', 'value', 'store'), createObject('name', 'ONETRACE_CONSOLE_STORAGE__PREFIX', 'value', parameters('storePrefix')), createObject('name', 'ONETRACE_CONSOLE_TLS_PROXY__TRUSTED', 'value', string(parameters('tlsProxyTrusted'))), createObject('name', 'ONETRACE_CONSOLE_SIGN_IN__PUBLIC_URL', 'value', if(empty(parameters('publicUrl')), format('https://{0}-app.{1}', parameters('name'), reference(resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('name'))), '2024-03-01').defaultDomain), parameters('publicUrl'))), createObject('name', 'ONETRACE_CONSOLE_INDEX__AUTH', 'value', 'entra'), createObject('name', 'ONETRACE_CONSOLE_REPLICAS__AUTH', 'value', 'entra'), createObject('name', 'ONETRACE_CONSOLE_REPLICAS__ENABLED', 'value', 'true'), createObject('name', 'AZURE_CLIENT_ID', 'value', reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))), '2023-01-31').clientId), createObject('name', 'ONETRACE_CONSOLE_INDEX__DSN', 'secretRef', 'index-dsn'), createObject('name', 'ONETRACE_CONSOLE_REPLICAS__DSN', 'secretRef', 'replicas-dsn')), variables('explainEnv'))]",
+                      "volumeMounts": [
+                        {
+                          "volumeName": "data",
+                          "mountPath": "/data"
+                        },
+                        {
+                          "volumeName": "audit-heads",
+                          "mountPath": "/audit-heads"
+                        }
+                      ],
+                      "probes": [
+                        {
+                          "type": "Liveness",
+                          "httpGet": {
+                            "path": "/healthz",
+                            "port": 8080
+                          }
+                        },
+                        {
+                          "type": "Readiness",
+                          "httpGet": {
+                            "path": "/readyz",
+                            "port": 8080
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.App/managedEnvironments/storages', format('{0}-env', parameters('name')), 'audit-heads')]",
+                "[resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', format('{0}store', parameters('name')), 'default', 'store')]",
+                "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('name')))]",
+                "[resourceId('Microsoft.App/managedEnvironments/storages', format('{0}-env', parameters('name')), 'data')]",
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name')))]",
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name')))]",
+                "[extensionResourceId(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))), variables('keyVaultSecretsUser')))]",
+                "[resourceId('Microsoft.Storage/storageAccounts', format('{0}store', parameters('name')))]",
+                "[extensionResourceId(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', format('{0}store', parameters('name')), 'default', 'store'), 'Microsoft.Authorization/roleAssignments', guid(resourceId('Microsoft.Storage/storageAccounts/blobServices/containers', format('{0}store', parameters('name')), 'default', 'store'), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))), variables('storageBlobDataContributor')))]"
+              ]
+            },
+            {
+              "type": "Microsoft.App/jobs",
+              "apiVersion": "2024-03-01",
+              "name": "[format('{0}-init-store', parameters('name'))]",
+              "location": "[parameters('location')]",
+              "identity": "[if(variables('usePrivateRegistry'), createObject('type', 'UserAssigned', 'userAssignedIdentities', createObject(format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name')))), createObject())), null())]",
+              "properties": {
+                "environmentId": "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('name')))]",
+                "workloadProfileName": "Consumption",
+                "configuration": {
+                  "triggerType": "Manual",
+                  "registries": "[if(variables('usePrivateRegistry'), createArray(createObject('server', reference(resourceId('Microsoft.ContainerRegistry/registries', parameters('registryName')), '2023-07-01').loginServer, 'identity', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name'))))), createArray())]",
+                  "replicaTimeout": 300,
+                  "replicaRetryLimit": 0,
+                  "manualTriggerConfig": {
+                    "parallelism": 1,
+                    "replicaCompletionCount": 1
+                  }
+                },
+                "template": {
+                  "volumes": [
+                    {
+                      "name": "data",
+                      "storageType": "AzureFile",
+                      "storageName": "data",
+                      "mountOptions": "file_mode=0600,dir_mode=0700,uid=10001,gid=10001"
+                    },
+                    {
+                      "name": "audit-heads",
+                      "storageType": "AzureFile",
+                      "storageName": "audit-heads",
+                      "mountOptions": "file_mode=0600,dir_mode=0700,uid=10001,gid=10001"
+                    }
+                  ],
+                  "containers": [
+                    {
+                      "name": "init-store",
+                      "image": "[parameters('image')]",
+                      "resources": {
+                        "cpu": "[json('0.25')]",
+                        "memory": "0.5Gi"
+                      },
+                      "command": [
+                        "python",
+                        "-m",
+                        "onetrace_console",
+                        "init-store",
+                        "/data"
+                      ],
+                      "env": [
+                        {
+                          "name": "ONETRACE_CONSOLE_AUDIT__ENABLED",
+                          "value": "true"
+                        },
+                        {
+                          "name": "ONETRACE_CONSOLE_AUDIT__HEAD_LOCATION",
+                          "value": "\"/audit-heads/heads.jsonl\""
+                        }
+                      ],
+                      "volumeMounts": [
+                        {
+                          "volumeName": "data",
+                          "mountPath": "/data"
+                        },
+                        {
+                          "volumeName": "audit-heads",
+                          "mountPath": "/audit-heads"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.App/managedEnvironments/storages', format('{0}-env', parameters('name')), 'audit-heads')]",
+                "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('name')))]",
+                "[resourceId('Microsoft.App/managedEnvironments/storages', format('{0}-env', parameters('name')), 'data')]",
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name')))]"
+              ]
+            },
+            {
+              "condition": "[parameters('createDbRole')]",
+              "type": "Microsoft.App/jobs",
+              "apiVersion": "2024-03-01",
+              "name": "[format('{0}-db-role', parameters('name'))]",
+              "location": "[parameters('location')]",
+              "identity": {
+                "type": "UserAssigned",
+                "userAssignedIdentities": "[union(createObject(format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-db-bootstrap', parameters('name')))), createObject()), if(variables('usePrivateRegistry'), createObject(format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name')))), createObject()), createObject()))]"
+              },
+              "properties": {
+                "environmentId": "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('name')))]",
+                "workloadProfileName": "Consumption",
+                "configuration": {
+                  "triggerType": "Manual",
+                  "registries": "[if(variables('usePrivateRegistry'), createArray(createObject('server', reference(resourceId('Microsoft.ContainerRegistry/registries', parameters('registryName')), '2023-07-01').loginServer, 'identity', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name'))))), createArray())]",
+                  "replicaTimeout": 300,
+                  "replicaRetryLimit": 0,
+                  "manualTriggerConfig": {
+                    "parallelism": 1,
+                    "replicaCompletionCount": 1
+                  }
+                },
+                "template": {
+                  "containers": [
+                    {
+                      "name": "db-role",
+                      "image": "[variables('dbRoleJobImageChecked')]",
+                      "resources": {
+                        "cpu": "[json('0.25')]",
+                        "memory": "0.5Gi"
+                      },
+                      "env": [
+                        {
+                          "name": "PGHOST",
+                          "value": "[reference(resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('{0}-db', parameters('name'))), '2024-08-01').fullyQualifiedDomainName]"
+                        },
+                        {
+                          "name": "PGUSER",
+                          "value": "[format('{0}-db-bootstrap', parameters('name'))]"
+                        },
+                        {
+                          "name": "ROLE",
+                          "value": "[format('{0}-console', parameters('name'))]"
+                        },
+                        {
+                          "name": "CONSOLE_OID",
+                          "value": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))), '2023-01-31').principalId]"
+                        },
+                        {
+                          "name": "AZURE_CLIENT_ID",
+                          "value": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-db-bootstrap', parameters('name'))), '2023-01-31').clientId]"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('{0}-db', parameters('name')))]",
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-db-bootstrap', parameters('name')))]",
+                "[resourceId('Microsoft.App/managedEnvironments', format('{0}-env', parameters('name')))]",
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name')))]",
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-pull', parameters('name')))]"
+              ]
+            },
+            {
+              "condition": "[parameters('createDbRole')]",
+              "type": "Microsoft.Resources/deployments",
+              "apiVersion": "2025-04-01",
+              "name": "[format('{0}-db-bootstrap-admin', parameters('name'))]",
+              "properties": {
+                "expressionEvaluationOptions": {
+                  "scope": "inner"
+                },
+                "mode": "Incremental",
+                "parameters": {
+                  "serverName": {
+                    "value": "[format('{0}-db', parameters('name'))]"
+                  },
+                  "principalId": {
+                    "value": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-db-bootstrap', parameters('name'))), '2023-01-31').principalId]"
+                  },
+                  "principalName": {
+                    "value": "[format('{0}-db-bootstrap', parameters('name'))]"
+                  },
+                  "principalType": {
+                    "value": "ServicePrincipal"
+                  }
+                },
+                "template": {
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                  "contentVersion": "1.0.0.0",
+                  "metadata": {
+                    "_generator": {
+                      "name": "bicep",
+                      "version": "0.49.2.45890",
+                      "templateHash": "7198802141602101415"
+                    }
+                  },
+                  "parameters": {
+                    "serverName": {
+                      "type": "string",
+                      "metadata": {
+                        "description": "The flexible server, by name, in this resource group."
+                      }
+                    },
+                    "principalId": {
+                      "type": "string",
+                      "metadata": {
+                        "description": "The admin's object id (for a managed identity, its principal id)."
+                      }
+                    },
+                    "principalName": {
+                      "type": "string",
+                      "metadata": {
+                        "description": "The admin's name as Entra ID knows it (for a managed identity, the identity's name)."
+                      }
+                    },
+                    "principalType": {
+                      "type": "string",
+                      "metadata": {
+                        "description": "Group, ServicePrincipal or User."
+                      }
+                    }
+                  },
+                  "resources": [
+                    {
+                      "type": "Microsoft.DBforPostgreSQL/flexibleServers/administrators",
+                      "apiVersion": "2024-08-01",
+                      "name": "[format('{0}/{1}', parameters('serverName'), parameters('principalId'))]",
+                      "properties": {
+                        "principalType": "[parameters('principalType')]",
+                        "principalName": "[parameters('principalName')]",
+                        "tenantId": "[subscription().tenantId]"
+                      }
+                    }
+                  ]
+                }
+              },
+              "dependsOn": [
+                "[resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('{0}-db', parameters('name')))]",
+                "[resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-db-bootstrap', parameters('name')))]"
+              ]
+            }
+          ],
+          "outputs": {
+            "storeAccountUrl": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.Storage/storageAccounts', format('{0}store', parameters('name'))), '2023-05-01').primaryEndpoints.blob]"
+            },
+            "storeContainer": {
+              "type": "string",
+              "value": "store"
+            },
+            "storePrefix": {
+              "type": "string",
+              "value": "[parameters('storePrefix')]"
+            },
+            "databaseHost": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.DBforPostgreSQL/flexibleServers', format('{0}-db', parameters('name'))), '2024-08-01').fullyQualifiedDomainName]"
+            },
+            "appName": {
+              "type": "string",
+              "value": "[format('{0}-app', parameters('name'))]"
+            },
+            "appUrl": {
+              "type": "string",
+              "value": "[format('https://{0}', reference(resourceId('Microsoft.App/containerApps', format('{0}-app', parameters('name'))), '2024-03-01').configuration.ingress.fqdn)]"
+            },
+            "identityClientId": {
+              "type": "string",
+              "value": "[reference(resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-console', parameters('name'))), '2023-01-31').clientId]"
+            },
+            "postgresRole": {
+              "type": "string",
+              "value": "[format('{0}-console', parameters('name'))]"
+            },
+            "initStoreJobName": {
+              "type": "string",
+              "value": "[format('{0}-init-store', parameters('name'))]"
+            },
+            "dbRoleJobName": {
+              "type": "string",
+              "value": "[if(parameters('createDbRole'), format('{0}-db-role', parameters('name')), '')]"
+            }
+          }
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deploymentScripts', format('{0}-images', parameters('name')))]",
+        "[resourceId('Microsoft.KeyVault/vaults/secrets', variables('vaultName'), format('{0}-index-dsn', parameters('name')))]",
+        "[resourceId('Microsoft.OperationalInsights/workspaces', format('{0}-logs', parameters('name')))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', format('{0}-net', parameters('name')))]",
+        "[resourceId('Microsoft.ContainerRegistry/registries', variables('registryName'))]",
+        "[resourceId('Microsoft.KeyVault/vaults/secrets', variables('vaultName'), format('{0}-replicas-dsn', parameters('name')))]",
+        "[resourceId('Microsoft.KeyVault/vaults', variables('vaultName'))]",
+        "[resourceId('Microsoft.Network/privateDnsZones', format('privatelink.{0}', variables('postgresSuffix')))]",
+        "[resourceId('Microsoft.Network/privateDnsZones/virtualNetworkLinks', format('privatelink.{0}', variables('postgresSuffix')), format('{0}-net', parameters('name')))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "appUrl": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Resources/deployments', format('{0}-console', parameters('name'))), '2025-04-01').outputs.appUrl.value]"
+    },
+    "registry": {
+      "type": "string",
+      "value": "[variables('registryName')]"
+    },
+    "images": {
+      "type": "object",
+      "value": "[reference(resourceId('Microsoft.Resources/deploymentScripts', format('{0}-images', parameters('name'))), '2023-08-01').outputs]"
+    }
+  }
+}

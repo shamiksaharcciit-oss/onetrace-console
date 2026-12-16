@@ -57,11 +57,14 @@ never runs in local mode.
 
 ## Neighbours by input: with the console, on by default on this machine
 
-Since 1.2 neighbours by input is installed with the console (`onetrace-console[neighbours]` stays, empty, so
-install lines naming it still work). On a console on this machine, one listening on 127.0.0.1, it is **on by
+Neighbours by input comes with the console's extra, `onetrace-console[neighbours]`, which the install line
+includes. On a
+single-user console on this machine, one listening on 127.0.0.1 with sign-in off and no trusted proxy, it is **on by
 default**: when it first starts it fetches the default model, about 90 MB, once from huggingface.co, each file
 checked by its sha256, and then embeds on this machine, sending nothing anywhere. Without a network the fetch
-fails, `/neighbours/setup` says why, and it is tried again at the next start. Turned off, it stays off. A console
+fails, `/neighbours/setup` says why, and it is tried again at the next start. Turned off, it stays off. To keep
+it from ever fetching, set `neighbours.by_default` to false before the store's first start (in the configuration
+file, or `ONETRACE_CONSOLE_NEIGHBOURS__BY_DEFAULT=false`); you can still turn it on at `/neighbours/setup`. A console
 others reach, a deployment among them, turns it on only when its operator does. It shows other runs of the same
 configuration whose kept inputs are near a run's own, and, on a comparison of two such runs, a nearness
 ladder beside the exact one. An embedding model reads the runs' kept inputs and kept outputs to do it;
@@ -77,15 +80,17 @@ python -m pip install --require-hashes -r requirements-neighbours.lock
 
 - **Local only.** A public console has none of it: no page, no route and no word of it, and it refuses to
   start beside a store that holds neighbours' files. The container image holds its packages and leaves it off.
-- **On by default on this machine.** A console listening on 127.0.0.1 whose store no one has chosen for turns
-  it on by itself when it first starts, with the default model. Turned off at `/neighbours/setup`, it stays off;
+- **On by default on this machine.** A console listening on 127.0.0.1, with sign-in off and no trusted proxy,
+  whose store no one has chosen for turns it on by itself when it first starts, with the default model; while that
+  fetch runs, `/neighbours/setup` offers Turn off, and an Off then wins. Turned off there, it stays off;
   any other embedder is named there and confirmed in the words that name it; turning it on and off is an
-  admin's where sign-in is on. A console others reach, the image's among them, turns it on only when its
-  operator does, and until then every page is drawn exactly as without it. With the environment variable
+  admin's where sign-in is on. A console others reach (sign-in on, or behind a trusted proxy, whatever its
+  listen address; the image's among them) turns it on only when its operator does, and until then every page is drawn exactly as without it. With the environment variable
   `ONETRACE_NEIGHBOURS_BY_DEFAULT=0` a console on this machine does not turn it on by itself either.
 - **What turning it on fetches.** With one of the two local models, that model's pinned files, once, from
-  huggingface.co at the pinned revision, each checked against its pinned sha256 before it is kept. Nothing else
-  is fetched, and no text leaves the machine. With an embedding endpoint you name instead, the kept inputs and
+  huggingface.co at the pinned revision, each checked against its pinned sha256 before it is kept. huggingface.co
+  may redirect a file to its own file host, so a firewall allows both; a read that waits 120 seconds with no data
+  gives up, and the whole download has no time limit. Nothing else is fetched, and no text leaves the machine. With an embedding endpoint you name instead, the kept inputs and
   outputs are sent to that endpoint, and nothing is fetched.
 - **Runs with near outputs.** On a comparison, beside the runs with near inputs: the runs of run A's configuration
   whose kept output at the step of the first difference is nearest to run A's, by the same embedder. Only a kept
@@ -200,7 +205,8 @@ means:
   "tls_proxy": {"trusted": []},
   "index": {"auth": "password"},
   "replicas": {"auth": "password", "enabled": false},
-  "growth": {"cli_decide": false},
+  "growth": {"cli_decide": false, "keep_presented_html": true},
+  "neighbours": {"by_default": true},
   "expectations_folder": "",
   "storage": {"backend": "folder", "prefix": "", "bucket": "", "region": "", "endpoint": "", "account_url": "", "container": ""},
   "tokenizers": [],
@@ -253,7 +259,8 @@ means:
 | `tls_proxy` | `{"trusted": []}` by default: none. `trusted` is the CIDR ranges of a TLS-terminating load balancer in front of this console (`["10.0.0.0/16"]`). Set, the console may listen on plain HTTP beyond loopback with sign-in on; it serves only requests from those ranges that say `X-Forwarded-Proto: https` and refuses any other with 403 before reading its body; its client address is the rightmost `X-Forwarded-For` entry that is not trusted; HSTS is sent; and redirects go to `sign_in.public_url`, which must then be https. A range holding every address is refused. |
 | `index` | `{"auth": "password"}` by default. How the console signs in to the Postgres index named by `ONETRACE_CONSOLE_INDEX__DSN`: `"password"`, the connection string's own, or `"entra"`, a Microsoft Entra ID token from the platform's managed identity (`AZURE_CLIENT_ID` names it), given as the password of each new connection and fetched again five minutes before it expires. With `"entra"` the connection string holds no password, the `[azure]` extra must be installed (Linux only in 1.1), and any other Azure credential in the environment is refused at start. |
 | `replicas` | `{"auth": "password"}` by default. The same, for the replicas' coordination database named by `ONETRACE_CONSOLE_REPLICAS__DSN`, which must be **the shared primary database, read-write**: every console instance writes there (sessions, the sign-in limit, sign-in flows, deliveries' claims, the forwarding queue, the audit log's locks, governed workflows' copies), so never a read replica; a console started on a standby refuses to start. `"enabled": true` says the console is one of several instances: with no `ONETRACE_CONSOLE_REPLICAS__DSN` it refuses to start, as it does with an `auth` other than `"password"` and no DSN. A DSN set means enabled. |
-| `growth` | `{"cli_decide": false}` by default. `cli_decide` true lets `onetrace-console admin growth decide <workflow> <request id> --as <sign-in> yes\|no` record a person's answer to a growth request from the command line, for that person, where they hold the growth-approver role for the workflow; each such answer is audited as given from the command line, with the operating-system user and host. **While it is on, anyone who can run admin commands on this console can answer for a person**, and the console says so at every start. Leave it off unless a test or an integration needs it. **The growth-approver role itself** is given and taken with `onetrace-console admin growth approvers add|remove <workflow> <sign-in>` by whoever can run admin commands on the host: that is the trust boundary, and the console can't tell who that person is in its own terms, only the operating-system user and host, which the audit records; `approvers list <workflow>` shows each holder with when they were granted it and by which user on which host |
+| `growth` | `{"cli_decide": false, "keep_presented_html": true}` by default. `cli_decide` true lets `onetrace-console admin growth decide <workflow> <request id> --as <sign-in> yes\|no` record a person's answer to a growth request from the command line, for that person, where they hold the growth-approver role for the workflow; each such answer is audited as given from the command line, with the operating-system user and host. **While it is on, anyone who can run admin commands on this console can answer for a person**, and the console says so at every start. Leave it off unless a test or an integration needs it. **The growth-approver role itself** is given and taken with `onetrace-console admin growth approvers add|remove <workflow> <sign-in>` by whoever can run admin commands on the host: that is the trust boundary, and the console can't tell who that person is in its own terms, only the operating-system user and host, which the audit records; `approvers list <workflow>` shows each holder with when they were granted it and by which user on which host. `keep_presented_html` true keeps, with each answer given on screen B, the exact page it was given on; false keeps its digest alone |
+| `neighbours` | `{"by_default": true}` by default: a single-user console on this machine turns neighbours by input on by itself, fetching the default model, where its store no one has chosen for. `by_default` false: it never does, from the store's first start on, so nothing is fetched; turn it on at `/neighbours/setup` when you want it. |
 | `forwarding` | `{"console_url": ""}` by default: no link. `console_url` is this console's address as people open it, such as `https://onetrace.example.org` (`https://`, or `http://` only for an address on this machine, as a destination's endpoint; a path is allowed). Set, each forwarded trace's root span carries `onetrace.console_url`, the run's page under that address (`<console_url>/runs/<run key>/case.html`), so a tracing tool links back to the console. It is a pointer, never a claim: the record is checked by onetrace-verify, not by the tool that shows the link. |
 | `expectations_folder` | `""` by default: none is read. The one folder an expectations file declared after a run may be read from, on a local console's run page ("Check against an expectations file"). A file named outside it, or a link inside it that leads outside, is refused, and the refusal names this setting. A relative path is read from this file's folder. |
 | `storage` | `{"backend": "folder", ...}` by default: the store's records and objects in its folder, as always. `backend` `s3` keeps them in an S3 bucket (`bucket`, `region`, and `endpoint` for an S3-compatible server's address; the `[s3]` extra, boto3's own credential chain), `azure` in an Azure Blob container (`account_url`, `container`; the `[azure]` extra with azure-identity, the platform's identity); `prefix`, empty or ending in `/`, begins every name. Every object is checked against its digest when read, whichever backend. The folder console keeps its store in its folder. |

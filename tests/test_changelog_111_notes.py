@@ -13,12 +13,14 @@ from pathlib import Path
 CHANGELOG = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
 HEADING = "### The look first given as 1.1.1"
 FIRST_LINE = "1.1.1 was never tagged or uploaded; 1.2.0 is the first public release of this work."
+#: 1.2.0's heading, released: dated by its upload to the package index, for good (docs/releasing.md, item 8).
+RELEASED = "## [1.2.0] - 2026-12-14\n"
 
 
 def _section() -> str:
     text = CHANGELOG.read_text(encoding="utf-8")
-    assert "## [1.2.0]\n" in text, "the CHANGELOG has no ## [1.2.0] heading"
-    release = text[text.index("## [1.2.0]\n") :].split("\n", 1)[1].split("\n## [", 1)[0]
+    assert RELEASED in text, "the CHANGELOG has no ## [1.2.0] heading dated 2026-12-14"
+    release = text[text.index(RELEASED) :].split("\n", 1)[1].split("\n## [", 1)[0]
     assert HEADING in release, "1.2.0's notes have no section for the look first given as 1.1.1"
     section = release[release.index(HEADING) :]
     assert section.split("\n")[2] == FIRST_LINE, section.split("\n")[:3]

@@ -40,6 +40,8 @@ def _sample(pattern: str) -> str:
         + "/call-1-io.html",
         r"^incidents/i-[a-z-]+-[0-9a-f]{16}\.html$": "incidents/i-contradicts-" + "a" * 16 + ".html",
         r"^pipeline-p[0-9]+-memory\.html$": "pipeline-p1-memory.html",
+        r"^memory-flags/[0-9a-f]{64}\.json$": "memory-flags/" + "a" * 64 + ".json",
+        r"^growth/[a-z0-9][a-z0-9-]{0,63}/requests/[^/]+$": "growth/claims/requests/growth-0018",
         r"^origin-[\w.-]+\.html$": "origin-x.html",
         r"^runs/[0-9a-f]{64}/compared\.html$": "runs/" + "a" * 64 + "/compared.html",
         r"^runs/[0-9a-f]{64}/record\.tar$": "runs/" + "a" * 64 + "/record.tar",

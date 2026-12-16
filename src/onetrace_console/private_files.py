@@ -7,6 +7,12 @@ creation mode passes through the umask, and some file systems ignore it). Where 
 decides: no access for group or other, and the key is written, with one line saying the file system doesn't take
 modes; anything broader, and the empty file is removed and the write refused, naming the mount options that make
 files come out private. A key that others can read is never written.
+
+On Windows the mode says nothing of who can read a file: Python reports every file as 0666, or 0444 where it is
+read-only, whatever its access list holds, and `chmod` sets only the read-only flag. So there a key's privacy is not
+judged by its mode, which would refuse every key: the key is written, and the console says once that its privacy rests
+on the permissions of the folder the store is in (`say_on_windows`). The standard library sets no access list, so the
+console sets none.
 """
 
 from __future__ import annotations
@@ -22,6 +28,22 @@ MOUNT_OPTIONS = "file_mode=0600,dir_mode=0700,uid=<the console's user id>,gid=<i
 #: What `chmod` fails with where the file system doesn't take modes.
 _NO_MODES = frozenset({errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP})
 _said = False
+#: Windows, where a file's mode can't show who reads it (see above).
+_WINDOWS = os.name == "nt"
+WINDOWS_NOTE = (
+    "note: on Windows a key file's privacy rests on the permissions of the folder the store is in: the console can't "
+    "read who may open a file from its mode, and sets no access list. Keep the store in a folder only the console's "
+    "user can read."
+)
+_windows_said = False
+
+
+def say_on_windows() -> None:
+    """On Windows, `WINDOWS_NOTE`, once a process: at start, and at the first key written. Elsewhere nothing."""
+    global _windows_said
+    if _WINDOWS and not _windows_said:
+        _windows_said = True
+        print(WINDOWS_NOTE, file=sys.stderr)
 
 
 class TooOpen(OSError):
@@ -42,8 +64,13 @@ def open_private(path: Path) -> int:
 
 
 def hold_private(path: Path) -> None:
-    """Make `path` 0600, or show that it already gives group and other no access; `TooOpen` where it does."""
+    """Make `path` 0600, or show that it already gives group and other no access; `TooOpen` where it does. On
+    Windows, 0600 as far as it takes it (not read-only), and no judgment by the mode (`say_on_windows`)."""
     global _said
+    if _WINDOWS:
+        os.chmod(path, 0o600)
+        say_on_windows()
+        return
     try:
         os.chmod(path, 0o600)
     except OSError as e:

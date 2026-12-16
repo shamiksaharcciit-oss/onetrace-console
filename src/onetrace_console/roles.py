@@ -419,3 +419,16 @@ _GET_TEAM_RULES[r"^shortcuts$"] = DRAWS_NOTHING
 #: moves.
 _VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, re.compile(r"^followups\.html$"))
 _GET_TEAM_RULES[r"^followups\.html$"] = SCOPED_BY_RUN
+#: A run's memory-flags file (`memory_flags`), the Memory tab's download: data of the run's lineage, read as the tab is,
+#: scoped by run. At the file's end, as above.
+_VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, re.compile(r"^memory-flags/[0-9a-f]{64}\.json$"))
+_GET_TEAM_RULES[r"^memory-flags/[0-9a-f]{64}\.json$"] = SCOPED_BY_RUN
+#: Screen B (`screen_b`): one growth request, drawn as asked, and the answer posted from it. Both are a signed-in
+#: person's; the handler shows the page only to a person holding the workflow's growth-approver role, or an admin, and
+#: takes an answer only from that person. A growth workflow is the console's, not a team's: it reads no run. At the
+#: file's end, as above.
+_SCREEN_B = r"^growth/[a-z0-9][a-z0-9-]{0,63}/requests/[^/]+$"
+_VIEWER_GET_PATTERNS = (*_VIEWER_GET_PATTERNS, re.compile(_SCREEN_B))
+_GET_TEAM_RULES[_SCREEN_B] = DRAWS_NOTHING
+_POST_ROLES["/growth/answer"] = (VIEWER, VIEWER)
+_POST_TEAM_RULES["/growth/answer"] = DRAWS_NOTHING

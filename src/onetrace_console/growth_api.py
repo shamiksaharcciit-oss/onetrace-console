@@ -138,6 +138,14 @@ def registered_in_the_folder_only(*, store_root, coordination) -> str | None:
     )
 
 
+#: How the approvals extra is installed: oneloop-verify isn't on PyPI, so from the release's assets (its wheel and
+#: requirements-approvals.lock), downloaded into one folder, as the README says.
+APPROVALS_INSTALL = (
+    "download the release's assets (the oneloop-verify wheel and requirements-approvals.lock) into one folder, then "
+    "pip install --require-hashes --no-index --find-links <that folder> -r <that folder>/requirements-approvals.lock"
+)
+
+
 def registered_without_checker(*, store_root, coordination) -> str | None:
     """At start: one line where workflows are registered but the approvals extra is missing, naming how many and the
     fix; None otherwise."""
@@ -153,7 +161,7 @@ def registered_without_checker(*, store_root, coordination) -> str | None:
         return None
     return (
         f"growth approvals: {count} governed workflow{'s' if count != 1 else ''} registered, but the approvals extra "
-        "is not installed, so they stay shrink-only; fix: pip install onetrace-console[approvals]"
+        f"is not installed, so they stay shrink-only; fix: {APPROVALS_INSTALL}"
     )
 
 

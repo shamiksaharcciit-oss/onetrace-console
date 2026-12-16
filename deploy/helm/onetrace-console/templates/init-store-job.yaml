@@ -1,0 +1,47 @@
+{{- if .Values.initStore.enabled }}
+# The store's device key, written once before the first replica starts: `onetrace-console init-store /data`, with the
+# replicas' own image, user and store. A pre-install hook, so it runs before the Deployment exists and never again on
+# an upgrade. It refuses a store that already holds a key: installing onto such a store, set initStore.enabled to false.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-init-store
+  labels:
+    app.kubernetes.io/name: onetrace-console
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  annotations:
+    "helm.sh/hook": pre-install
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: onetrace-console
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      restartPolicy: Never
+      # No service account of the chart's: a pre-install hook runs before the chart's own objects exist, and the Job
+      # reaches nothing beyond its volume.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: init-store
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          command: ["python", "-m", "onetrace_console", "init-store", "/data"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.data.claimName }}
+{{- end }}

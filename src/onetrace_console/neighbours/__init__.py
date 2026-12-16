@@ -1,10 +1,12 @@
 """Neighbours by input: runs of one configuration whose kept inputs are near, and the nearness ladder.
 
-Installed with the console since 1.1.1 (`onetrace-console[neighbours]` stays, empty), on a local console only. Where its
+Installed with the console's `[neighbours]` extra (onnxruntime, tokenizers, numpy), on a local console only. Where its
 packages are missing the feature does not exist: no tab, no route, no word on any page (`installed`). On a public console it
 does not exist either, the extra installed or not (`exists`): no embedder, no route, no page names it.
-With the extra on a local console it is off until a person turns it on and confirms, on its setup
-page; the default embedder's files are fetched then, and only then (`embedder`).
+With the extra, a single-user console on this machine turns it on by itself at its first start on a store no one has
+chosen for, fetching the default embedder's files in the background (`serve._neighbours_by_default`); a console others
+reach, only when a person turns it on and confirms on its setup page. The embedder's files are fetched then, and only
+then (`embedder`).
 
 - **Grouping, exact, first** (`grouping`): a run's invariant signature is the digest of every step's
   configuration as the record states it. Neighbours are looked for only inside a group.

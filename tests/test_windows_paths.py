@@ -106,6 +106,8 @@ def test_the_neighbours_page_shows_the_python_as_given(monkeypatch, name):
 
 #: The console again, from where it was installed (`install_from`): from source here, so as PyPI names it.
 INSTALL = " -m pip install onetrace-console"
+#: The missing page's line (1.3): the console with its neighbours extra, as the page installs it.
+INSTALL_EXTRA = ' -m pip install "onetrace-console[neighbours]"'
 CMD, POWERSHELL = "In Command Prompt:", "In PowerShell:"
 
 
@@ -125,7 +127,7 @@ def test_on_windows_a_python_needing_no_quotes_is_one_line_with_no_labels(monkey
     monkeypatch.setattr(sys, "executable", PYTHONS["hosted"])
     assert pages.install_lines() == [("", PYTHONS["hosted"] + INSTALL)]
     page = pages.missing_page()
-    assert f"With that Python named: <code>{html.escape(PYTHONS['hosted'] + INSTALL)}</code>" in page
+    assert f"With that Python named: <code>{html.escape(PYTHONS['hosted'] + INSTALL_EXTRA)}</code>" in page
     assert CMD not in page and POWERSHELL not in page
 
 
@@ -137,7 +139,8 @@ def test_on_windows_a_quoted_python_is_a_line_for_each_shell_each_labelled(monke
     monkeypatch.setattr(sys, "executable", PYTHONS["space"])
     quoted = f'"{PYTHONS["space"]}"' + INSTALL
     assert pages.install_lines() == [(CMD, quoted), (POWERSHELL, "& " + quoted)]
-    assert _install_paragraphs(pages.missing_page()) == [f"{CMD} {quoted}", f"{POWERSHELL} & {quoted}"]
+    on_page = f'"{PYTHONS["space"]}"' + INSTALL_EXTRA
+    assert _install_paragraphs(pages.missing_page()) == [f"{CMD} {on_page}", f"{POWERSHELL} & {on_page}"]
 
 
 def test_elsewhere_the_install_line_is_quoted_for_a_posix_shell(monkeypatch):
@@ -171,8 +174,8 @@ def test_on_windows_a_python_powershell_takes_specially_gets_its_own_powershell_
     cmd_line = pages.install_line()
     assert pages.install_lines() == [(CMD, cmd_line), (POWERSHELL, f"& {_powershell_quoted(SPECIAL[char])}" + INSTALL)]
     assert _install_paragraphs(pages.missing_page()) == [
-        f"{CMD} {cmd_line}",
-        f"{POWERSHELL} & {_powershell_quoted(SPECIAL[char])}{INSTALL}",
+        f"{CMD} {cmd_line.removesuffix(INSTALL)}{INSTALL_EXTRA}",
+        f"{POWERSHELL} & {_powershell_quoted(SPECIAL[char])}{INSTALL_EXTRA}",
     ]
 
 

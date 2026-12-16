@@ -191,6 +191,40 @@ def _flags_key(found: dict) -> str:
     return f'<section class="flags-key" data-section="flags-key"><h2>{escape(FLAGS_HEAD)}</h2><ul class="plain">{items}</ul></section>'
 
 
+#: The download of each run's memory-flags file (`memory_flags`): written beside the pages, at the default hops.
+DOWNLOADS_HEAD = "Download the flags"
+DOWNLOADS_LINE = (
+    "For each run here, its memory-flags file (onetrace-console-memory-flags/1, JSON): the runs within {hops} hops "
+    "up and down that the console judged, and each flagged write with what the flag rests on. A run the file doesn't "
+    "list was not judged."
+)
+
+
+def runs_with_state(pipeline, index: dict) -> list[dict]:
+    """The pipeline's runs that read or wrote a store, in the index's order: the runs the tab offers a file for."""
+    keys = {r.key for r in pipeline.runs}
+    return [
+        r
+        for r in index.get("runs") or []
+        if r.get("key") in keys and any(s.get("state_reads") or s.get("state_writes") for s in r.get("steps") or [])
+    ]
+
+
+def _downloads(pipeline, index: dict) -> str:
+    from onetrace_console import memory_flags
+    from onetrace_console import memory_lineage as ml
+
+    items = "".join(
+        f'<li><a href="{escape(memory_flags.href(r["key"]), quote=True)}" download data-memory-flags="{escape(r["key"], quote=True)}">'
+        f'<span class="mono">{escape(str(r.get("run_id", "")))}</span></a></li>'
+        for r in runs_with_state(pipeline, index)
+    )
+    return (
+        f'<section data-section="memory-flags-download"><h2>{escape(DOWNLOADS_HEAD)}</h2>'
+        f'<p class="sub">{escape(DOWNLOADS_LINE.format(hops=ml.DEFAULT_HOPS))}</p><ul class="plain">{items}</ul></section>'
+    )
+
+
 def page_href(label: str) -> str:
     return f"pipeline-{label.lower()}-memory.html"
 
@@ -345,6 +379,8 @@ def render(pipeline, store, *, generated_at: str, unheld: set[str] | None = None
     )
     body = (
         head
+        #: The download first, above the tables: one file for each run here, whatever the tables show of it.
+        + _downloads(pipeline, index)
         + f'<section data-section="memory-keys"><h2>Each store and key</h2>{"".join(tables)}</section>'
         #: The flags key sits in the first key's side column; a pipeline with no key keeps it here.
         + ("" if tables else _flags_key(found))

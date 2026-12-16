@@ -1,0 +1,126 @@
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" .Values.image.digest) }}
+{{- fail "image.digest must be the image's sha256 digest: the chart names the image by digest alone" }}
+{{- end }}
+{{- if not .Values.data.claimName }}
+{{- fail "data.claimName must name the volume claim every replica shares as its store root (/data)" }}
+{{- end }}
+{{- if not .Values.tls.secretName }}
+{{- fail "tls.secretName must name the Secret holding the console's TLS certificate and key" }}
+{{- end }}
+{{- if not .Values.index.dsnSecret.name }}
+{{- fail "index.dsnSecret.name must name the Secret holding the index's connection string" }}
+{{- end }}
+{{- if and (gt (int .Values.replicaCount) 1) (not .Values.replicas.dsnSecret.name) }}
+{{- fail "replicas.dsnSecret.name must name the Secret holding the replicas' connection string where replicaCount is over 1" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app.kubernetes.io/name: onetrace-console
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  {{- if eq .Values.storage.backend "folder" }}
+  # One console on a folder store: the old console stops before the new one starts, so two never hold the store root.
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: onetrace-console
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: onetrace-console
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: console
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ONETRACE_CONSOLE_HOST
+              value: "0.0.0.0"
+            - name: ONETRACE_CONSOLE_SIGN_IN__TLS_CERT_PATH
+              value: /etc/onetrace-console/tls/tls.crt
+            - name: ONETRACE_CONSOLE_SIGN_IN__TLS_KEY_PATH
+              value: /etc/onetrace-console/tls/tls.key
+            {{- range $key, $value := .Values.storage }}
+            - name: ONETRACE_CONSOLE_STORAGE__{{ $key | upper }}
+              value: {{ $value | toString | quote }}
+            {{- end }}
+            - name: ONETRACE_CONSOLE_INDEX__DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.index.dsnSecret.name }}
+                  key: {{ .Values.index.dsnSecret.key }}
+            {{- if .Values.replicas.dsnSecret.name }}
+            - name: ONETRACE_CONSOLE_REPLICAS__DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.replicas.dsnSecret.name }}
+                  key: {{ .Values.replicas.dsnSecret.key }}
+            {{- end }}
+            {{- if .Values.tlsProxy.trusted }}
+            - name: ONETRACE_CONSOLE_TLS_PROXY__TRUSTED
+              value: {{ .Values.tlsProxy.trusted | toJson | quote }}
+            {{- end }}
+            {{- range $path, $value := .Values.settings }}
+            - name: ONETRACE_CONSOLE_{{ $path | upper | replace "." "__" }}
+              value: {{ if kindIs "string" $value }}{{ $value | quote }}{{ else }}{{ $value | toJson | quote }}{{ end }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+              scheme: HTTPS
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+              scheme: HTTPS
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            - name: tls
+              mountPath: /etc/onetrace-console/tls
+              readOnly: true
+            {{- if .Values.auditHeads.claimName }}
+            - name: audit-heads
+              mountPath: /audit-heads
+            {{- end }}
+          resources: {{ toJson .Values.resources }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.data.claimName }}
+        - name: tmp
+          emptyDir: {}
+        - name: tls
+          secret:
+            secretName: {{ .Values.tls.secretName }}
+        {{- if .Values.auditHeads.claimName }}
+        - name: audit-heads
+          persistentVolumeClaim:
+            claimName: {{ .Values.auditHeads.claimName }}
+        {{- end }}

@@ -9,8 +9,9 @@ fetching", and starts nothing.
 
 A console that stops mid-fetch keeps the files already checked (`embedder.fetch` writes each file
 atomically, after its sha256 matched); the next confirm checks each file by its sha256 again and fetches
-only what is missing or does not match. Nothing here is kept on disk: a restart forgets a fetch, and the
-page reads as off until the person confirms again.
+only what is missing or does not match. Nothing here is kept on disk: a restart forgets a fetch. Where no one
+has chosen for the store, the console's own turning on starts again at each start (`serve._neighbours_by_default`);
+where a person's fetch was cut off, the page reads as off until they confirm again.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ class Fetch:
     checked: int = 0
     running: bool = True
     refused: str = ""  # the refusal, naming the file, once it failed
+    by_default: bool = False  # the console's own turning on (`serve._neighbours_by_default`), which an Off stops
     thread: threading.Thread | None = field(default=None, repr=False)
 
 
@@ -66,13 +68,14 @@ class AlreadyFetching(Exception):
     """A fetch for this store is running; nothing new was started."""
 
 
-def start(store, chosen: dict, *, who: str, confirmed: str, after=None, get=None) -> Fetch:
+def start(store, chosen: dict, *, who: str, confirmed: str, after=None, get=None, by_default: bool = False) -> Fetch:
     """Start turning neighbours on with the local model `chosen` in a background thread: the files
     fetched and checked (`embedder.fetch`, reporting each checked file), then the setting written
     (`settings.turn_on`, which checks them again), then `after()` (the server's refresh of the pages).
 
     The confirmation is checked here, before anything starts, so a wrong one refuses at once with
-    nothing fetched. `AlreadyFetching` where one runs for this store."""
+    nothing fetched. `AlreadyFetching` where one runs for this store. `by_default`: the console's own turning on,
+    which writes the setting only where no one chose meanwhile (`settings.turn_on`'s `unless_chosen`)."""
     from onetrace_console.neighbours import embedder, settings
 
     if confirmed != settings.confirmation(chosen):
@@ -83,7 +86,7 @@ def start(store, chosen: dict, *, who: str, confirmed: str, after=None, get=None
         got = _FETCHES.get(key)
         if got is not None and got.running:
             raise AlreadyFetching(got.model)
-        state = Fetch(model=model.name, total=len(model.files))
+        state = Fetch(model=model.name, total=len(model.files), by_default=by_default)
         _FETCHES[key] = state
     extra = {"get": get} if get else {}
 
@@ -97,7 +100,7 @@ def start(store, chosen: dict, *, who: str, confirmed: str, after=None, get=None
 
         try:
             embedder.fetch(embedder.models_root(store), model, progress=progress, **extra)
-            settings.turn_on(store, chosen, who=who, confirmed=confirmed, **extra)
+            settings.turn_on(store, chosen, who=who, confirmed=confirmed, unless_chosen=by_default, **extra)
         except embedder.Refused as e:
             with _LOCK:
                 state.refused, state.running = str(e), False

@@ -1,8 +1,10 @@
 """The embedder: a local ONNX model run in-process (the default), or an OpenAI-compatible endpoint of the
 user's own. No hosted provider is offered or named.
 
-**The local model.** Its files are fetched by GET at the pinned revision with no token, only when a
-person turns neighbours on and confirms (`fetch`), into the store's `neighbours/models/` folder. Every
+**The local model.** Its files are fetched by GET at the pinned revision with no token, only when neighbours are
+turned on with it (by a single-user console on this machine at its first start, or when a person confirms; `fetch`),
+into the store's `neighbours/models/` folder. huggingface.co may redirect a file to its own file host, which the GET
+follows; each read waits up to 120 seconds for data, and the whole download has no limit. Every
 file is checked by its sha256 before every use (`check`): a mismatch, or a file missing, refuses, naming
 the file. The maximum length is the model's own sentence-transformers configuration
 (`sentence_bert_config.json`, at the same revision), never a number written here, and the pooling its

@@ -1,6 +1,67 @@
 # Changelog
 
-## [1.2.0]
+## [Unreleased]
+
+### Added
+
+- A Deploy to Azure button (`deploy/azure-button`): one console in your subscription from the release's own template, with the network, the private DNS zone, the Key Vault and the registry made for it, the connection strings written before the console's first revision, and a first check that stops before anything is made where the region doesn't offer PostgreSQL Flexible's Burstable B1ms. The release's images are copied into your registry by digest, or built there from the release's source, and each is checked against the release's fingerprint (the sha256 of its layers' ids); a mismatch stops the deployment before the console is made. `main.bicep`'s `publicUrl` may now be left empty for the app's own address.
+- Screen B: a growth request answered on a page. A person holding a workflow's growth-approver role opens `/growth/<workflow>/requests/<request id>` and approves or declines it there. The page is drawn from one presentation packet (`onetrace-console-presentation/1`), and the answer is bound to it: an answer from a page drawn before the request changed is refused, and nothing is decided. The console keeps the packet, and by default the exact HTML it sent (`growth.keep_presented_html`), and later an image of that HTML made apart from the answer. Every record says what was sent to the person's session, never that it was seen or read.
+- Growth API 0.2: the status of a request answered on screen B carries `presented`, and an answer event may carry it as `payload.presented`, which must equal the console's record (step 3b). 0.1.3 clients are unaffected.
+- A run's memory flags as a file (`onetrace-console-memory-flags/1`): `onetrace-console memory flags <run> --hops N --json` for its lineage up to 4 hops, and each pipeline's Memory tab offers each of its runs' file at 2 hops. The file lists the runs the console judged and each flagged write with what its flag rests on; it holds no stored value and no plain key.
+- The deploy files are in the public repository: the Terraform for Azure and AWS, the Bicep, the Helm chart, the service image's Dockerfile and its check, and the database role job, each cloud's runbook in its README. Each file the README, these notes or PyPI's page links to is in the repository at that path, and a test holds it so.
+- `neighbours.by_default` (true by default): set false, a single-user console on this machine never turns neighbours by input on by itself, from its store's first start, so the default model is never fetched; it can still be turned on at `/neighbours/setup`. In the configuration file, or `ONETRACE_CONSOLE_NEIGHBOURS__BY_DEFAULT=false`.
+
+### Changed
+
+- A setting that is a path, a name or null (`trust_file`, `recipients_file`, `tsa_cert`, `compare_cache`, `compare_client_header`, `folder_team`, `audit.head_location`) takes an `ONETRACE_CONSOLE_` variable's value as written: `ONETRACE_CONSOLE_TRUST_FILE=/data/trust.json`. Before, these were read as JSON alone and a bare path was refused at start. A quoted JSON string and `null` are still read as before.
+- The Azure templates (Terraform and Bicep) trust Container Apps' ingress alone as the console's TLS proxy, from a new input (`tls_proxy_trusted`, `tlsProxyTrusted`) whose default is the range the ingress was observed reaching the app from, `100.100.0.0/17`; they no longer trust the environment's subnet. A workload in that subnet is a client: trusted by its address, it could write a forged `X-Forwarded-For` and be counted by the sign-in limit, and named in the request log, as an address of its choosing. It is now counted and logged by its own address.
+- Neighbours by input's embedder (onnxruntime, tokenizers, numpy) is in the [neighbours] extra again, so the console installs on every platform; the install line includes the extra.
+
+### Fixed
+
+- On Windows, a regression in 1.2.0: every key write was refused ("the file system makes it 0666, readable by other users"), because Windows reports a file's mode as 0666 or 0444 whatever its access list says; `init-store` exited 1, no device key was made, and signed decisions were refused. On Windows a key's privacy is no longer judged by its mode: the key is written, and the console says once, at start, that its privacy rests on the permissions of the folder the store is in. Elsewhere nothing changes: a key file others could read is refused, on an SMB share too.
+- Neighbours by input turns itself on only on a single-user console on this machine: one listening on a loopback address with sign-in off and no trusted proxy. A console with sign-in on, or behind a trusted proxy, never fetches the model or embeds by itself, whatever its listen address.
+- `export-static` never starts neighbours by input's model fetch.
+- While the console's own fetch of the default model runs, the setup page offers Turn off, and an Off then wins: when the fetch ends, nothing turns neighbours on.
+- Explain's install hint names the range the console depends on, `onetrace-explain[keyring]>=0.3.4,<0.4`.
+- The neighbours docs say that huggingface.co may redirect a model file to its own file host, so a firewall allows both, and that each read, not the whole download, has a 120-second limit.
+- Check again's "Now:" line says the run's state as its chip does: a partly checked run reads "Partly checked" there, never "Records agree".
+- With an index, the Runs page's "Records agree" chip and its `agree:` search read each run's state from its record, so a run checked again is shown and found by its new state.
+- A run with no reading of its own check kept reads its manifest's and receipts' format labels before "Records agree": one labelled newer than the check reads is partly checked.
+- A run checked again when the console starts, because its trust file, time-stamp authority or recipients file changed, keeps the check it held among its earlier checks, as Check again does.
+- Two presses of Check again at once each keep the check they replaced: the run's earlier checks are read and written under its lock, across replicas too.
+- The Helm chart replaces a folder store's single console with `strategy: Recreate`, so two consoles never hold one store root during an upgrade.
+- A growth workflow's lock not had in time is answered 503 `store_unavailable`, its reason naming the workflow's lock; `admin growth decide` says the same reason.
+- `admin growth decide … yes --note` is refused: a note goes only with no, as the reason a request is declined.
+- Registering a growth workflow writes its token before its inputs, so a registration cut between the two leaves no workflow without a token; registering again issues one.
+- A growth request's record is named by its id as lower-case hex, so two ids differing only in case, or one holding a colon, are kept apart on Windows and macOS. A 1.2 store's records are still read.
+- `admin growth approvers add` for a sign-in no one has used yet says so, so a mistyped name shows; the role is granted as before.
+- The Azure guide's Azure Files commands signed in with Entra ID carry `--enable-file-backup-request-intent`, and the guide names the role they need (Storage File Data Privileged Contributor).
+- Every connection string the Azure deploy gives, in the Terraform's and the Bicep's input descriptions, the guide and the Deploy to Azure button, carries `sslrootcert=system`: without it libpq looks for `~/.postgresql/root.crt` and refuses.
+- The Azure guide says how to rotate the storage accounts' key: the shares are mounted with key1, so a rotation renews key1 and applies the deployment again.
+- The intake note (`docs/intake.md`) cites code by ranges, each a whole statement, and a test holds each range to one. Three of its citations, for `token create`, the token printed once and `token revoke`, had pointed at the wrong lines since 1.2.0; they are corrected.
+
+### Corrections to 1.2.0's notes
+
+- Run 1d's "no secret in Terraform's state" meant no console secret there: the state holds the store's storage account keys (the Azure Files key), as the Azure guide says under "The state". Keep the state where only those who deploy can read it.
+
+### Known issues in 1.2.0
+
+- **Known issue in 1.2.0:** a growth request can be answered only from the command line, `onetrace-console admin growth decide --as`, with `growth.cli_decide` on; where it is off, the refusal's "answer on the console's page" names a page 1.2.0 doesn't have. 1.3 adds the page, screen B.
+- **Known issue in 1.2.0:** on Windows, `onetrace-console init-store` exits 1 and no key is ever written ("the file system makes it 0666, readable by other users"), so a console with sign-in can't start there and signed decisions are refused.
+- **Known issue in 1.2.0:** a console listening on a loopback address with sign-in on, or behind a trusted proxy, turns neighbours by input on by itself at its first start and fetches the default model. Set `ONETRACE_NEIGHBOURS_BY_DEFAULT=0`, or turn it off at `/neighbours/setup`.
+- **Known issue in 1.2.0:** `export-static` can start neighbours by input's model fetch where `ONETRACE_NEIGHBOURS_BY_DEFAULT` isn't 0.
+- **Known issue in 1.2.0:** while the console fetches the default model, the setup page offers no Turn off, and a Turn off sent then is overwritten when the fetch ends. Turn it off again once the fetch has ended.
+- **Known issue in 1.2.0:** a partly checked run checked again reads "Now: Records agree" in its checks section; its chip says "Partly checked", and the chip is right.
+- **Known issue in 1.2.0:** with an index, a run checked again keeps its earlier "Records agree" state on the Runs page and in `agree:` searches until the index is built again (`onetrace-console index rebuild`).
+- **Known issue in 1.2.0:** two presses of Check again on one run at the same moment can keep only one of the checks they replaced.
+- **Known issue in 1.2.0:** the Helm chart upgrades a folder store's single console by a rolling update, so for a moment two consoles hold the store root; scale to 0 before an upgrade.
+- **Known issue in 1.2.0:** a growth workflow's lock not had in time is answered 500, and `admin growth decide` names the audit log's lock instead of the workflow's.
+- **Known issue in 1.2.0:** `admin growth decide … yes --note` approves and drops the note without saying so; a note goes only with a decline.
+- **Known issue in 1.2.0: `pip install onetrace-console==1.2.0` fails on some platforms.** On Intel macOS, on Alpine and other musl Linux, and on Linux older than glibc 2.28 (Amazon Linux 2, RHEL/CentOS 7), its neighbours dependency onnxruntime 1.31.0 ships no build, so the install stops. Use 1.1.0 there until 1.3. Fixed in 1.3.
+- 1.2.0's sdist and public repository include a test, test_pg_code_guard.py, that can't be collected there, because the private tool it reads isn't shipped; pytest stops at collection. The installed console is not affected. Fixed in 1.3.
+
+## [1.2.0] - 2026-12-14
 
 ### Console 1.2 at a glance
 

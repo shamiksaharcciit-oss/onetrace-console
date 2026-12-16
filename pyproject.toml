@@ -29,16 +29,16 @@ dependencies = [
     "onetrace-verify[crypto]>=0.11,<0.12", # the verifier, with what it needs to check signatures, the same
     "pyjwt[crypto]==2.15.1",           # the ID token's checks, for sign-in through Microsoft Entra ID
     "onetrace-explain[keyring]>=0.3.4,<0.4", # Explain's command, and the keychain its Set up page keeps a key in
-    # Neighbours by input's in-process embedder, with no torch: installed with the console, on by default on 127.0.0.1.
-    "onnxruntime==1.31.0",
-    "tokenizers==0.23.3",
-    "numpy==2.5.4",
 ]
 
 # The neighbours extra, `onetrace-console[neighbours]`: empty, kept so that install lines naming it still work. Its
 # packages are the console's own since 1.1.1, pinned with every hash in requirements.lock.
 [project.optional-dependencies]
-neighbours = []
+#: Neighbours by input's in-process embedder, with no torch: on by default on 127.0.0.1 where it is installed. An extra,
+#: so a plain install works on every platform the README lists: onnxruntime has no build for Intel macOS, musl Linux or
+#: glibc older than 2.28. requirements.lock still pins it with the console's own pins (the tested install, the service
+#: image's); requirements-neighbours.lock pins the extra alone, every distribution by its sha256.
+neighbours = ["onnxruntime==1.31.0", "tokenizers==0.23.3", "numpy==2.5.4"]
 #: Trace forwarding in protobuf (console 0.9): OTLP's own messages, in the range tested at both ends.
 otlp = ["opentelemetry-proto>=1.39,<1.46"]
 #: The store in S3 (`storage_s3`): boto3, pinned with every hash in requirements-s3.lock.

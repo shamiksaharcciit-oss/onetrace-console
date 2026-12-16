@@ -175,17 +175,11 @@ KEYS_HERE: contextvars.ContextVar[bool] = contextvars.ContextVar("explain_keys_h
 
 
 def local_listener(host: str) -> bool:
-    """Whether a console listening at `host` is reached on this machine only: 127.0.0.1 (any loopback address) or
-    localhost."""
-    import ipaddress
+    """Whether a console listening at `host` is reached on this machine only: the console's one rule
+    (`local_host.this_machine`)."""
+    from onetrace_console.local_host import this_machine
 
-    if host.strip().lower() == "localhost":
-        return True
-    try:
-        ip = ipaddress.ip_address(host.strip("[]"))
-    except ValueError:
-        return False
-    return (getattr(ip, "ipv4_mapped", None) or ip).is_loopback
+    return this_machine(host)
 
 
 def refused_here(form: dict) -> str | None:

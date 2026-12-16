@@ -47,7 +47,6 @@ from __future__ import annotations
 
 import base64
 import http.client
-import ipaddress
 import json
 import os
 import re
@@ -197,13 +196,10 @@ class Destination:
 
 
 def loopback(host: str) -> bool:
-    """`localhost`, or an address of this machine's loopback."""
-    if host.lower() == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host.strip("[]")).is_loopback
-    except ValueError:
-        return False
+    """`localhost`, or an address of this machine's loopback: the console's one rule (`local_host.this_machine`)."""
+    from onetrace_console.local_host import this_machine
+
+    return this_machine(host)
 
 
 def endpoint_problem(endpoint) -> str | None:

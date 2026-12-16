@@ -157,7 +157,7 @@ def _absent(monkeypatch):
 # ------------------------------------------------------------------------------ 2. the extra
 
 
-def test_the_base_install_holds_the_embedder_and_the_extra_is_an_empty_alias():
+def test_the_embedder_is_the_neighbours_extra_and_the_base_install_holds_none_of_it():
     import tomllib
 
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -168,14 +168,10 @@ def test_the_base_install_holds_the_embedder_and_the_extra_is_an_empty_alias():
         "pyjwt[crypto]==2.15.1",
         #: Explain's command with its keyring extra (1.2): the base's own, not the extra's.
         "onetrace-explain[keyring]>=0.3.4,<0.4",
-        #: Neighbours by input's in-process embedder, installed with the console since 1.2.
-        "onnxruntime==1.31.0",
-        "tokenizers==0.23.3",
-        "numpy==2.5.4",
     ]
     assert project["optional-dependencies"] == {
-        #: Kept, empty, so that install lines naming it still work.
-        "neighbours": [],
+        #: Neighbours by input's in-process embedder (1.3): an extra again, so the console installs on every platform.
+        "neighbours": ["onnxruntime==1.31.0", "tokenizers==0.23.3", "numpy==2.5.4"],
         #: Trace forwarding's protobuf, an extra of its own (`forwarding`).
         "otlp": ["opentelemetry-proto>=1.39,<1.46"],
         #: The store's backends and the Postgres index, each an extra of its own (`storage_s3`, `storage_azure`,

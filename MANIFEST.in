@@ -1,3 +1,6 @@
+# The sdist is the tree it is built from, whole: a release builds it from the public export (docs/releasing.md, step 5),
+# so it holds the public repository's files and nothing else (tests/test_sdist_from_export.py holds both ways).
+graft .
 # The build backend pyproject.toml names, so a wheel builds from the sdist by it.
 include tools/build_backend/reproducible_sdist.py
 # The modules the sdist's test files import (setuptools takes tests/test*.py alone): tests/test_sdist_tests_import.py
@@ -15,3 +18,5 @@ include tests/rule_rows.py
 include tests/storage_conformance.py
 include tests/whole_list.py
 include tests/token_level_runs.py
+# setuptools takes every tests/test*.py; this one reads the private index check's tool, which is not exported.
+exclude tests/test_pg_code_guard.py

@@ -611,6 +611,7 @@ NEW_KEYS = [
 
 def leads(changelog: str, release: str = RELEASE) -> list[str]:
     """The bold leads of a release's CHANGELOG entries, in order."""
+    assert f"## [{release}]" in changelog, f"the CHANGELOG has no ## [{release}] heading"
     start = changelog.index(f"## [{release}]")
     end = changelog.find("\n## [", start + 1)
     section = changelog[start : end if end != -1 else None]

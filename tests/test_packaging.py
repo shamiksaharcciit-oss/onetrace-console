@@ -475,15 +475,27 @@ def test_a_plain_pip_install_compares_with_the_same_report_as_the_pinned_install
     SDK's wheels alone, no other index and no install report; deliver two runs and compare them there. The comparison answers, and its
     report is the pinned install's, byte for byte."""
     _wheels()
-    #: Built from a copy of the tracked files, so the build writes nothing into the repository.
+    #: Built as a release builds it, from the public export (docs/releasing.md, step 5): written by the export tool where
+    #: this tree has it; a public tree is the export itself, its tracked files copied. Nothing is written into the
+    #: repository either way.
     tree = tmp_path / "tree"
-    tracked = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True
-    ).stdout.split("\0")
-    for rel in filter(None, tracked):
-        if (REPO / rel).is_file():
-            (tree / rel).parent.mkdir(parents=True, exist_ok=True)
-            (tree / rel).write_bytes((REPO / rel).read_bytes())
+    from tests.export_tree import is_public_export
+
+    if not is_public_export():
+        subprocess.run(
+            [sys.executable, "-B", str(REPO / "tools" / "export_public.py"), "--dest", str(tree)],
+            cwd=REPO,
+            capture_output=True,
+            check=True,
+        )
+    else:
+        tracked = subprocess.run(
+            ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True
+        ).stdout.split("\0")
+        for rel in filter(None, tracked):
+            if (REPO / rel).is_file():
+                (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+                (tree / rel).write_bytes((REPO / rel).read_bytes())
     dist = tmp_path / "dist"
     clean = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     #: One process for each: run in the same process after build_wheel, setuptools writes the

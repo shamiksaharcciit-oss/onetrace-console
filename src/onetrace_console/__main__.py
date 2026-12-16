@@ -121,6 +121,11 @@ onetrace-console {version}
                                set: build the index from every record in the store, or
                                print each difference between it and the store (exit 1
                                on any).
+  onetrace-console memory flags <run> --hops N --json
+                               the memory-flags file (onetrace-console-memory-flags/1)
+                               for the run's lineage, up and down to N hops (1 to 4),
+                               on standard output: the runs judged and each flagged
+                               write, with what the flag rests on.
   onetrace-console export-static --runs <key> [<key> ...] --out <new folder>
                                [--fence-terms <file>]
                                the pages the local console serves for those stored runs,
@@ -173,6 +178,8 @@ def main(argv: list[str] | None = None) -> int:
         return _export_static(argv[1:])
     if argv[:1] == ["index"]:
         return _index(argv[1:])
+    if argv[:2] == ["memory", "flags"]:
+        return _memory_flags(argv[2:])
     if argv and argv[0] == "demo":
         from onetrace_console.folder_load import main as load_main
 
@@ -397,6 +404,49 @@ def _index(argv: list[str]) -> int:
         print(f"refusing: {e}", file=sys.stderr)
         return 2
     return index_cli.main(argv, config.store_root)
+
+
+MEMORY_FLAGS_USAGE = "usage: onetrace-console memory flags RUN --hops N --json"
+
+
+def _memory_flags(argv: list[str]) -> int:
+    """`memory flags RUN --hops N --json`: the memory-flags file (`onetrace-console-memory-flags/1`) for RUN's lineage,
+    upstream and downstream to N hops (1 to 4), on standard output, from the store and index the configuration names."""
+    from onetrace_console import memory_flags, memory_lineage, run_index
+
+    if len(argv) != 4 or argv[1] != "--hops" or argv[3] != "--json" or not argv[2].isdigit():
+        print(MEMORY_FLAGS_USAGE, file=sys.stderr)
+        return 2
+    hops = int(argv[2])
+    if hops not in memory_lineage.HOPS:
+        print(f"refusing: --hops is one of {list(memory_lineage.HOPS)}, not {hops}", file=sys.stderr)
+        return 2
+    config = _config_or_none()
+    if config is None:
+        return 2
+    from pathlib import Path
+
+    from onetrace_console import index_source
+    from onetrace_console.serve import _public_store
+
+    index_source.use(config)
+    #: Read as a public console reads it: nothing made or written, the store where the configuration keeps it.
+    store, _log = _public_store(Path(config.store_root), config)
+    index = index_source.read(Path(config.store_root), None, store=store)
+    if index is None:
+        print(
+            "refusing: the store has no run index yet; start the console once, or run `onetrace-console index rebuild`",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        run = run_index.find_run(index, argv[0])
+    except run_index.QueryError as e:
+        print(f"refusing: {e}", file=sys.stderr)
+        return 2
+    doc = memory_flags.export(store, index, run["key"], hops)
+    sys.stdout.write(memory_flags.text(doc))
+    return 0
 
 
 def _config_or_none(*, writes: bool = False):
@@ -693,13 +743,20 @@ def _admin_growth_approvers(argv: list[str]) -> int:
             for principal, granted in _grants(on, argv[1], copy.approvers()):
                 print(f"{principal}  {granted}")
             return 0
-        person = mapping(root, on, coordination).of(argv[2])
+        names = mapping(root, on, coordination)
+        unknown = argv[0] == "add" and not names.known(argv[2])
+        person = names.of(argv[2])
         changed = copy.set_approver(person, holds=argv[0] == "add", actor=CLI, detail=_from_command_line())
     except (GrowthError, AuditRefused, ValueError) as e:
         print(f"refusing: {e}", file=sys.stderr)
         return 1
     what = "holds" if argv[0] == "add" else "no longer holds"
     print(f"{argv[1]}: {person} {what} the growth-approver role{'' if changed else ' (unchanged)'}")
+    if unknown:
+        #: A sign-in no one has used yet: granted ahead, as intended, but said, so a mistyped name shows.
+        print(
+            f"note: no one has signed in as {argv[2]} yet: the role holds once someone signs in with exactly that name"
+        )
     return 0
 
 
@@ -745,6 +802,14 @@ def _admin_growth_decide(argv: list[str]) -> int:
     if len(argv) != 5 or argv[2] != "--as" or argv[4] not in ("yes", "no"):
         print(GROWTH_USAGE, file=sys.stderr)
         return 2
+    if note and argv[4] == "yes":
+        #: A note is a decline's reason: refused with yes, before anything is read, so nothing is decided.
+        print(
+            "refusing: a note goes only with no, as the reason a request is declined; nothing was decided\n"
+            "fix: answer yes without --note, or no with it",
+            file=sys.stderr,
+        )
+        return 2
     workflow, request_id, sign_in, answer = argv[0], argv[1], argv[3], argv[4] == "yes"
     got = _growth_setup()
     if isinstance(got, int):
@@ -754,7 +819,7 @@ def _admin_growth_decide(argv: list[str]) -> int:
         print(
             "refusing: growth.cli_decide is off, so no answer is given from the command line\n"
             "fix: set growth.cli_decide to true (while it is on, anyone who can run admin commands can answer for a"
-            " person), or answer on the console's page",
+            f" person), or answer on the console's page for it, /growth/{workflow}/requests/{request_id} (screen B)",
             file=sys.stderr,
         )
         return 1
@@ -904,8 +969,9 @@ def _init_store(argv: list[str]) -> int:
     if not store.is_dir():
         print(f"refusing: {store} is not a folder; init-store writes into an existing store folder", file=sys.stderr)
         return 1
-    from onetrace_console.private_files import TooOpen
+    from onetrace_console.private_files import TooOpen, say_on_windows
 
+    say_on_windows()
     accounts = store / ACCOUNTS_DIRNAME
     try:
         made = create_key(accounts)

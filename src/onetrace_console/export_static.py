@@ -464,7 +464,8 @@ def export(source: Path, keys: list[str], out: Path) -> dict[str, str]:
         with no_presses():
             #: The stored checks as they are: the source console's own, with its trust file (never checked again here,
             #: with none, which read every signed run as signed by a key not trusted).
-            _render_startup_pages(store, work, _local_config(Config()), recheck=False)
+            #: And no fetch: neighbours by input's default never starts for a copy (`fetch=False`).
+            _render_startup_pages(store, work, _local_config(Config()), recheck=False, fetch=False)
         #: One reading for every page's fill: the sidebar's counts are derived once (`frame.counts`), not per page.
         with store.reading():
             files: dict[str, bytes] = {}
@@ -474,6 +475,12 @@ def export(source: Path, keys: list[str], out: Path) -> dict[str, str]:
                 if not path.is_file():
                     continue
                 rel = path.relative_to(pages).as_posix()
+                from onetrace_console import memory_flags
+
+                if rel.startswith(memory_flags.FOLDER + "/") and rel.endswith(".json"):
+                    #: A run's memory-flags file, the Memory tab's download: data, not a page, copied as drawn.
+                    files[rel] = path.read_bytes()
+                    continue
                 #: Local mode serves every rendered page (`do_GET`, with no role enforced), so each
                 #: is exported as served.
                 #: With the export's own store, so the sidebar's counts are its runs' (`frame.counts`), as served.

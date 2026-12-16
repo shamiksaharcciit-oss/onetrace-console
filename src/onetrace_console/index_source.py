@@ -107,8 +107,10 @@ def framed(body: str, index: dict | None) -> str:
 def held(doc: dict, store, team: str | None) -> dict:
     """`doc` with only the runs `store` holds, under `team` where it is given, and the comparisons between those: a
     stale or edited row is not drawn as a run. The index gives the listing, its order and what it is searched by; each
-    run's verdict is read from its record (`run_index.record_verdict`), never from the row."""
-    from onetrace_console import run_index
+    run's verdict is read from its record (`run_index.record_verdict`), never from the row, and so is its "Records
+    agree" state (`records.state`), which a check since the row was written may have changed: the Runs chip and the
+    `agree:` term read it."""
+    from onetrace_console import records, run_index
 
     shown = []
     for entry in doc.get("runs") or []:
@@ -118,7 +120,15 @@ def held(doc: dict, store, team: str | None) -> dict:
             listed = entry.get(run_index.LIST) if isinstance(entry.get(run_index.LIST), dict) else {}
             verdict, _rows = run_index._check(run, store)
             shown.append(
-                {**entry, "verdict": verdict, run_index.LIST: {**listed, **run_index.record_verdict(run, store)}}
+                {
+                    **entry,
+                    "verdict": verdict,
+                    run_index.LIST: {
+                        **listed,
+                        **run_index.record_verdict(run, store),
+                        "records-agree": records.state(run, store),
+                    },
+                }
             )
     keys = {e["key"] for e in shown}
     comparisons = [c for c in doc.get("comparisons") or [] if c.get("a") in keys and c.get("b") in keys]

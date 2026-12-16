@@ -145,6 +145,11 @@ class Pseudonyms:
                 raise
             return principal
 
+    def known(self, sign_in: str) -> bool:
+        """Whether `sign_in` has a pseudonym already (someone has signed in with it, or one was given for it), without
+        giving one."""
+        return self._mine(sign_in) is not None
+
     def find(self, sign_in: str, *, viewer: str) -> str | None:
         """An admin's lookup of a person's pseudonym by their sign-in id, as an erasure asks: one audited read naming
         the pseudonym found; None, and nothing audited, where the person has none."""
@@ -359,6 +364,11 @@ class PgPseudonyms:
 
     def _mine(self, sign_in: str) -> str | None:
         return next((k for k, row in self._rows().items() if row["sign_in"] == sign_in), None)
+
+    def known(self, sign_in: str) -> bool:
+        """Whether `sign_in` has a pseudonym already (someone has signed in with it, or one was given for it), without
+        giving one."""
+        return self._mine(sign_in) is not None
 
     def find(self, sign_in: str, *, viewer: str) -> str | None:
         found = self._mine(sign_in)

@@ -106,8 +106,29 @@ def state(run: StoredRun, store: Store) -> str:
     from onetrace_console.home import artifacts_required, outputs_required_exit
 
     if artifacts_required(run, store):
-        return YES
+        #: As the run's own page reads it (`viewer.model`): a label newer than the check reads first, never a yes.
+        return PARTLY_CHECKED if _newer_labelled(run, store) else YES
     return NO if outputs_required_exit(run, store) not in (None, "0") else NOT_CHECKED
+
+
+def _newer_labelled(run: StoredRun, store: Store) -> bool:
+    """Whether the run's manifest or a receipt is labelled newer than this console's verifier checks
+    (`viewer.record.newer_than_checked`), read from the stored files: the fallback's reading where no reading of the
+    run's own check is kept."""
+    from onetrace_console.bounded_json import load_json_bounded
+    from onetrace_console.store import StoreError
+    from onetrace_console.viewer.record import newer_than_checked
+
+    for path, key in run.listing:
+        if not (path == "MANIFEST.json" or (path.startswith("receipts/") and path.endswith(".json"))):
+            continue
+        try:
+            doc = load_json_bounded(store.get(key).decode("utf-8"), path)
+        except (StoreError, ValueError, UnicodeDecodeError, RecursionError):
+            continue
+        if isinstance(doc, dict) and newer_than_checked(doc.get("format")):
+            return True
+    return False
 
 
 def why(run: StoredRun, store: Store) -> str:
