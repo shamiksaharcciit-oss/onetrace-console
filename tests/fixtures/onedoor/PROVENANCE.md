@@ -4,8 +4,8 @@ run onedoor (per the order's own words).
 
 **Superseded once, honestly: this replaces the first version of this fixture**, which was
 built against onedoor's fallback pin `164ba2e` because onedoor's change was not yet accepted.
-onedoor's `main` and `wo-d4` were then pushed at `947666e`, verified
-independently here via `git ls-remote origin main` against the real public remote (not a
+onedoor's `main` and `wo-d4` were then pushed at `947666e`, checked
+here via `git ls-remote origin main` against the real public remote (not a
 local clone) before rebuilding anything below.
 
 ## What was run

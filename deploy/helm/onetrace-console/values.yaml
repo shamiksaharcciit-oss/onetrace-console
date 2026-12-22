@@ -1,0 +1,77 @@
+# The console's replicas, serving one address and sharing one store (section 3 of docs/design/service.md).
+replicaCount: 2
+
+image:
+  # The image's repository, and its digest: the chart names the image by digest alone, never by tag.
+  repository: ""
+  digest: ""
+
+# Where the store is kept (the console's `storage` setting): s3 or azure for replicas, which share it.
+storage:
+  backend: s3
+  prefix: console/
+  bucket: ""
+  region: ""
+  endpoint: ""
+  account_url: ""
+  container: ""
+
+# The index's and the replicas' databases: each a Secret holding the connection string, by the Secret's name and key.
+# The chart never holds a value.
+index:
+  dsnSecret:
+    name: ""
+    key: dsn
+replicas:
+  dsnSecret:
+    name: ""
+    key: dsn
+
+# Any further setting of the console, by its path (the configuration file's keys, nested keys joined by "."), each
+# given to the console as its variable, ONETRACE_CONSOLE_ then the path in capitals with "." as "__". A setting that is
+# a path, a name or null takes its text as written (from console 1.3), or a quoted JSON string, the quotes inside the
+# YAML string, as below: the form every console reads. The audit log's heads, for one, on the second volume below
+# (auditHeads), mounted at /audit-heads:
+#   auditHeads:
+#     claimName: <a second claim>
+#   settings:
+#     audit.head_location: '"/audit-heads/heads.jsonl"'
+settings: {}
+
+# A second volume for the audit log's heads (audit.head_location), mounted at /audit-heads where a claim is named. Never
+# the store's (/data): the console refuses heads on the store's own volume, which would show no cut tail.
+auditHeads:
+  claimName: ""
+
+# The service account the pods run as: the platform's identity (an IAM role, a managed identity) that reaches the
+# bucket or container. Its annotations are the platform's.
+serviceAccount:
+  name: onetrace-console
+  annotations: {}
+
+# The store root (/data), shared by every replica: its pages, accounts, tokens and the audit log's chain live there, so
+# it is one volume claim mounted by all of them (ReadWriteMany: EFS, Azure Files).
+data:
+  claimName: ""
+
+# The store's device key, written once before the first replica starts: a pre-install Job runs
+# `onetrace-console init-store /data` with the replicas' image, user and store. It refuses a store that already holds a
+# key, so installing onto such a store, set enabled to false.
+initStore:
+  enabled: true
+
+# The console's TLS certificate and key, from a Secret of type kubernetes.io/tls: the console serves HTTPS beyond
+# loopback with sign-in on (sign_in.tls_cert_path, sign_in.tls_key_path).
+tls:
+  secretName: ""
+
+# A TLS-terminating proxy in front of the console (tls_proxy.trusted): the CIDR ranges it reaches the pods from. Set, the
+# console serves only requests from those ranges that say X-Forwarded-Proto: https; set sign_in.public_url in settings
+# with it. Empty: none; the console serves HTTPS itself (tls, above).
+tlsProxy:
+  trusted: []
+
+service:
+  port: 8080
+
+resources: {}

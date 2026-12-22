@@ -108,6 +108,19 @@ def _read(path: Path) -> dict | None:
     return got if isinstance(got, dict) else None
 
 
+#: A fresh random token, renamed into place after every change to SCIM's Users, Groups, tombstones or enforcement
+#: record, by whichever console made it: `Directory` reads its records again when the token differs from the last read.
+#: A folder's mtime alone misses a change inside one clock tick of the last read (Windows, about 15.6 ms: a member
+#: removed right after an add kept the team), and a file's name, id, mtime and size can all come back the same after two
+#: changes in one tick (an inode freed by one rename-over is taken by the next). The token's content can't.
+GENERATION_NAME = "generation"
+
+
+def _changed(store_root: Path) -> None:
+    """After the last write of a change: a new token, so every console's `Directory` reads the records again."""
+    _atomic_write(Path(store_root) / DIRNAME / GENERATION_NAME, (secrets.token_hex(16) + "\n").encode("ascii"))
+
+
 def _write(path: Path, record: dict) -> None:
     import json
 
@@ -234,6 +247,7 @@ class Users:
     """The SCIM Users, `<store_root>/scim/users/<id>.json`, and the tombstones of deleted ones, `scim/gone/<id>.json`."""
 
     def __init__(self, store_root: Path) -> None:
+        self.store_root = Path(store_root)
         self.root = Path(store_root) / DIRNAME / "users"
         self.gone = Path(store_root) / DIRNAME / "gone"
 
@@ -274,6 +288,7 @@ class Users:
 
     def put(self, record: dict) -> None:
         _write(self.root / f"{record['id']}.json", record)
+        _changed(self.store_root)
 
     def delete(self, user: dict, token_id: str) -> None:
         """Remove the User and write its tombstone: its `externalId`, when, by which token."""
@@ -282,6 +297,7 @@ class Users:
             {"id": user["id"], "externalId": user.get("externalId", ""), "at": _iso(_now()), "token": token_id},
         )
         (self.root / f"{user['id']}.json").unlink(missing_ok=True)
+        _changed(self.store_root)
 
 
 def user_from(body: dict, *, user_id: str, created: str | None = None) -> dict:
@@ -822,6 +838,7 @@ class Groups:
     `displayName`, and `members`, the console's User ids."""
 
     def __init__(self, store_root: Path) -> None:
+        self.store_root = Path(store_root)
         self.root = Path(store_root) / DIRNAME / "groups"
 
     def all(self) -> list[dict]:
@@ -840,9 +857,11 @@ class Groups:
 
     def put(self, record: dict) -> None:
         _write(self.root / f"{record['id']}.json", record)
+        _changed(self.store_root)
 
     def delete(self, group_id: str) -> None:
         (self.root / f"{group_id}.json").unlink(missing_ok=True)
+        _changed(self.store_root)
 
 
 def group_resource(group: dict, base: str, *, members: bool = True) -> dict:
@@ -1062,6 +1081,7 @@ def enforcement(store_root: Path) -> tuple[bool, str | None]:
 
 def set_enforcement(store_root: Path, on: bool) -> None:
     _write(Path(store_root) / DIRNAME / ENFORCEMENT_NAME, {"on": on, "since": _iso(_now())})
+    _changed(store_root)
 
 
 class Directory:
@@ -1080,7 +1100,13 @@ class Directory:
         self._enforcement: tuple[bool, str | None] = (True, None)
 
     def _stamp(self) -> tuple:
-        out: list[tuple[int, int] | None] = []
+        """The generation token (read first, so records read after it are at least that new), then each folder's own
+        (mtime, size), which still counts a change made outside SCIM's own writes."""
+        try:
+            token: bytes | None = (self.store_root / DIRNAME / GENERATION_NAME).read_bytes()
+        except OSError:
+            token = None
+        out: list = [token]
         for name in ("users", "groups", "gone", ENFORCEMENT_NAME):
             p = self.store_root / DIRNAME / name
             try:

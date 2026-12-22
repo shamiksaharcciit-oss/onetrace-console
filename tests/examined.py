@@ -86,8 +86,9 @@ def summary_lines() -> list[str]:
     """The per-check counts, and the totals, as the run's own account of its coverage."""
     if not RECORDS:
         return [
-            "items examined: NOTHING WAS RECORDED. Either no check reported what it "
-            "examined, or the recording is broken. Both are failures of the rule."
+            "items examined: NOTHING WAS RECORDED. No check that ran reported a count: a test that takes no "
+            "`examined` checks what it asserts; a count of 0 is the failure (NothingExamined), and a listed run "
+            "that should record reads this line (tools/listed_ran.py)."
         ]
     width = max(len(r.what) for r in RECORDS)
     lines = [f"items examined, by check ({len(RECORDS)} reports):"]

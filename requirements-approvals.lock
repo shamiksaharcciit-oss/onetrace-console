@@ -1,0 +1,11 @@
+# The approvals extra, `onetrace-console[approvals]`, pinned by its wheel's sha256: oneloop-verify 0.2.2, the growth
+# record's checker (Apache-2.0). A plain install (requirements.lock) never carries it. oneloop-verify isn't on PyPI:
+# its wheel ships with each console release, among the release's assets, beside this file, and is committed here in
+# wheelhouse/approvals/. Install it after the console's own pins with:
+#
+#   python -m pip install --require-hashes --no-index --find-links <the release's assets> -r requirements-approvals.lock
+#
+# (here, --find-links wheelhouse/approvals). oneloop-verify asks for nothing else (its metadata names no dependency)
+# and needs Python 3.10 or later.
+oneloop-verify==0.2.2 \
+    --hash=sha256:818830fc5ccc76c2b223b1f8759bf2f073cba1e85888e1b1d9f02d6c9687ec1f

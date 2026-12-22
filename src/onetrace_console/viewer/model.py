@@ -553,6 +553,40 @@ def _check_lines(report: Report | None, subject: str, newer: str = "") -> tuple[
     return tuple(out)
 
 
+def _unlisted_input(f) -> bool:
+    """onetrace-verify 0.12's row for a file under inputs/ that no receipt lists as kept, by its identity alone: not
+    run, subject "inputs/", property "unlisted file". Information, not a check that could not run: the file is named
+    once, in the kept-inputs section, and the run keeps its reading. Any other not-run row still reads as not checked."""
+    return f.outcome == "not_run" and f.subject == "inputs/" and f.property == "unlisted file"
+
+
+#: The unlisted-input row as the proof page quotes it: its path withheld, as every page withholds the names of files
+#: under inputs/ that no receipt lists (tests/test_kept_inputs.py); they are counted under Kept inputs.
+UNLISTED_INPUT_QUOTED = "[NOT-RUN] inputs/: unlisted file -- (name withheld; counted under Kept inputs)"
+
+
+def withhold_unlisted(output: str, report: Report) -> str:
+    """The verifier's output with each unlisted-input row's line, and only those, replaced by `UNLISTED_INPUT_QUOTED`."""
+    lines = {f.line for f in report.findings if _unlisted_input(f)}
+    if not lines:
+        return output
+    return "".join(UNLISTED_INPUT_QUOTED + x[len(x.rstrip("\r\n")):] if x.rstrip("\r\n") in lines else x
+                   for x in output.splitlines(keepends=True))
+
+
+#: The unlisted-input row by its printed form alone, for output the viewer couldn't parse into rows: exactly this
+#: shape, a path under inputs/ on one line, nothing else.
+_UNLISTED_PRINTED = re.compile(
+    r"\[NOT-RUN\] inputs/: unlisted file -- inputs/[^\r\n]+: no receipt lists it as kept, so it is never shown")
+
+
+def withhold_unlisted_printed(output: str) -> str:
+    """Output the viewer couldn't parse, with each line of exactly the unlisted-input row's printed shape replaced by
+    `UNLISTED_INPUT_QUOTED`: the never-shown rule holds where the rows can't be read."""
+    return "".join(UNLISTED_INPUT_QUOTED + x[len(x.rstrip("\r\n")):] if _UNLISTED_PRINTED.fullmatch(x.rstrip())
+                   else x for x in output.splitlines(keepends=True))
+
+
 def _unanchored(record: Record) -> bool:
     return any(s.data.get("anchor", {}).get("state") == "unanchored" for s in record.steps)
 
@@ -600,7 +634,7 @@ def _strip(record: Record, report: Report | None, problem: str | None) -> Strip:
                          beside, "bad")
         return Strip("contradicts", line("strip.contradicts_list", date=date), beside, "bad")
     if any(f.outcome == "not_run" and f.property != "originality" and f.subject not in whole
-           for f in report.findings):
+           and not _unlisted_input(f) for f in report.findings):
         steps = count_steps(report, "not_run", by_file, exclude_property="originality")
         if steps == 1:
             return Strip("not_checked", line("strip.not_checked_one", date=date), beside, "neutral")
@@ -721,7 +755,7 @@ def _unchecked(record: Record, report: Report | None) -> tuple[tuple[Line, ...],
         for f in report.findings:
             #: A run-level row is on its own line beside the strip, not in this list.
             if (f.outcome == "not_run" and f.property != "originality"
-                    and f.subject not in _whole_run(record, report)):
+                    and f.subject not in _whole_run(record, report) and not _unlisted_input(f)):
                 rows.append((line("not_run.other") + (Text(" "), Text(f.detail, "check")),))
     return tuple(rows)
 
@@ -976,7 +1010,9 @@ def _checked_lists(record: Record, report: Report) -> tuple[tuple[CheckCount, ..
     #: The run itself is a subject too, and its rows are drawn beside the strip, not listed here.
     #: A row naming no subject is about the run as a whole too: 0.2.0's two graph rows, read from
     #: `--json`, drawn in the "Ran as approved" rung, not listed here.
-    stray = sorted({f.subject for f in report.findings} - set(subjects) - _whole_run(record, report))
+    #: onetrace-verify 0.12's unlisted-input row (`_unlisted_input`) is about inputs/, no subject of its own: never stray.
+    stray = sorted({f.subject for f in report.findings if not _unlisted_input(f)} - set(subjects)
+                   - _whole_run(record, report))
     if stray:
         raise ReportUnreadable(f"the report has findings about something not in this run: {stray}")
     total = str(len(record.steps))
@@ -1879,8 +1915,10 @@ def build_model(record: Record, envelope: dict | None, generated_at: str,
         try:
             report = parse(envelope)
             from onetrace_console import decision_limit
+            from onetrace_console.checks import checked_by
 
-            report = decision_limit.reread(report, [s.data for s in record.receipts], decision_export)
+            report = decision_limit.reread(report, [s.data for s in record.receipts], decision_export,
+                                           checked_by(envelope))
             if report.rows_readable:
                 checked, not_checked = _checked_lists(record, report)
         except ReportUnreadable as e:
@@ -1907,8 +1945,8 @@ def build_model(record: Record, envelope: dict | None, generated_at: str,
         # unreadable report's fields are not trusted enough to tell a reader what to type.
         # An unreadable report's own words are still shown, unless they are what could not be
         # shown (a lone surrogate the page's UTF-8 cannot carry).
-        report_output=report.output if report else (
-            env.get("stdout") if isinstance(env.get("stdout"), str)
+        report_output=withhold_unlisted_printed(withhold_unlisted(report.output, report)) if report else (
+            withhold_unlisted_printed(env.get("stdout")) if isinstance(env.get("stdout"), str)
             and unshowable(env.get("stdout")) is None else None),
         report_is_fallback=report.source == SOURCE_TEXT if report else False,
         report_command=report.command if report else (),

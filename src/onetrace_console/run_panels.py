@@ -61,9 +61,14 @@ def sections(run, store) -> str:
     from onetrace_console import expectations_after
 
     expected += expectations_after.section(run, store, public=rendering_public())
+    #: Each agent's run as a step (format 0.8): the tree its receipts state, with the verifier's row for each.
+    from onetrace_console import agent_runs
+
+    agents = agent_runs.run_section(steps, expectations.rows_of(_envelope(run, store)))
     return (
         auto
         + expected
+        + agents
         + nesting_view.parent_section(manifest, held)
         + gated
         + rows

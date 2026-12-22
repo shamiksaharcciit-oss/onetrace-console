@@ -1,4 +1,4 @@
-"""The PostgreSQL index and a run with a receipt labelled 0.8, stored before the console read such a run as not checked.
+"""The PostgreSQL index and a run with a receipt labelled 0.9, stored before the console read such a run as not checked.
 
 Start-up re-derives the stored run from its kept bytes (`checks.rederive`), and the run, its pages and the store's own
 run index read it as "Not checked" at once. The PostgreSQL index is not written at start: its row keeps the state an
@@ -34,7 +34,7 @@ def test_the_index_keeps_an_earlier_state_until_index_rebuild_reads_the_run_agai
 
     assert indexed() == records.YES
     again = rederive(older, store)
-    examined(1, "the 0.8 run's index row")
+    examined(1, "the 0.9 run's index row")
     assert records.state(again, store) == records.PARTLY_CHECKED
     assert indexed() == records.YES, "start-up wrote the index after all"
     index_pg.rebuild(conn, store)

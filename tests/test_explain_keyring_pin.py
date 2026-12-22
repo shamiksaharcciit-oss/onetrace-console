@@ -37,7 +37,7 @@ def test_the_console_depends_on_both_each_pinned(examined):
     floor = re.search(r">=0\.3\.(\d+)", named[0])
     assert floor and int(floor.group(1)) >= 4, named
     for n, t in locks.items():
-        for pin in ("onetrace-explain==0.3.4", "keyring==25.7.0"):
+        for pin in ("onetrace-explain==0.3.5", "keyring==25.7.0"):
             assert re.search(rf"^{re.escape(pin)} \\$", t, re.M), (n, pin)
 
 

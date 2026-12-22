@@ -47,7 +47,7 @@ def test_the_page_offers_the_press_and_says_the_run_was_checked_once(served, exa
     assert status == 200 and said, page[:300]
     assert check_again.ONCE in said
     assert f'action="{check_again.PATH}"' in page and check_again.PRESS in said
-    assert check_again.NOW.format(verdict="Records agree", verifier="onetrace-verify 0.11.0") in said, said
+    assert check_again.NOW.format(verdict="Records agree", verifier="onetrace-verify 0.12.0") in said, said
 
 
 def test_a_press_checks_again_keeps_the_earlier_check_and_names_both_verifiers(served, examined):
@@ -63,7 +63,7 @@ def test_a_press_checks_again_keeps_the_earlier_check_and_names_both_verifiers(s
     assert [(c["report"], c["verifier"]) for c in kept] == [(old_report, checks.EARLIER_VERIFIER)]
     assert store.get(old_report) is not None, "the earlier report is gone"
     said = _section(page)
-    assert "by onetrace-verify 0.11.0" in said and checks.EARLIER_VERIFIER in said, said
+    assert "by onetrace-verify 0.12.0" in said and checks.EARLIER_VERIFIER in said, said
     assert [e["event"] for e in log.entries() if e["event"] == "run.checked-again"] == ["run.checked-again"]
 
 

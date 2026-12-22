@@ -31,18 +31,18 @@ def test_sabotage_the_constant_changed_alone_fails():
     from onetrace_console.viewer.record import VERIFIER_CHECKS
 
     with pytest.raises(AssertionError, match="but CHECKED_UP_TO is"):
-        _held(VERIFIER_CHECKS, (0, 8), importlib.metadata.version("onetrace-verify"))
+        _held(VERIFIER_CHECKS, (0, 9), importlib.metadata.version("onetrace-verify"))
 
 
 def test_sabotage_the_verifier_upgraded_without_the_table_fails():
     from onetrace_console.viewer.record import CHECKED_UP_TO, VERIFIER_CHECKS
 
     with pytest.raises(AssertionError, match="isn't in VERIFIER_CHECKS"):
-        _held(VERIFIER_CHECKS, CHECKED_UP_TO, "0.12.0")
+        _held(VERIFIER_CHECKS, CHECKED_UP_TO, "0.13.0")
 
 
 def test_sabotage_the_table_s_version_changed_alone_fails():
     from onetrace_console.viewer.record import CHECKED_UP_TO
 
     with pytest.raises(AssertionError, match="isn't in VERIFIER_CHECKS"):
-        _held({"0.12": (0, 7)}, CHECKED_UP_TO, importlib.metadata.version("onetrace-verify"))
+        _held({"0.13": (0, 8)}, CHECKED_UP_TO, importlib.metadata.version("onetrace-verify"))

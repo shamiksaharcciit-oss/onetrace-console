@@ -21,7 +21,7 @@ import pytest
 from onetrace_console.config import Config
 
 REPO = Path(__file__).resolve().parent.parent
-RELEASE = "1.2.0"
+RELEASE = "1.3.0"
 #: The package's own version: the next release, whose heading says "(not released)" until the release
 #: step drops it. Every other version's heading is plain.
 VERSION = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
@@ -494,7 +494,7 @@ CLAIMS_110: list = [
     (
         "The console depends on onetrace and onetrace-verify 0.11.",
         "pins",
-        "it takes any 0.11 release of each, and its lock holds 0.11.0",
+        "Consoles 1.1 and 1.2 pinned `onetrace` 0.11.0 and `onetrace-verify` 0.11.0",
     ),
     ("Every chip is drawn from the glossary's table.", "page", None),
     ("The trail gives each step its short line:", "page", None),
@@ -527,8 +527,32 @@ CLAIMS_110: list = [
     ("Each check job gives itself 360 minutes,", "fix", None),
     ('1.0\'s "Where it was tested" says how', "wording", None),
 ]
-#: This release's (1.2.0): what 1.2 adds, each feature, extra and option with its README words; the rest need none.
+#: This release's (1.3.0): what 1.3 adds, each feature and option with its README words; the rest need none.
 CLAIMS: list = [
+    ("What 1.3 adds.", "wording", None),
+    ("onetrace 0.12.", "pins", None),
+    (
+        "The console depends on onetrace and onetrace-verify 0.12.",
+        "pins",
+        "it takes any 0.12 release of each, and its lock holds 0.12.0",
+    ),
+    ("Upgrading: growth API 0.2.", "upgrade note", None),
+    ("The Deploy to Azure button.", "feature", "**The Deploy to Azure button:**"),
+    ("Screen B: a growth request answered on a page.", "feature", "**Screen B:**"),
+    ("A run's memory flags as a file.", "feature", "**Memory flags as a file:**"),
+    ("Agents' runs.", "feature", "**Agents' runs:**"),
+    ("`neighbours.by_default`.", "option", "**`neighbours.by_default`:**"),
+    ("The deploy files are in the public repository.", "deploy", None),
+    (
+        "Neighbours by input's embedder is in the `[neighbours]` extra again.",
+        "extra",
+        "Installed with the `[neighbours]` extra",
+    ),
+    ("The 1.2.0 known issues.", "fix", None),
+    ("Known issue in 1.3.0:", "known issue", None),
+]
+#: 1.2.0's: what 1.2 adds, each feature, extra and option with its README words; the rest need none.
+CLAIMS_120: list = [
     ("What 1.2 adds.", "wording", None),
     ("Upgrading: the index.", "upgrade note", None),
     (
@@ -571,6 +595,7 @@ CLAIMS: list = [
 ]
 
 EARLIER = {
+    "1.2.0": CLAIMS_120,
     "1.1.0": CLAIMS_110,
     "1.0.1": CLAIMS_101,
     "1.0.0": CLAIMS_100,
@@ -611,6 +636,7 @@ NEW_KEYS = [
 
 def leads(changelog: str, release: str = RELEASE) -> list[str]:
     """The bold leads of a release's CHANGELOG entries, in order."""
+    assert f"## [{release}]" in changelog, f"the CHANGELOG has no ## [{release}] heading"
     start = changelog.index(f"## [{release}]")
     end = changelog.find("\n## [", start + 1)
     section = changelog[start : end if end != -1 else None]

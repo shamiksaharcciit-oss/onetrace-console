@@ -503,7 +503,7 @@ def unsettled_rows(run, store: Store) -> list[str]:
 
     from onetrace_console.bounded_json import load_json_bounded
     from onetrace_console.checks import materialise
-    from onetrace_console.viewer.model import _whole_run
+    from onetrace_console.viewer.model import _unlisted_input, _whole_run, withhold_unlisted_printed
     from onetrace_console.viewer.record import read_record
     from onetrace_console.viewer.report import parse
 
@@ -516,10 +516,11 @@ def unsettled_rows(run, store: Store) -> list[str]:
         whole = _whole_run(record, report)
     except Exception:  # noqa: BLE001 - a report or record not read gives no rows, and says so
         return []
+    #: The unlisted-input row is information, not a check that could not run: never listed (its path is never shown).
     return [
-        f.line
+        withhold_unlisted_printed(f.line)
         for f in report.findings
-        if f.outcome == "not_run" and f.property != "originality" and f.subject not in whole
+        if f.outcome == "not_run" and f.property != "originality" and f.subject not in whole and not _unlisted_input(f)
     ]
 
 

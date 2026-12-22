@@ -152,7 +152,7 @@ def test_a_folders_short_name_is_refused(files, store, monkeypatch, name_checks)
 
 
 def test_a_delivery_is_never_written_over_itself(tmp_path):
-    """Host-independent: two paths to one file, the second write refused, the first kept."""
+    """On any host: two paths to one file, the second write refused, the first kept."""
     from onetrace_console.staging import write_delivery
     from onetrace_console.store import SameFileError
 

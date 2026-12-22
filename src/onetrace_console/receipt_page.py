@@ -226,6 +226,17 @@ def _printed(run: StoredRun, store: Store) -> str:
     from onetrace_console.viewer.page import _escape_rows
 
     out = envelope["stdout"].replace("\r\n", "\n")
+    #: The unlisted-input row's path withheld, as on the run page: names under inputs/ that no receipt lists are
+    #: counted, never shown (`viewer.model.withhold_unlisted`, keyed to that row's identity alone).
+    from onetrace_console.viewer.model import withhold_unlisted, withhold_unlisted_printed
+    from onetrace_console.viewer.report import parse
+
+    try:
+        out = withhold_unlisted(out, parse(envelope))
+    except Exception:  # noqa: BLE001 - a report the viewer can't read: the row found by its printed shape alone
+        pass
+    #: Always, after the parsed rows: a printed line that differs from its parsed row (a trailing space) is caught too.
+    out = withhold_unlisted_printed(out)
     return (
         f'<section data-section="printed"><h3>{escape(OUTPUT_HEAD)}</h3><p>{lead}</p>'
         + scroll_region(

@@ -90,7 +90,7 @@ def test_item1_traversal_members_are_refused(store, examined):
 def test_item1_sabotage_disabling_the_path_check_lets_traversal_through(store):
     """Sabotage: with `_unsafe_path` neutered, a `..` member is no longer refused by it
     alone -- confirming the check is load-bearing rather than decorative. (item 6's own
-    filter still catches it independently; see that test for the reverse sabotage.)"""
+    filter still catches it on its own; see that test for the reverse sabotage.)"""
     import onetrace_console.ingest as ingest_mod
 
     original = ingest_mod._unsafe_path
@@ -145,7 +145,7 @@ def test_item2_links_and_special_files_are_refused(examined):
 
 
 def test_item2_sabotage_disabling_the_type_checks_lets_a_symlink_through_to_the_filter(monkeypatch):
-    """Sabotage: two things independently keep a symlink out today -- the NAMED,
+    """Sabotage: two things each keep a symlink out today -- the NAMED,
     explicit `_is_link_or_special` check, and the pre-existing generic "archive holds
     only regular files" fallback (`not member.isfile()`, which was already false for a
     symlink before the explicit check was added). Disabling only the

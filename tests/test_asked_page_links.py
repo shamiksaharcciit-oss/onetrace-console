@@ -32,6 +32,10 @@ NOT_PAGES = {
     r"^v1/folder$": "the watched folder's state, as JSON",
     r"^explain/state$": "a press's state, as JSON",
     r"^runs/[0-9a-f]{64}/record\.tar$": "a run's record, as a tar",
+    r"^memory-flags/[0-9a-f]{64}\.json$": "a run's memory-flags file, the Memory tab's download, as JSON",
+    #: Asked for one growth request, by a person holding its workflow's approver role: the demo holds no workflow, so
+    #: it is asked for, drawn and answered in tests/test_screen_b.py (its one form posts to /growth/answer; it links nowhere).
+    r"^growth/[a-z0-9][a-z0-9-]{0,63}/requests/[^/]+$": "screen B, a growth request's page (tests/test_screen_b.py)",
 }
 #: The authorization extension's pages, drawn ahead where it is on; a console of this release refuses to start with it.
 EXTENSION = r"^policy"

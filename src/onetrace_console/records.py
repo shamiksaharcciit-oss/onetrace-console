@@ -106,14 +106,64 @@ def state(run: StoredRun, store: Store) -> str:
     from onetrace_console.home import artifacts_required, outputs_required_exit
 
     if artifacts_required(run, store):
-        return YES
+        #: As the run's own page reads it (`viewer.model`): a label newer than the check reads first, never a yes.
+        return PARTLY_CHECKED if _newer_labelled(run, store) else YES
     return NO if outputs_required_exit(run, store) not in (None, "0") else NOT_CHECKED
+
+
+def _newer_labelled(run: StoredRun, store: Store) -> bool:
+    """Whether the run's manifest or a receipt is labelled newer than this console's verifier checks
+    (`viewer.record.newer_than_checked`), read from the stored files: the fallback's reading where no reading of the
+    run's own check is kept."""
+    from onetrace_console.bounded_json import load_json_bounded
+    from onetrace_console.store import StoreError
+    from onetrace_console.viewer.record import newer_than_checked
+
+    for path, key in run.listing:
+        if not (path == "MANIFEST.json" or (path.startswith("receipts/") and path.endswith(".json"))):
+            continue
+        try:
+            doc = load_json_bounded(store.get(key).decode("utf-8"), path)
+        except (StoreError, ValueError, UnicodeDecodeError, RecursionError):
+            continue
+        if isinstance(doc, dict) and newer_than_checked(doc.get("format")):
+            return True
+    return False
+
+
+#: The verifier's row for an effect label it has no documented bases for (onetrace-verify 0.12: Agent Framework's).
+EFFECT_LABEL_ROW = "effect_label as the producer documents it"
+
+
+def _effect_label_reasons(run: StoredRun, store: Store) -> str:
+    """Where every row the check could not run is an effect label's (besides originality and the unlisted-input row,
+    which read as information), those rows' reasons, each once: why such a run reads "couldn't check"."""
+    if not run.check_report:
+        return ""
+    from onetrace_console.bounded_json import load_json_bounded
+    from onetrace_console.viewer.model import _unlisted_input
+    from onetrace_console.viewer.report import ReportUnreadable, parse
+
+    try:
+        report = parse(load_json_bounded(store.get(run.check_report).decode("utf-8"), "the check report"))
+    except (ReportUnreadable, ValueError):
+        return ""
+    not_run = [
+        f for f in report.findings if f.outcome == "not_run" and f.property != "originality" and not _unlisted_input(f)
+    ]
+    if not not_run or any(f.property != EFFECT_LABEL_ROW for f in not_run):
+        return ""
+    return "; ".join(dict.fromkeys(f.detail for f in not_run if f.detail))
 
 
 def why(run: StoredRun, store: Store) -> str:
     """Why the run is not checked, where a count says it: `HELD_WITHOUT` where its check held without its output
-    files required; otherwise empty."""
-    if state(run, store) != NOT_CHECKED:
+    files required; for a run that couldn't be checked only because of effect labels the verifier has no documented
+    bases for, those reasons, each once; otherwise empty."""
+    current = state(run, store)
+    if current == COULDNT:
+        return _effect_label_reasons(run, store)
+    if current != NOT_CHECKED:
         return ""
     if run.agree:
         return {"no-outputs": HELD_WITHOUT}.get(run.agree_why, "")

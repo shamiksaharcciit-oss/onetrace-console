@@ -15,6 +15,8 @@ import json
 import os
 import re
 import tempfile
+import threading
+from contextlib import nullcontext
 from pathlib import Path
 
 from onetrace_console.words import escape
@@ -34,6 +36,15 @@ NOTE = (
 )
 DONE = "Checked again: {verdict}, by {verifier}. The earlier check is kept below."
 _KEY = re.compile(r"[0-9a-f]{64}")
+#: The run's lock: one per run, held while its earlier checks are read, added to and written, and the run checked, so
+#: two presses at once each keep the check they replaced.
+_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_LOCK = threading.Lock()
+
+
+def _lock(key: str) -> threading.Lock:
+    with _LOCKS_LOCK:
+        return _LOCKS.setdefault(key, threading.Lock())
 
 
 def _path(store, key: str) -> Path | None:
@@ -80,28 +91,32 @@ def _write(path: Path, doc: dict) -> None:
         raise
 
 
-def check_again(run, store, options: dict, *, when: str):
+def check_again(run, store, options: dict, *, when: str, across=None):
     """Check `run` again with the console's options (`checks.check_options`), keeping the check it held before: the
     earlier one is listed first (`FOLDER`), then the run is checked and its record updated (`checks.run_and_record`).
-    Gives the run as it now stands."""
+    Gives the run as it now stands. All of it under the run's lock (`_lock`), and `across()` where it is given: the
+    same lock across the replicas that share the store (`replica_pg.advisory_lock`)."""
     from onetrace_console import checks
 
     path = _path(store, run.key)
     if path is None:
         raise ValueError(f"no run {run.key!r} is held")
-    kept = earlier(store, run.key)
-    kept.append(
-        {
-            "report": run.check_report,
-            "verdict": run.check_verdict,
-            "exit": run.check_exit,
-            "verifier": verifier_of(run, store),
-            "replaced": when,
-        }
-    )
-    _write(path, {"format": FORMAT, "run": run.key, "checks": kept})
-    store._forget()
-    return checks.run_and_record(run, store, ran_at=when, **options)
+    with _lock(run.key), across() if across is not None else nullcontext():
+        store._forget()
+        now = store.get_run(run.key) or run
+        kept = earlier(store, run.key)
+        kept.append(
+            {
+                "report": now.check_report,
+                "verdict": now.check_verdict,
+                "exit": now.check_exit,
+                "verifier": verifier_of(now, store),
+                "replaced": when,
+            }
+        )
+        _write(path, {"format": FORMAT, "run": run.key, "checks": kept})
+        store._forget()
+        return checks.run_and_record(now, store, ran_at=when, **options)
 
 
 def _verdict_words(verdict: str) -> str:
@@ -121,9 +136,11 @@ def _verdict_words(verdict: str) -> str:
 def section(run, store, *, public: bool, said: str = "") -> str:
     """The run's checks on its unsealed page: the newest, then each earlier one kept, each with its verifier; on a local
     console, the press."""
+    from onetrace_console import records
     from onetrace_console.frame import CSRF_SLOT
 
-    now = NOW.format(verdict=_verdict_words(run.check_verdict), verifier=verifier_of(run, store))
+    #: The chip's own state (`records.state`), so a partly checked run never reads "Records agree" here.
+    now = NOW.format(verdict=records.LABEL[records.state(run, store)], verifier=verifier_of(run, store))
     kept = earlier(store, run.key)
     rows = "".join(
         f'<li data-check-earlier="{n}">'

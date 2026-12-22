@@ -366,11 +366,11 @@ def read_tar(data: bytes, *, limits=None) -> dict[str, bytes]:
     (the request body as a whole is bounded earlier, in `serve.py`, before this function
     is ever called).
 
-    **Two independent path/type checks, not one.** `_unsafe_path` and `_is_link_or_
+    **Two separate path/type checks, not one.** `_unsafe_path` and `_is_link_or_
     special` are this module's own, explicit rules (the traversal cases and the
     link/special-file cases). `tarfile.data_filter` is additionally applied to every
     member that passes both -- the standard library's own safe-extraction filter, which
-    independently re-derives the same destination-containment property by resolving the
+    separately re-derives the same destination-containment property by resolving the
     real path rather than pattern-matching a string, and which also rejects a symlink or
     hardlink whose *target* escapes even when the member's own name is safe. So the filter
     **and** the explicit checks both run, not either alone.

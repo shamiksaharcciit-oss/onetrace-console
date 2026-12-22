@@ -73,7 +73,9 @@ def test_a_client_writing_512_kib_before_reading_gets_the_answer_whole_with_no_r
     assert length and len(body) == length[0], (length, len(body))
 
 
-def test_more_than_1_mib_is_cut_off_and_the_console_reads_no_more(console, monkeypatch, examined):  # noqa: F811
+def test_more_than_1_mib_is_cut_off_and_the_console_reads_no_more(  # noqa: F811
+    console, monkeypatch, examined, record_property
+):
     from onetrace_console.serve import Handler
 
     read: list[int] = []
@@ -102,20 +104,39 @@ def test_more_than_1_mib_is_cut_off_and_the_console_reads_no_more(console, monke
             self.connection = conn
 
     monkeypatch.setattr(Handler, "_drop_late_body", counted)
+    #: W-SIZE on Windows (candidate 2's CI): when the console closes, measured at its close itself, beside when and
+    #: how the client's sending ended; recorded, so the run's summary prints it on every platform.
+    import socketserver
+
+    closed: list[float] = []
+    real_close = socketserver.TCPServer.close_request
+
+    def closing(server, request):
+        closed.append(time.monotonic())
+        return real_close(server, request)
+
+    monkeypatch.setattr(socketserver.TCPServer, "close_request", closing)
     port = console(public=True)
-    sent = 0
+    sent, ended = 0, "all sent"
     with socket.create_connection(("127.0.0.1", port), timeout=limit(30)) as s:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 64 * 1024)
+        start = time.monotonic()
         s.sendall(_head("POST", "/v1/runs", port, 64 * MIB))
         try:
             while sent < 64 * MIB:
                 s.sendall(b"x" * 65536)
                 sent += 65536
-        except OSError:
-            pass
+        except OSError as e:
+            ended = f"{type(e).__name__} errno {e.errno}"
+        stopped = time.monotonic()
     deadline = time.monotonic() + 10
     while not read and time.monotonic() < deadline:
         time.sleep(0.05)
+    record_property(
+        "measured",
+        f"bytes sent {sent} of {64 * MIB}, read by the console {read}, client stopped at {stopped - start:.3f}s "
+        f"({ended}), console closed at {[round(t - start, 3) for t in closed]}s",
+    )
     examined(1, "a 64 MiB body to a refusal")
     assert read == [MIB], f"the console read {read} bytes after its answer"
     assert sent < 64 * MIB, "the client was not cut off"

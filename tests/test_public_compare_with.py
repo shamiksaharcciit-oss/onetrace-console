@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-#: sha256 of the public console's content policy on dev1 (b094adcc), before this slice.
+#: sha256 of the public console's content policy as it was before the compare form came.
 PUBLIC_POLICY = "209c64e2887950b3a17af7fb4c1ccc1727cfd580abc0467fccc14a8b60cedaff"
 FORM = re.compile(r'<form method="post" action="/compare" data-visitor-compare-with>(.*?)</form>', re.S)
 

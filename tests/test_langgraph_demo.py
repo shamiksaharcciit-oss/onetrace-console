@@ -29,7 +29,7 @@ from tests.test_pins import EXPLAIN_PINS
 REPO = Path(__file__).resolve().parents[1]
 LOCK = REPO / "requirements-demo-langgraph.lock"
 APP = REPO / "examples" / "langgraph-demo" / "app.py"
-EXTRA = ["onetrace-auto==0.11.0", "langgraph==1.2.24", "langgraph-checkpoint==4.3.2", "openai==3.58.0"]
+EXTRA = ["onetrace-auto==0.12.0", "langgraph==1.2.24", "langgraph-checkpoint==4.3.2", "openai==3.58.0"]
 
 
 def _pins(text: str) -> dict[str, list[str]]:

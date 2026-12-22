@@ -1,0 +1,1716 @@
+{
+  "non_claims": [
+    "a step's kind, agent and tool-call record do not show: which model or tool answered: a step's kind and an agent's identity are what the code declares, or what a hook read of the call, bound by the signature to the key that signed them",
+    "a step's kind, agent and tool-call record do not show: that a tool ran with what the model asked for: requested_by shows the record names a request with that id, unless a reader that holds both compares the arguments",
+    "a step's kind, agent and tool-call record do not show: anything about a step with no kind: an absent kind says nothing about the step"
+  ],
+  "rows": [
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: receipt format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: bytes are canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'format'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'run_id'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'stage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'prev'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'time'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'coverage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'emission'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'anchor'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'instrument'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'inputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'outputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'assertions'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: required field 'outcome'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: time.started carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: time.ended carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: instrument is named and pinned",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: inputs/request declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: outputs/response declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: outputs/model_call.json declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: outcome class is one of ['error', 'ok', 'refused']",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: coverage declares completeness",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: anchor state is declared, not absent",
+      "result": "PASS"
+    },
+    {
+      "detail": "record is declared unanchored; this verifier can establish consistency, not originality",
+      "name": "receipts/01-agent-framework-chat_1.json: originality",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: digest matches the manifest",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: chain link",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: output artifact 'response' matches",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: output artifact 'model_call.json' matches",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: record 'model_call.json' parses and is canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: record 'model_call.json' format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: record 'model_call.json' fields complete and well formed",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: record 'model_call.json' has no value where not observed",
+      "result": "PASS"
+    },
+    {
+      "detail": "by structure only: the verifier is never given the key",
+      "name": "receipts/01-agent-framework-chat_1.json: record 'model_call.json' has no credential material",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: receipt format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: bytes are canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'format'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'run_id'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'stage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'prev'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'time'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'coverage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'emission'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'anchor'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'instrument'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'inputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'outputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'assertions'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: required field 'outcome'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: time.started carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: time.ended carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: instrument is named and pinned",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: inputs/request declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: outputs/response declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: outcome class is one of ['error', 'ok', 'refused']",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: coverage declares completeness",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: anchor state is declared, not absent",
+      "result": "PASS"
+    },
+    {
+      "detail": "record is declared unanchored; this verifier can establish consistency, not originality",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: originality",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: digest matches the manifest",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: chain link",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: output artifact 'response' matches",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: receipt format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: bytes are canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'format'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'run_id'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'stage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'prev'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'time'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'coverage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'emission'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'anchor'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'instrument'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'inputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'outputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'assertions'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: required field 'outcome'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: time.started carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: time.ended carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: instrument is named and pinned",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: inputs/request declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: outputs/response declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: outcome class is one of ['error', 'ok', 'refused']",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: coverage declares completeness",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: anchor state is declared, not absent",
+      "result": "PASS"
+    },
+    {
+      "detail": "record is declared unanchored; this verifier can establish consistency, not originality",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: originality",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: digest matches the manifest",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: chain link",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: output artifact 'response' matches",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: receipt format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: bytes are canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'format'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'run_id'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'stage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'prev'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'time'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'coverage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'emission'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'anchor'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'instrument'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'inputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'outputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'assertions'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: required field 'outcome'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: time.started carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: time.ended carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: instrument is named and pinned",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: inputs/request declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: outputs/response declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: outputs/model_call.json declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: outcome class is one of ['error', 'ok', 'refused']",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: coverage declares completeness",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: anchor state is declared, not absent",
+      "result": "PASS"
+    },
+    {
+      "detail": "record is declared unanchored; this verifier can establish consistency, not originality",
+      "name": "receipts/04-agent-framework-chat_2.json: originality",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: digest matches the manifest",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: chain link",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: output artifact 'response' matches",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: output artifact 'model_call.json' matches",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: record 'model_call.json' parses and is canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: record 'model_call.json' format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: record 'model_call.json' fields complete and well formed",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: record 'model_call.json' has no value where not observed",
+      "result": "PASS"
+    },
+    {
+      "detail": "by structure only: the verifier is never given the key",
+      "name": "receipts/04-agent-framework-chat_2.json: record 'model_call.json' has no credential material",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: receipt format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: bytes are canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'format'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'run_id'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'stage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'prev'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'time'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'coverage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'emission'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'anchor'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'instrument'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'inputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'outputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'assertions'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: required field 'outcome'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: time.started carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: time.ended carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: instrument is named and pinned",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: inputs/request declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: outputs/response declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: outcome class is one of ['error', 'ok', 'refused']",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: coverage declares completeness",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: anchor state is declared, not absent",
+      "result": "PASS"
+    },
+    {
+      "detail": "record is declared unanchored; this verifier can establish consistency, not originality",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: originality",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: digest matches the manifest",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: chain link",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: output artifact 'response' matches",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: receipt format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: bytes are canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'format'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'run_id'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'stage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'prev'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'time'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'coverage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'emission'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'anchor'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'instrument'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'inputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'outputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'assertions'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: required field 'outcome'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: time.started carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: time.ended carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: instrument is named and pinned",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: inputs/request declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: outcome class is one of ['error', 'ok', 'refused']",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: coverage declares completeness",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: anchor state is declared, not absent",
+      "result": "PASS"
+    },
+    {
+      "detail": "record is declared unanchored; this verifier can establish consistency, not originality",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: originality",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: digest matches the manifest",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: chain link",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: receipt format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: bytes are canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'format'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'run_id'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'stage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'prev'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'time'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'coverage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'emission'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'anchor'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'instrument'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'inputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'outputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'assertions'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: required field 'outcome'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: time.started carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: time.ended carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: instrument is named and pinned",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: inputs/request declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: outputs/response declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: outputs/model_call.json declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: outcome class is one of ['error', 'ok', 'refused']",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: coverage declares completeness",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: anchor state is declared, not absent",
+      "result": "PASS"
+    },
+    {
+      "detail": "record is declared unanchored; this verifier can establish consistency, not originality",
+      "name": "receipts/07-agent-framework-chat_3.json: originality",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: digest matches the manifest",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: chain link",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: output artifact 'response' matches",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: output artifact 'model_call.json' matches",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: record 'model_call.json' parses and is canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: record 'model_call.json' format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: record 'model_call.json' fields complete and well formed",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: record 'model_call.json' has no value where not observed",
+      "result": "PASS"
+    },
+    {
+      "detail": "by structure only: the verifier is never given the key",
+      "name": "receipts/07-agent-framework-chat_3.json: record 'model_call.json' has no credential material",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: receipt format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: bytes are canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'format'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'run_id'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'stage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'prev'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'time'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'coverage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'emission'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'anchor'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'instrument'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'inputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'outputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'assertions'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: required field 'outcome'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: time.started carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: time.ended carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: instrument is named and pinned",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: inputs/request declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: outputs/response declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: outcome class is one of ['error', 'ok', 'refused']",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: coverage declares completeness",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: anchor state is declared, not absent",
+      "result": "PASS"
+    },
+    {
+      "detail": "record is declared unanchored; this verifier can establish consistency, not originality",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: originality",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: digest matches the manifest",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: chain link",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: output artifact 'response' matches",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: receipt format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: bytes are canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'format'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'run_id'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'stage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'prev'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'time'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'coverage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'emission'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'anchor'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'instrument'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'inputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'outputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'assertions'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: required field 'outcome'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: time.started carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: time.ended carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: instrument is named and pinned",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: inputs/request declares a trust class",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: outcome class is one of ['error', 'ok', 'refused']",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: coverage declares completeness",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: anchor state is declared, not absent",
+      "result": "PASS"
+    },
+    {
+      "detail": "record is declared unanchored; this verifier can establish consistency, not originality",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: originality",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: digest matches the manifest",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: chain link",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: receipt format",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: bytes are canonical",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'format'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'run_id'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'stage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'prev'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'time'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'coverage'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'emission'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'anchor'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'instrument'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'inputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'outputs'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'assertions'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: required field 'outcome'",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: time.started carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: time.ended carries its zone",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: instrument is named and pinned",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: assertions name their constants",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: outcome class is one of ['error', 'ok', 'refused']",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: coverage declares completeness",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: anchor state is declared, not absent",
+      "result": "PASS"
+    },
+    {
+      "detail": "record is declared unanchored; this verifier can establish consistency, not originality",
+      "name": "receipts/10-onetrace-close.json: originality",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: digest matches the manifest",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/10-onetrace-close.json: chain link",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "manifest: chain head matches the last receipt",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "edges equal the edges derived from the receipts",
+      "result": "PASS"
+    },
+    {
+      "detail": "closed: by exit",
+      "name": "the close receipt",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: auto block",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: auto declared is \"false\"",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/01-agent-framework-chat_1.json: auto step carries effect_label",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent-framework-core: no documented bases",
+      "name": "receipts/01-agent-framework-chat_1.json: effect_label as the producer documents it",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: auto block",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: auto declared is \"false\"",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: auto step carries effect_label",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent-framework-core: no documented bases",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: effect_label as the producer documents it",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: auto block",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: auto declared is \"false\"",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: auto step carries effect_label",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent-framework-core: no documented bases",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: effect_label as the producer documents it",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: auto block",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: auto declared is \"false\"",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/04-agent-framework-chat_2.json: auto step carries effect_label",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent-framework-core: no documented bases",
+      "name": "receipts/04-agent-framework-chat_2.json: effect_label as the producer documents it",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: auto block",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: auto declared is \"false\"",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: auto step carries effect_label",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent-framework-core: no documented bases",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: effect_label as the producer documents it",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: auto block",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: auto declared is \"false\"",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: auto step carries effect_label",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent-framework-core: no documented bases",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: effect_label as the producer documents it",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: auto block",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: auto declared is \"false\"",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/07-agent-framework-chat_3.json: auto step carries effect_label",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent-framework-core: no documented bases",
+      "name": "receipts/07-agent-framework-chat_3.json: effect_label as the producer documents it",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: auto block",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: auto declared is \"false\"",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: auto step carries effect_label",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent-framework-core: no documented bases",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: effect_label as the producer documents it",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: auto block",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: auto declared is \"false\"",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: auto step carries effect_label",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent-framework-core: no documented bases",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: effect_label as the producer documents it",
+      "result": "NOT-RUN"
+    },
+    {
+      "detail": "10 steps, each node id once",
+      "name": "step ids are unique",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent quoter: step, parent and nesting agree",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: agent_run",
+      "result": "PASS"
+    },
+    {
+      "detail": "agent checker: step, parent and nesting agree",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: agent_run",
+      "result": "PASS"
+    },
+    {
+      "detail": "",
+      "name": "auto: the manifest's auto block",
+      "result": "PASS"
+    },
+    {
+      "detail": "not observed: steps outside the hooked libraries",
+      "name": "auto: the open boundary",
+      "result": "PASS"
+    },
+    {
+      "detail": "its members are among kind, effect_basis and lower_hook",
+      "name": "receipts/01-agent-framework-chat_1.json: step",
+      "result": "PASS"
+    },
+    {
+      "detail": "its members are among kind, effect_basis and lower_hook",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: step",
+      "result": "PASS"
+    },
+    {
+      "detail": "tool rate_for: arguments and result digests in form",
+      "name": "receipts/02-agent-framework-tool_rate-for-1.json: tool_call",
+      "result": "PASS"
+    },
+    {
+      "detail": "its members are among kind, effect_basis and lower_hook",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: step",
+      "result": "PASS"
+    },
+    {
+      "detail": "tool surcharge_for: arguments and result digests in form",
+      "name": "receipts/03-agent-framework-tool_surcharge-for-2.json: tool_call",
+      "result": "PASS"
+    },
+    {
+      "detail": "its members are among kind, effect_basis and lower_hook",
+      "name": "receipts/04-agent-framework-chat_2.json: step",
+      "result": "PASS"
+    },
+    {
+      "detail": "its members are among kind, effect_basis and lower_hook",
+      "name": "receipts/05-agent-framework-agent_quoter-1.json: step",
+      "result": "PASS"
+    },
+    {
+      "detail": "its members are among kind, effect_basis and lower_hook",
+      "name": "receipts/06-agent-framework-executor_quoter-1.json: step",
+      "result": "PASS"
+    },
+    {
+      "detail": "its members are among kind, effect_basis and lower_hook",
+      "name": "receipts/07-agent-framework-chat_3.json: step",
+      "result": "PASS"
+    },
+    {
+      "detail": "its members are among kind, effect_basis and lower_hook",
+      "name": "receipts/08-agent-framework-agent_checker-2.json: step",
+      "result": "PASS"
+    },
+    {
+      "detail": "its members are among kind, effect_basis and lower_hook",
+      "name": "receipts/09-agent-framework-executor_checker-2.json: step",
+      "result": "PASS"
+    }
+  ],
+  "summary": {
+    "exit": 0,
+    "fail": 0,
+    "not_run": 19,
+    "pass": 321,
+    "result": "PASS"
+  }
+}

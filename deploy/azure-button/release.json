@@ -1,0 +1,21 @@
+{
+  "note": "The release's images, by digest, and their fingerprints (sha256 of the config's rootfs.diff_ids joined by commas). Filled at the release from the images built and pushed then; until then these placeholders, which the pin test names, and which the fingerprint gate refuses. sourceDateEpoch: the release commit's time, which the build path's recipe needs.",
+  "version": "1.3.0",
+  "ghcr": "ghcr.io/shamiksaharcciit-oss",
+  "source": "https://github.com/shamiksaharcciit-oss/onetrace-console.git",
+  "images": {
+    "console": {
+      "repository": "onetrace-console",
+      "digest": "sha256:2dc2ecdc8f9cb5991167ab982ff2f49ecbed3797c5031301e4017dac36adf0e7",
+      "fingerprint": "d853031178f10bb037106b5d4966169576b53665b873716892fa234dd63f271d",
+      "dockerfile": "deploy/service/Dockerfile"
+    },
+    "dbRole": {
+      "repository": "onetrace-console-db-role",
+      "digest": "sha256:6f13d30176c8e6c801a8936de47580676521253f4981ca2fba350c87048aef30",
+      "fingerprint": "4f23f8f203d353d9f774092ea3ba4191af52f951c9109aa8ff953d8c45fb25c0",
+      "dockerfile": "deploy/db-role-job/Dockerfile"
+    }
+  },
+  "sourceDateEpoch": "1797445773"
+}

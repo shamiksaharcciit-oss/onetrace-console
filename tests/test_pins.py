@@ -24,17 +24,17 @@ LOCK = REPO / "requirements.lock"
 #: The repository's own record of its pins, which the public export leaves out.
 PINS_DOC = REPO / "PINS.md"
 
-#: The three hashes this channel has independently verified, named once here. If a pin is
+#: The three hashes, each checked against PyPI and named once here. If a pin is
 #: moved, this fails and names what disagreed -- the point of writing them out at all.
-#: The SDK's two: onetrace 0.11.0 and onetrace-verify 0.11.0, each wheel's sha256 as PyPI serves it.
-ONETRACE_WHL_SHA256 = "601492fddacd68eb97fdc32b5e5ed8999c600e11ef94e376455a27d3092ee85d"
-ONETRACE_VERIFY_WHL_SHA256 = "dae5114e0f81489eec0138fcf4271b94b9d52396a6e68925d9ab40f50fb5581b"
+#: The SDK's two: onetrace 0.12.0 and onetrace-verify 0.12.0, each wheel's sha256 as PyPI serves it.
+ONETRACE_WHL_SHA256 = "9a5ee04933667585a75a4168905592853ad3771d512b8ee61dba97e2989996ce"
+ONETRACE_VERIFY_WHL_SHA256 = "a8d3f9b7a3a9fcf98f7a9d1a83065e3dba5bed09f205ba86a9bc47335885835e"
 #: The pinned SDK's version, as its distribution and `onetrace.__version__` report it; and the
-#: verifier's, the same (the two are released in series: 0.11.x with 0.11.x).
-PINNED_SDK_VERSION = "0.11.0"
-PINNED_VERIFY_VERSION = "0.11.0"
-ONETRACE_LOCK_KEY = "onetrace==0.11.0"
-ONETRACE_VERIFY_LOCK_KEY = "onetrace-verify==0.11.0"
+#: verifier's, the same (the two are released in series: 0.12.x with 0.12.x).
+PINNED_SDK_VERSION = "0.12.0"
+PINNED_VERIFY_VERSION = "0.12.0"
+ONETRACE_LOCK_KEY = "onetrace==0.12.0"
+ONETRACE_VERIFY_LOCK_KEY = "onetrace-verify==0.12.0"
 
 _REQ = re.compile(r"^(?P<req>\S+)(?:\s*;[^\\\n]*)?\s*\\?\s*$\n\s*--hash=sha256:(?P<sha>[0-9a-f]{64})", re.M)  # fmt: skip
 
@@ -99,12 +99,12 @@ def test_onetrace_verify_is_pinned_to_the_wheel_this_channel_verified(examined):
     assert entries.get(ONETRACE_VERIFY_LOCK_KEY) == ONETRACE_VERIFY_WHL_SHA256, entries
 
 
-def test_the_console_takes_any_0_11_release_and_the_lock_holds_the_one_tested(examined):
-    """pyproject.toml takes onetrace and onetrace-verify `>=0.11,<0.12`; the lock holds 0.11.0 of each."""
+def test_the_console_takes_any_0_12_release_and_the_lock_holds_the_one_tested(examined):
+    """pyproject.toml takes onetrace and onetrace-verify `>=0.12,<0.13`; the lock holds 0.12.0 of each."""
     deps = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
     examined(2, "the SDK's two ranges")
     sdk = [d for d in deps if d.startswith(("onetrace>", "onetrace-verify"))]  # onetrace-explain: tests below
-    assert sdk == ["onetrace>=0.11,<0.12", "onetrace-verify[crypto]>=0.11,<0.12"], deps
+    assert sdk == ["onetrace>=0.12,<0.13", "onetrace-verify[crypto]>=0.12,<0.13"], deps
     assert {ONETRACE_LOCK_KEY, ONETRACE_VERIFY_LOCK_KEY} <= set(lock_entries())
 
 
@@ -134,8 +134,8 @@ def test_a_wrong_hash_fails_the_install(examined):
     RUN WITH THE NETWORK OFF. The real `requirements.lock` names
     `onetrace==0.1.2` and `onetrace-verify==0.1.2` as bare PyPI requirements (not a direct
     URL), so pip must resolve and download them before it ever gets to comparing hashes --
-    a real earlier run of exactly this test timed out twice on a slow network, independent
-    of anything this repository controls. `tools/fetch_wheel_cache.py` caches both wheels
+    a real earlier run of exactly this test timed out twice on a slow network, for reasons
+    outside anything this repository controls. `tools/fetch_wheel_cache.py` caches both wheels
     once, hash-verified against the same reference this file already names; `--no-index
     --find-links <cache>` below makes an outbound connection structurally impossible for
     THIS call, not merely absent this time around.
@@ -205,9 +205,9 @@ def test_the_pins_document_names_both_hashes(examined):
     not PINS_DOC.is_file(),
     reason="the repository's own record of its pins is left out of the public tree",
 )
-def test_the_pins_document_names_the_0_11_0_release_s_four_files_and_keeps_the_earlier_releases(examined):
-    """The current section names 0.11.0's four files and says nothing of an index they are not on;
-    the development wheels' section is gone; the sections before still name 0.10.0's, 0.9.1's, 0.9.0's, 0.8.0's,
+def test_the_pins_document_names_the_0_12_0_release_s_four_files_and_keeps_the_earlier_releases(examined):
+    """The current section names 0.12.0's four files and says nothing of an index they are not on;
+    the development wheels' section is gone; the sections before still name 0.11.0's, 0.10.0's, 0.9.1's, 0.9.0's, 0.8.0's,
     0.7.1's, 0.6.1's, 0.6.0's, 0.5.0's, 0.4.0's and 0.3.0's four."""
     from tests.test_pin_012 import (
         RELEASE_0_3_0,
@@ -221,11 +221,13 @@ def test_the_pins_document_names_the_0_11_0_release_s_four_files_and_keeps_the_e
         RELEASE_0_9_1,
         RELEASE_0_10_0,
         RELEASE_0_11_0,
+        RELEASE_0_12_0,
     )
 
     doc = PINS_DOC.read_text(encoding="utf-8")
     now, before = doc.split("\n## Before", 1)
     earlier = {
+        **RELEASE_0_11_0,
         **RELEASE_0_10_0,
         **RELEASE_0_9_1,
         **RELEASE_0_9_0,
@@ -237,8 +239,8 @@ def test_the_pins_document_names_the_0_11_0_release_s_four_files_and_keeps_the_e
         **RELEASE_0_4_0,
         **RELEASE_0_3_0,
     }
-    examined(len(RELEASE_0_11_0) + len(earlier), "files checked against the record of its pins")
-    for name, sha in RELEASE_0_11_0.items():
+    examined(len(RELEASE_0_12_0) + len(earlier), "files checked against the record of its pins")
+    for name, sha in RELEASE_0_12_0.items():
         assert sha in now, f"the record of its pins' current section does not name {name}"
     assert "on no index" not in now and "--find-links" not in now and "development wheel" not in now
     for name, sha in earlier.items():
@@ -426,7 +428,7 @@ def test_cffi_is_pinned_for_each_python_on_linux_and_windows(lock, examined):
 #: Python 3.12 and later, pywin32-ctypes on Windows only, SecretStorage and jeepney on Linux only. (Here at the file's
 #: end, so the lines `tools/role_noun_exceptions.tsv` names above keep their numbers.)
 EXPLAIN_PINS = {
-    "onetrace-explain==0.3.4",
+    "onetrace-explain==0.3.5",
     "keyring==25.7.0",
     "jaraco.classes==3.4.0",
     "jaraco.functools==4.6.0",

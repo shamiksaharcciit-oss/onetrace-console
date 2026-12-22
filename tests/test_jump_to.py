@@ -231,7 +231,7 @@ def test_a_signed_in_viewer_may_open_both_pages_and_jump_to_is_scoped_by_run(exa
 
 
 #: A page sealed from the same input, in each frame a sealed page can have, as the console drew it before Jump to came
-#: (commit 0e6dc33e, the version pinned): its sha256. Jump to changes no byte of a sealed page; a change to the sealed
+#: (the version pinned): its sha256. Jump to changes no byte of a sealed page; a change to the sealed
 #: frame that does is made on purpose, with these.
 #: 1.0.1, on purpose: the sidebar's label (`frame.WORKSPACE`) heads the links in a page sealed from now on; taken out,
 #: each page below is byte for byte the one pinned before (`test_frame_sidebar`). A page sealed before is never redrawn.

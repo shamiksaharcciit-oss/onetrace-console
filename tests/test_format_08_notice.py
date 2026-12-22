@@ -1,19 +1,21 @@
-"""A run with a receipt labelled format 0.8 never reads "Records agree" while its check knows only 0.7.
+"""A run with a receipt labelled a format newer than its check reads never reads "Records agree".
 
-onetrace 0.12 labels a receipt `stage-receipt/0.8` where it holds a member new in 0.8; the manifest stays 0.7. The
-pinned onetrace-verify 0.11 passes such a run without checking what those members say. So where the check held and any
-receipt's own label is above 0.7, the run is "Partly checked", with one sentence saying why, on its page, in every list and
-count; and a step whose receipt is labelled 0.8 says that sentence where it would say "Checked — it holds."
+onetrace labels a receipt with a newer minor format where it holds a member new in that format; the manifest may stay
+older. A verifier passes such a run without checking members it doesn't know. So where the check held and any receipt's
+own label is above the formats the check reads (`CHECKED_UP_TO`), the run is "Partly checked", with one sentence saying
+why, on its page, in every list and count; and a step whose receipt is labelled so says that sentence where it would
+say "Checked — it holds."
 
-The run is the public 0.7 fixture (`tests/fixtures/format07/runs/demo-0.7`) with format 0.8's members added as the build
-lane's note and amendment 1 give them, on the four receipts that carry one, each digest, link and chain head recomputed
-(`_with_08_members`). What the members say is false on purpose: the check 0.11 makes cannot see it.
+The run is the public 0.7 fixture (`tests/fixtures/format07/runs/demo-0.7`) with a member no verifier knows added on
+four receipts, each labelled `stage-receipt/0.9`, above what onetrace-verify 0.11 (0.7) and 0.12 (0.8) read, each
+digest, link and chain head recomputed (`_with_08_members`). Format 0.8's own members are not used: onetrace-verify 0.12
+checks them under any label, so made-up 0.8 members fail a full check.
 
 1. That run reads "Partly checked" with the sentence, on its page, in the lists and counts; never "Records agree".
 2. The same run stored by an earlier derivation reads so once re-derived at start, with no new check.
 3. That run with one output file changed still reads "Contradicts its record".
 4. The 0.7 run it was made from reads as before.
-5. A step whose receipt is labelled 0.8 says the sentence, not "Checked — it holds."; a 0.7 step says it as before.
+5. A step whose receipt is labelled 0.9 says the sentence, not "Checked — it holds."; a 0.7 step says it as before.
 """
 
 from __future__ import annotations
@@ -31,42 +33,16 @@ import pytest
 from tests.test_format_03 import _tar
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "format07" / "runs" / "demo-0.7"
-SENTENCE = "Partly checked: written by a newer onetrace; format stage-receipt/0.8 parts not checked by this console."
-#: What a step whose receipt is labelled 0.8 says where its own check held.
-STEP = "Checked, except its format stage-receipt/0.8 parts, which this console doesn't check."
+#: The newer format the run's receipts are labelled with: above every verifier the console pins.
+NEWER = "stage-receipt/0.9"
+SENTENCE = f"Partly checked: written by a newer onetrace; format {NEWER} parts not checked by this console."
+#: What a step whose receipt is labelled 0.9 says where its own check held.
+STEP = f"Checked, except its format {NEWER} parts, which this console doesn't check."
 HOLDS = "Checked — it holds."
-ZERO = "sha256:" + "0" * 64
-#: Format 0.8's members, as the note and amendment 1 give them, by the stage whose receipt carries them.
+#: A member new in the newer format, which no verifier the console pins knows, by the stage whose receipt carries it.
 MEMBERS = {
-    "document in": {"agent_run": {"step": "another step", "agent": "planner", "parent": {"executor": "no such step"}}},
-    "cleaned": {
-        "state_access": [
-            {"of": "state_writes", "at": "9", "store": "none", "key_digest": ZERO, "written_by": "role:nobody"}
-        ],
-        "graph_changes": [
-            {
-                "at": "9",
-                "store": "none",
-                "key_digest": ZERO,
-                "graph_form": "graph-merkle/1",
-                "pre_digest": ZERO,
-                "post_digest": ZERO,
-            }
-        ],
-    },
-    "split": {"permit_verification": {"status": "refused", "repeat": "false"}},
-    "onetrace.close": {
-        "rules": [
-            {
-                "name": "check first",
-                "kind": "sequence",
-                "over": ["checked", "split"],
-                "pattern": "checked before split",
-                "mode": "record",
-            }
-        ],
-        "rules_checked": [{"name": "check first", "outcome": "fail", "at": "split", "detail": "split ran first"}],
-    },
+    stage: {"newer_member": {"said_by": "a format newer than the check reads", "stage": stage}}
+    for stage in ("document in", "cleaned", "split", "onetrace.close")
 }
 
 
@@ -75,7 +51,7 @@ def _canonical(d) -> bytes:
 
 
 def _with_08_members(out: Path) -> Path:
-    """The 0.7 fixture copied to `out`, its four receipts given 0.8's members and labelled 0.8, every digest that
+    """The 0.7 fixture copied to `out`, four of its receipts given a newer member and labelled 0.9, every digest that
     named a changed receipt replaced, the manifest left at 0.7."""
     shutil.copytree(FIXTURE, out)
     manifest = json.loads((out / "MANIFEST.json").read_bytes())
@@ -97,7 +73,7 @@ def _with_08_members(out: Path) -> Path:
                 i["bytes"] = str(size[i["digest"]])
         if c["stage"] in MEMBERS:
             receipt.update(MEMBERS[c["stage"]])
-            receipt["format"] = "stage-receipt/0.8"
+            receipt["format"] = NEWER
         data = _canonical(receipt)
         path.write_bytes(data)
         digest = "sha256:" + hashlib.sha256(data).hexdigest()
@@ -138,7 +114,7 @@ def run08(tmp_path, store):
 def test_the_0_8_run_reads_not_checked_with_its_sentence_everywhere(run08, store, examined):
     from onetrace_console import records
 
-    examined(1, "the 0.8 run")
+    examined(1, "the 0.9 run")
     assert records.state(run08, store) == records.PARTLY_CHECKED
     assert records.runs_in([run08], store, records.YES) == ()
     assert records.runs_in([run08], store, records.PARTLY_CHECKED) == (run08,)
@@ -158,7 +134,7 @@ def test_the_same_run_stored_by_an_earlier_derivation_reads_so_once_re_derived(r
     assert records.state(older, store) == records.YES
     report = older.check_report
     again = rederive(older, store)
-    examined(1, "the 0.8 run re-derived")
+    examined(1, "the 0.9 run re-derived")
     assert DERIVED != "derivation-15"
     assert records.state(again, store) == records.PARTLY_CHECKED
     assert again.check_report == report, "the check was run again"
@@ -171,7 +147,7 @@ def test_the_0_8_run_with_a_changed_file_still_contradicts_its_record(tmp_path, 
     kept = sorted(p for p in (folder / "artifacts").rglob("*") if p.is_file())[0]
     kept.write_bytes(kept.read_bytes() + b"changed\n")
     run = _stored(store, folder)
-    examined(1, "the 0.8 run with a changed file")
+    examined(1, "the 0.9 run with a changed file")
     assert records.state(run, store) == records.NO
 
 
@@ -185,8 +161,8 @@ def test_the_0_7_run_reads_as_before(store, examined):
 
 
 def test_a_0_8_step_says_the_sentence_and_a_0_7_step_says_it_holds(run08, store, examined):
-    """The steps' cards, on the run's case page: of the 0.7 run's four steps each says it holds; in the 0.8 run only
-    the one whose receipt stays 0.7 ("checked") does, and the three labelled 0.8 say the sentence instead."""
+    """The steps' cards, on the run's case page: of the 0.7 run's four steps each says it holds; in the 0.9 run only
+    the one whose receipt stays 0.7 ("checked") does, and the three labelled 0.9 say the sentence instead."""
     from onetrace_console.pages import render_execution
 
     def case(run):
@@ -204,13 +180,14 @@ def test_a_0_8_step_says_the_sentence_and_a_0_7_step_says_it_holds(run08, store,
 
 def test_a_destination_for_runs_whose_records_agree_takes_the_0_7_run_and_not_the_0_8_run(run08, store, examined):
     """Forwarding set to "only runs whose records agree" sends a run only where its check reads "records agree": the
-    0.8 run reads "not checked", so it is no longer sent; the 0.7 run it was made from still is."""
+    0.9 run reads "partly checked", so it is no longer sent; the 0.7 run it was made from still is."""
     from onetrace_console.forwarding import CHECK_WORDS, Destination, check_words
-    from onetrace_console.pages import run_answers
+    from onetrace_console.run_index import _run_entry
 
     dest = Destination(id="d", name="d", endpoint="https://example.invalid", runs="agree")
     run07 = _stored(store, FIXTURE)
-    words08, words07 = (check_words({"list": run_answers(r, store)}) for r in (run08, run07))
+    #: Each run's own index entry, as forwarding reads it: its list and its rows.
+    words08, words07 = (check_words(_run_entry(r, 0, r.run_id, store)) for r in (run08, run07))
     examined(2, "runs offered to a destination")
     assert words08 == CHECK_WORDS["partly-checked"] and not dest.takes(words08)
     assert words07 == CHECK_WORDS["yes"] and dest.takes(words07)

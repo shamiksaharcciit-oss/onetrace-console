@@ -2844,6 +2844,12 @@ _SDK_0110 = "the comparison names the installed SDK, 0.11.0"
 EXPLAINED.setdefault("diff[held-a,held-b]", {}).setdefault("new", {}).update(
     dict.fromkeys(["Compared with onetrace 0.11.0, build wheel:<hex>, at <time>."], _SDK_0110)
 )
+#: 0.12.0 since the pins moved to its release on PyPI (console 1.3), installed by hash with its install report. Measured,
+#: not typed.
+_SDK_0120 = "the comparison names the installed SDK, 0.12.0"
+EXPLAINED.setdefault("diff[held-a,held-b]", {}).setdefault("new", {}).update(
+    dict.fromkeys(["Compared with onetrace 0.12.0, build wheel:<hex>, at <time>."], _SDK_0120)
+)
 #: onetrace 0.11.0 records the runs made here in format 0.7, and onetrace-verify 0.11.0 checks them. Each text is its
 #: format 0.6 entry above with the format's minor 0.7: the runs made here record no member 0.7 adds. Measured: nothing
 #: else moves.

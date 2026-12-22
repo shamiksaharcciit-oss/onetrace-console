@@ -91,6 +91,14 @@ RELEASE_0_11_0 = {
     "onetrace_verify-0.11.0-py3-none-any.whl": "dae5114e0f81489eec0138fcf4271b94b9d52396a6e68925d9ab40f50fb5581b",
     "onetrace_verify-0.11.0.tar.gz": "a0d1985ca86b4d16c21bcd51f929d2a66aa123908430dcac509d15fb613b881b",
 }
+#: Console 1.3, onetrace 0.12.0 and onetrace-verify 0.12.0: their four files as PyPI serves them, each file's sha256
+#: read back from PyPI's JSON and from the file itself.
+RELEASE_0_12_0 = {
+    "onetrace-0.12.0-py3-none-any.whl": "9a5ee04933667585a75a4168905592853ad3771d512b8ee61dba97e2989996ce",
+    "onetrace-0.12.0.tar.gz": "57318c8fd1785df2721953291618e35b6e4c7f67bfe796000ab53b0bd54c2bf2",
+    "onetrace_verify-0.12.0-py3-none-any.whl": "a8d3f9b7a3a9fcf98f7a9d1a83065e3dba5bed09f205ba86a9bc47335885835e",
+    "onetrace_verify-0.12.0.tar.gz": "7a01a0ef91cbacf5f0aa86f21bbed00be53dd863f42e5a1e871c72b0277a3157",
+}
 #: Console 0.5.1's to 0.6.1's, onetrace 0.6.1 and onetrace-verify 0.6.1, from PyPI: its four files, as
 #: PyPI serves them, written here by script from its JSON.
 RELEASE_0_6_1 = {
@@ -156,7 +164,7 @@ ACCEPTED_HASHES = {
 }
 
 
-def test_the_lock_pins_exactly_the_0_11_0_wheels(examined):
+def test_the_lock_pins_exactly_the_0_12_0_wheels(examined):
     entries = lock_entries()
     examined(2, "pins checked against PyPI's sha256")
     from tests.test_pins import CRYPTO_PINS, EXPLAIN_PINS, NEIGHBOURS_LOCK, PYJWT_LOCK_KEY
@@ -165,13 +173,13 @@ def test_the_lock_pins_exactly_the_0_11_0_wheels(examined):
     #: The crypto extra's five, from PyPI, are held by tests/test_signed_run.py; PyJWT, onetrace-explain with its
     #: keyring extra, and neighbours by input's by tests/test_pins.py.
     held = CRYPTO_PINS | {PYJWT_LOCK_KEY} | EXPLAIN_PINS | set(pins_of(NEIGHBOURS_LOCK))
-    assert set(entries) - held == {"onetrace==0.11.0", "onetrace-verify==0.11.0"} and held <= set(entries), entries
+    assert set(entries) - held == {"onetrace==0.12.0", "onetrace-verify==0.12.0"} and held <= set(entries), entries
     assert {k: v for k, v in entries.items() if k not in held} == {
-        "onetrace==0.11.0": RELEASE_0_11_0["onetrace-0.11.0-py3-none-any.whl"],
-        "onetrace-verify==0.11.0": RELEASE_0_11_0["onetrace_verify-0.11.0-py3-none-any.whl"],
+        "onetrace==0.12.0": RELEASE_0_12_0["onetrace-0.12.0-py3-none-any.whl"],
+        "onetrace-verify==0.12.0": RELEASE_0_12_0["onetrace_verify-0.12.0-py3-none-any.whl"],
     }, entries
-    assert ONETRACE_WHL_SHA256 == RELEASE_0_11_0["onetrace-0.11.0-py3-none-any.whl"]
-    assert ONETRACE_VERIFY_WHL_SHA256 == RELEASE_0_11_0["onetrace_verify-0.11.0-py3-none-any.whl"]
+    assert ONETRACE_WHL_SHA256 == RELEASE_0_12_0["onetrace-0.12.0-py3-none-any.whl"]
+    assert ONETRACE_VERIFY_WHL_SHA256 == RELEASE_0_12_0["onetrace_verify-0.12.0-py3-none-any.whl"]
 
 
 def lock_hashes(text: str) -> dict[str, list[str]]:
@@ -189,17 +197,17 @@ def lock_hashes(text: str) -> dict[str, list[str]]:
     return out
 
 
-def test_each_lock_pins_both_release_files_of_the_0_11_0_sdk(examined):
-    """Both locks give onetrace 0.11.0 and onetrace-verify 0.11.0 the sha256 of both their release files, the
-    wheel's then the sdist's, and no other: RELEASE_0_11_0, the files PyPI serves for 0.11.0."""
+def test_each_lock_pins_both_release_files_of_the_0_12_0_sdk(examined):
+    """Both locks give onetrace 0.12.0 and onetrace-verify 0.12.0 the sha256 of both their release files, the
+    wheel's then the sdist's, and no other: RELEASE_0_12_0, the files PyPI serves for 0.12.0."""
     want = {
-        "onetrace==0.11.0": [
-            RELEASE_0_11_0["onetrace-0.11.0-py3-none-any.whl"],
-            RELEASE_0_11_0["onetrace-0.11.0.tar.gz"],
+        "onetrace==0.12.0": [
+            RELEASE_0_12_0["onetrace-0.12.0-py3-none-any.whl"],
+            RELEASE_0_12_0["onetrace-0.12.0.tar.gz"],
         ],
-        "onetrace-verify==0.11.0": [
-            RELEASE_0_11_0["onetrace_verify-0.11.0-py3-none-any.whl"],
-            RELEASE_0_11_0["onetrace_verify-0.11.0.tar.gz"],
+        "onetrace-verify==0.12.0": [
+            RELEASE_0_12_0["onetrace_verify-0.12.0-py3-none-any.whl"],
+            RELEASE_0_12_0["onetrace_verify-0.12.0.tar.gz"],
         ],
     }
     locks = {
@@ -267,7 +275,7 @@ def test_sabotage_a_development_wheel_s_hash_back_in_the_lock_is_named(examined)
     texts = _pin_sources()
     dev = DEV_0_4_0["onetrace-0.4.0-py3-none-any.whl"]
     texts["requirements.lock"] = texts["requirements.lock"].replace(
-        RELEASE_0_11_0["onetrace-0.11.0-py3-none-any.whl"], dev
+        RELEASE_0_12_0["onetrace-0.12.0-py3-none-any.whl"], dev
     )
     examined(1, "planted lock")
     assert dev in texts["requirements.lock"]
@@ -329,10 +337,10 @@ def test_the_wheel_cache_names_what_the_lock_pins(examined):
     entries = lock_entries()
     examined(len(w.WHEELS), "cached wheels checked against the lock")
     assert w.SOURCE == "pypi"
-    assert set(w.WHEELS) == {"onetrace==0.11.0", "onetrace-verify==0.11.0"}
+    assert set(w.WHEELS) == {"onetrace==0.12.0", "onetrace-verify==0.12.0"}
     for req, (name, sha) in w.WHEELS.items():
         assert entries[req] == sha, (req, sha)
-        assert RELEASE_0_11_0[name] == sha, (name, sha)
+        assert RELEASE_0_12_0[name] == sha, (name, sha)
 
 
 def _fake_exam(root: Path) -> None:

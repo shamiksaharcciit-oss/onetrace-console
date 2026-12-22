@@ -157,25 +157,21 @@ def _absent(monkeypatch):
 # ------------------------------------------------------------------------------ 2. the extra
 
 
-def test_the_base_install_holds_the_embedder_and_the_extra_is_an_empty_alias():
+def test_the_embedder_is_the_neighbours_extra_and_the_base_install_holds_none_of_it():
     import tomllib
 
     project = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     #: PyJWT is the base's own, for sign-in through Microsoft Entra ID, not the extra's.
     assert project["dependencies"] == [
-        "onetrace>=0.11,<0.12",
-        "onetrace-verify[crypto]>=0.11,<0.12",
+        "onetrace>=0.12,<0.13",
+        "onetrace-verify[crypto]>=0.12,<0.13",
         "pyjwt[crypto]==2.15.1",
         #: Explain's command with its keyring extra (1.2): the base's own, not the extra's.
-        "onetrace-explain[keyring]>=0.3.4,<0.4",
-        #: Neighbours by input's in-process embedder, installed with the console since 1.2.
-        "onnxruntime==1.31.0",
-        "tokenizers==0.23.3",
-        "numpy==2.5.4",
+        "onetrace-explain[keyring]>=0.3.5,<0.4",
     ]
     assert project["optional-dependencies"] == {
-        #: Kept, empty, so that install lines naming it still work.
-        "neighbours": [],
+        #: Neighbours by input's in-process embedder (1.3): an extra again, so the console installs on every platform.
+        "neighbours": ["onnxruntime==1.31.0", "tokenizers==0.23.3", "numpy==2.5.4"],
         #: Trace forwarding's protobuf, an extra of its own (`forwarding`).
         "otlp": ["opentelemetry-proto>=1.39,<1.46"],
         #: The store's backends and the Postgres index, each an extra of its own (`storage_s3`, `storage_azure`,
@@ -187,14 +183,14 @@ def test_the_base_install_holds_the_embedder_and_the_extra_is_an_empty_alias():
         "approvals": ["oneloop-verify==0.2.2"],
         #: The demo's LangGraph agent, re-recorded in an environment of its own (`tools/record_langgraph_demo.py`).
         "demo-langgraph": [
-            "onetrace-auto==0.11.0",
+            "onetrace-auto==0.12.0",
             "langgraph==1.2.24",
             "langgraph-checkpoint==4.3.2",
             "openai==3.58.0",
         ],
         #: The Agent Framework runs the tests read, re-recorded in an environment of its own
         #: (`tools/record_agent_framework_demo.py`).
-        "demo-agent-framework": ["onetrace-auto==0.11.0", "agent-framework-openai==1.18.2", "openai==3.66.0"],
+        "demo-agent-framework": ["onetrace-auto==0.12.0", "agent-framework-openai==1.18.2", "openai==3.66.0"],
     }
     base = (REPO / "requirements.lock").read_text(encoding="utf-8")
     assert all(
@@ -680,7 +676,7 @@ def test_the_operator_readme_says_what_the_extra_is_and_what_it_is_not():
     from onetrace_console.neighbours import NON_CLAIMS
 
     text = (REPO / "OPERATOR_README.md").read_bytes().decode("utf-8")
-    head = "## Neighbours by input: with the console, on by default on this machine"
+    head = "## Neighbours by input: with the `[neighbours]` extra, on by default on this machine"
     assert text.count(head) == 1
     section = text.split(head, 1)[1].split("\r\n## ", 1)[0]
     for claim in NON_CLAIMS:

@@ -582,7 +582,7 @@ def agree_state(folder: Path, envelope: dict | None, decision_export: list | Non
             report, problem = None, str(e)
         from onetrace_console import decision_limit
 
-        report = decision_limit.reread(report, [s.data for s in record.receipts], decision_export)
+        report = decision_limit.reread(report, [s.data for s in record.receipts], decision_export, checked_by(envelope))
         read = records_agree_reading(record, report, problem)
     except RecordError:
         return {"agree": "", "agree_why": ""}

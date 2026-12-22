@@ -50,8 +50,8 @@ PROBABILITIES = "Each bar is the chosen token's probability, from the log-probab
 NO_STEPS = "No per-step capture was taken for this call, so there is no token timeline."
 DIFFERENT_HISTORY = (
     "Tokens after step {n} were generated from different histories, so a match there is not agreement and a mismatch "
-    "is not a new finding. No teacher-forced check is recorded, so an independent change behind the first is not ruled "
-    "out."
+    "is not a new finding. No teacher-forced check is recorded, so a separate change behind the first may still be "
+    "there."
 )
 SEED_NOTE = "A seed digest identifies the seed; it hides nothing, since common seeds can be guessed."
 DOES_NOT_SAY = (

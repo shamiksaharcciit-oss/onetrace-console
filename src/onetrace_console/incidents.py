@@ -167,6 +167,20 @@ def _evidence_for_run(run: StoredRun) -> str:
 # ----------------------------------------------------------------------- the five rules
 
 
+def _withheld(envelope: dict) -> str:
+    """The verifier's whole output, the unlisted-input row's path withheld: by the parsed rows where the report parses,
+    then always by the row's printed form (`viewer.model.withhold_unlisted`, `withhold_unlisted_printed`)."""
+    from onetrace_console.viewer.model import withhold_unlisted, withhold_unlisted_printed
+    from onetrace_console.viewer.report import ReportUnreadable, parse
+
+    out = envelope.get("stdout", "")
+    try:
+        out = withhold_unlisted(out, parse(envelope))
+    except ReportUnreadable:
+        pass
+    return withhold_unlisted_printed(out)
+
+
 def _contradicts(run: StoredRun, store: Store) -> list[Incident]:
     """One incident per run whose stored verifier report carries a failing verdict.
 
@@ -195,10 +209,12 @@ def _contradicts(run: StoredRun, store: Store) -> list[Incident]:
                 subject_kind="run",
                 source_sha=run.check_report,
                 field_path=WHOLE_OUTPUT,
-                quoted=envelope.get("stdout", ""),
+                quoted=_withheld(envelope),
                 evidence=_evidence_for_run(run),
             )
         ]
+    from onetrace_console.viewer.model import withhold_unlisted_printed
+
     failing = [ln for ln in envelope.get("stdout", "").splitlines() if ln.startswith("[FAIL")]
     if not failing:
         #: The record says `contradicts` but its report shows no failing row. That is a
@@ -217,7 +233,7 @@ def _contradicts(run: StoredRun, store: Store) -> list[Incident]:
             subject_kind="run",
             source_sha=run.check_report,
             field_path="stdout[FAIL]",
-            quoted="\n".join(failing),
+            quoted=withhold_unlisted_printed("\n".join(failing)),
             evidence=_evidence_for_run(run),
         )
     ]

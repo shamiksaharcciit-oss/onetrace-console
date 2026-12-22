@@ -49,7 +49,7 @@ def test_a_bad_principal_name_is_refused(tmp_path, examined):
         store.create("Not-A-Valid-Name")
 
 
-def test_two_tokens_for_the_same_principal_are_independent(tmp_path, examined):
+def test_two_tokens_for_the_same_principal_are_separate(tmp_path, examined):
     """Revoking one must not affect the other -- each token is its own record,
     not a single credential per principal.
     """

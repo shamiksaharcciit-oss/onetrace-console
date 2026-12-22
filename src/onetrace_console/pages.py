@@ -185,12 +185,17 @@ def authorization_rung(run: StoredRun, store: Store, receipts: list[dict] | None
 
     if not declares_authorization(run, store):
         return "no-records", "rung.state.no_records", ((Text(NO_AUTHORIZATION),),)
-    rows = onedoor_panel.decision_rows(_envelope(run, store, required=False))
+    envelope = _envelope(run, store, required=False)
+    rows = onedoor_panel.decision_rows(envelope)
     if receipts is not None:
-        #: The export row onetrace-verify 0.11 can't check (non-ASCII decision rows): not checked, never a No.
+        #: The export row onetrace-verify 0.11 can't check (non-ASCII decision rows): not checked, never a No; only for
+        #: a check a verifier below 0.12 made.
         from onetrace_console import decision_limit
+        from onetrace_console.checks import checked_by
 
-        rows = decision_limit.reread_rows(rows, receipts, decision_limit.export_rows(store, run.key))
+        rows = decision_limit.reread_rows(
+            rows, receipts, decision_limit.export_rows(store, run.key), checked_by(envelope)
+        )
     if not rows:
         return ("couldnt-check", "rung.state.couldnt_check", ((Text(AUTHORIZED_NO_ROWS),),))
     results = [str(r.get("result", "")) for r in rows]

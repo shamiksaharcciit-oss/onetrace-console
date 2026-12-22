@@ -3202,6 +3202,7 @@ def _render_all_read(store: Store, *, generated_at: str, marked: tuple[str, froz
         groups, held = (), {}
     from onetrace_console.pipeline_pages import FILTERS, page_href, render_pipeline
 
+    flags_read = None
     for p in groups:
         if marked is not None and p.label != marked[0]:
             continue
@@ -3218,6 +3219,20 @@ def _render_all_read(store: Store, *, generated_at: str, marked: tuple[str, froz
             pages[memory_tab.page_href(p.label)] = drawn(
                 lambda p=p: memory_tab.render(p, store, generated_at=generated_at)
             )
+            #: Each of its runs' memory-flags file, the tab's download (`memory_flags`), made with the pages: its
+            #: time is theirs, so the same store draws the same bytes.
+            from onetrace_console import memory_flags
+            from onetrace_console import memory_lineage as ml
+
+            drawn_index = run_index.drawn_with() or {}
+            if flags_read is None:
+                flags_read = memory_flags.prepared(store)
+            for flagged in memory_tab.runs_with_state(p, drawn_index):
+                pages[memory_flags.href(flagged["key"])] = memory_flags.text(
+                    memory_flags.export(
+                        store, drawn_index, flagged["key"], ml.DEFAULT_HOPS, made_at=generated_at, read=flags_read
+                    )
+                )
         #: Its drift page, against the first run and against each run's previous.
         from onetrace_console.drift import AGAINST, render_drift
         from onetrace_console.drift import page_href as drift_href

@@ -1,0 +1,200 @@
+# The release's images (O33): built in this public repository from the public export commit, by hand alone
+# (workflow_dispatch); `packages: write` in this workflow's push job alone. Two runs, each started by the owner:
+#
+# - mode "record": each image (the console's, deploy/service/Dockerfile; the database role job's,
+#   deploy/db-role-job/Dockerfile) built twice with the reproducible recipe (BuildKit by digest, no cache,
+#   SOURCE_DATE_EPOCH the commit's time, timestamps rewritten, no attestations) to an OCI layout; the two builds of
+#   each must be one image, or the run fails. Its digest, its fingerprint (tools/image_fingerprint.py: the sha256 of
+#   the config's rootfs.diff_ids joined by commas) and its file list are kept as the run's artifact. Nothing is
+#   pushed. The export scan then reads each file list, before any push.
+# - mode "push" (the owner's word, after the scan): each image built again and pushed by digest alone; the digest
+#   the registry gives must be the one the record run kept (given here), or the run stops before any tag. Then the
+#   tag: the version alone, no floating tag.
+#
+# The console's image needs the approvals wheel, oneloop-verify 0.2.2, which ships among release v1.2.0's assets:
+# fetched from there (this repository's own release, named from GitHub's context) and checked by its sha256 before
+# use. The workflow names no owner or repository: both come from the run's context.
+name: release-images
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "record (build twice, compare, keep the record) or push (rebuild, push by digest, tag)"
+        required: true
+        type: choice
+        options: [record, push]
+      commit:
+        description: "The public export commit's full sha"
+        required: true
+      console_digest:
+        description: "push: the console image's digest the record run kept"
+        required: false
+      db_role_digest:
+        description: "push: the database role job image's digest the record run kept"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-images
+  cancel-in-progress: false
+
+env:
+  BUILDKIT_IMAGE: "moby/buildkit@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe" # v0.34.2, Docker Hub, the OCI index
+  APPROVALS_WHEEL_URL: "${{ github.server_url }}/${{ github.repository }}/releases/download/v1.2.0/oneloop_verify-0.2.2-py3-none-any.whl"
+  APPROVALS_WHEEL_SHA256: "818830fc5ccc76c2b223b1f8759bf2f073cba1e85888e1b1d9f02d6c9687ec1f"
+  OWNER: ${{ github.repository_owner }}
+  COMMIT: ${{ inputs.commit }}
+
+jobs:
+  record:
+    if: inputs.mode == 'record'
+    name: Record (two builds of each image, one image each; nothing pushed)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the export commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+
+      - name: The commit is the one named
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit is not a full sha: $COMMIT"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "::error::checked out $(git rev-parse HEAD), not $COMMIT"; exit 1; }
+
+      - name: The approvals wheel, by its sha256
+        run: |
+          mkdir -p wheelhouse/approvals
+          curl -fsSL -o wheelhouse/approvals/oneloop_verify-0.2.2-py3-none-any.whl "$APPROVALS_WHEEL_URL"
+          echo "$APPROVALS_WHEEL_SHA256  wheelhouse/approvals/oneloop_verify-0.2.2-py3-none-any.whl" | sha256sum -c -
+
+      - name: BuildKit, by its digest
+        run: |
+          [[ "$BUILDKIT_IMAGE" =~ ^[a-z0-9./-]+@sha256:[0-9a-f]{64}$ ]] || { echo "::error::BUILDKIT_IMAGE is not pinned by digest"; exit 1; }
+          docker buildx create --name pinned --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --use
+
+      - name: Two builds of each image; the two must be one image
+        run: |
+          epoch="$(git log -1 --format=%ct)"
+          mkdir -p "$RUNNER_TEMP/record"
+          echo "$epoch" > "$RUNNER_TEMP/record/sourceDateEpoch"
+          build() {  # name dockerfile extra-args...
+            local name="$1" file="$2"; shift 2
+            for n in 1 2; do
+              docker buildx build --builder pinned --no-cache --provenance=false --sbom=false -f "$file" "$@" \
+                --build-arg SOURCE_DATE_EPOCH="$epoch" \
+                --output "type=oci,dest=$RUNNER_TEMP/$name-$n.tar,rewrite-timestamp=true" .
+            done
+            one="$(python3 tools/image_fingerprint.py "$RUNNER_TEMP/$name-1.tar" --files "$RUNNER_TEMP/record/$name-files.txt")"
+            two="$(python3 tools/image_fingerprint.py "$RUNNER_TEMP/$name-2.tar")"
+            [ "$one" = "$two" ] || { echo "::error::$name: the two builds differ: $one and $two"; exit 1; }
+            echo "$one" > "$RUNNER_TEMP/record/$name.json"
+            echo "$name: $one ($(wc -l < "$RUNNER_TEMP/record/$name-files.txt") files)"
+          }
+          build console deploy/service/Dockerfile --build-context approvals=wheelhouse/approvals
+          build dbRole deploy/db-role-job/Dockerfile
+          python3 - "$RUNNER_TEMP/record" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          from pathlib import Path
+          d = Path(sys.argv[1])
+          out = {"commit": __import__("os").environ["COMMIT"], "sourceDateEpoch": (d / "sourceDateEpoch").read_text().strip(),
+                 "images": {n: json.loads((d / f"{n}.json").read_text()) for n in ("console", "dbRole")}}
+          print("```json\n" + json.dumps(out, indent=2, sort_keys=True) + "\n```")
+          PY
+
+      - name: Keep the record and the file lists
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-images-record
+          path: ${{ runner.temp }}/record
+          if-no-files-found: error
+
+  push:
+    if: inputs.mode == 'push'
+    name: Push (each rebuilt, pushed by digest, compared with the record, then tagged)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      CONSOLE_DIGEST: ${{ inputs.console_digest }}
+      DB_ROLE_DIGEST: ${{ inputs.db_role_digest }}
+    steps:
+      - name: Check out the export commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+
+      - name: The commit, the digests and the version
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit is not a full sha: $COMMIT"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "::error::checked out $(git rev-parse HEAD), not $COMMIT"; exit 1; }
+          for d in "$CONSOLE_DIGEST" "$DB_ROLE_DIGEST"; do
+            [[ "$d" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::a digest the record run kept is needed: $d"; exit 1; }
+          done
+          python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])' > "$RUNNER_TEMP/version"
+          echo "version: $(cat "$RUNNER_TEMP/version")"
+
+      - name: The approvals wheel, by its sha256
+        run: |
+          mkdir -p wheelhouse/approvals
+          curl -fsSL -o wheelhouse/approvals/oneloop_verify-0.2.2-py3-none-any.whl "$APPROVALS_WHEEL_URL"
+          echo "$APPROVALS_WHEEL_SHA256  wheelhouse/approvals/oneloop_verify-0.2.2-py3-none-any.whl" | sha256sum -c -
+
+      - name: BuildKit, by its digest
+        run: |
+          docker buildx create --name pinned --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --use
+
+      - name: Push each by digest; the registry's digest must be the recorded one
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          epoch="$(git log -1 --format=%ct)"
+          push() {  # name repository want dockerfile extra-args...
+            local name="$1" repo="$2" want="$3" file="$4"; shift 4
+            docker buildx build --builder pinned --no-cache --provenance=false --sbom=false -f "$file" "$@" \
+              --build-arg SOURCE_DATE_EPOCH="$epoch" \
+              --output "type=image,name=ghcr.io/$OWNER/$repo,push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true,rewrite-timestamp=true" \
+              --metadata-file "$RUNNER_TEMP/$name-push.json" .
+            got="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$RUNNER_TEMP/$name-push.json")"
+            [ "$got" = "$want" ] || { echo "::error::$name: pushed $got, not the recorded $want; no tag is put on it"; exit 1; }
+            echo "$name: pushed ghcr.io/$OWNER/$repo@$got"
+          }
+          push console onetrace-console "$CONSOLE_DIGEST" deploy/service/Dockerfile --build-context approvals=wheelhouse/approvals
+          push dbRole onetrace-console-db-role "$DB_ROLE_DIGEST" deploy/db-role-job/Dockerfile
+
+      - name: The version's tag on each pushed digest
+        run: |
+          # The tag comes from a build's own output, never from re-tagging the pushed digest (which wraps one image in a
+          # one-entry index, another digest): the image built again, named with the version and pushed; its digest must
+          # be the recorded one, and the tag, read back, must name it.
+          version="$(cat "$RUNNER_TEMP/version")"
+          epoch="$(git log -1 --format=%ct)"
+          tag() {  # name repository want dockerfile extra-args...
+            local name="$1" repo="$2" want="$3" file="$4"; shift 4
+            docker buildx build --builder pinned --no-cache --provenance=false --sbom=false -f "$file" "$@" \
+              --build-arg SOURCE_DATE_EPOCH="$epoch" \
+              --output "type=image,name=ghcr.io/$OWNER/$repo:$version,push=true,oci-mediatypes=true,rewrite-timestamp=true" \
+              --metadata-file "$RUNNER_TEMP/$name-tag.json" .
+            got="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$RUNNER_TEMP/$name-tag.json")"
+            [ "$got" = "$want" ] || { echo "::error::$name: tagged $got, not the recorded $want"; exit 1; }
+            read="$(docker buildx imagetools inspect "ghcr.io/$OWNER/$repo:$version" --format '{{.Manifest.Digest}}')"
+            [ "$read" = "$want" ] || { echo "::error::$name: the tag $version reads back as $read, not $want"; exit 1; }
+            echo "$name: ghcr.io/$OWNER/$repo:$version = $want"
+          }
+          tag console onetrace-console "$CONSOLE_DIGEST" deploy/service/Dockerfile --build-context approvals=wheelhouse/approvals
+          tag dbRole onetrace-console-db-role "$DB_ROLE_DIGEST" deploy/db-role-job/Dockerfile

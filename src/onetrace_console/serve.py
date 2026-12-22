@@ -488,12 +488,21 @@ NEIGHBOURS_BY_DEFAULT = "ONETRACE_NEIGHBOURS_BY_DEFAULT"
 
 
 def _neighbours_by_default(store: Store, root: Path, config: Config | None) -> None:
-    """On by default: a console on this machine (listening on a loopback address) whose store no one has chosen for
-    starts fetching the default model in the background, each file checked by its sha256, and turns neighbours on once
-    they all match. With no network the fetch fails, its setup page says why, and it is tried again at the next start;
-    the rest of the console is as it is. A console others reach, a deployment among them, turns it on only when its
-    operator does."""
-    if config is None or config.public or not _loopback_listener(config.host):
+    """On by default: a single-user console on this machine (listening on a loopback address, sign-in off and no
+    trusted proxy configured) whose store no one has chosen for starts fetching the default model in the background,
+    each file checked by its sha256, and turns neighbours on once they all match. With no network the fetch fails, its
+    setup page says why, and it is tried again at the next start; the rest of the console is as it is. A console others
+    reach (sign-in on, or behind a trusted proxy, whatever its listen address; a deployment among them) never fetches or
+    embeds by itself: it turns it on only when its operator does."""
+    from onetrace_console.local_host import this_machine
+
+    #: The host the operator named, `localhost` as 127.0.0.1 (the console's one rule for a host named).
+    if config is None or config.public or not this_machine(config.host):
+        return
+    if config.sign_in.get("enabled") or config.tls_proxy.get("trusted"):
+        return
+    #: The operator's own switch (`neighbours.by_default` false): never on by itself, from the store's first start.
+    if not config.neighbours.get("by_default", True):
         return
     #: Kept off without a choice where the environment says so: the test suite's own consoles, which never fetch.
     if os.environ.get(NEIGHBOURS_BY_DEFAULT, "1") == "0":
@@ -518,6 +527,7 @@ def _neighbours_by_default(store: Store, root: Path, config: Config | None) -> N
             who=settings.DEFAULT_WHO,
             confirmed=settings.confirmation(settings.DEFAULT_CHOICE),
             after=after,
+            by_default=True,
         )
     except Exception:  # noqa: BLE001 - logged; the setup page says what is there
         traceback.print_exc(file=sys.stderr)
@@ -571,16 +581,21 @@ def clear_unfinished_writes(pages: Path) -> list[Path]:
     return cleared
 
 
-def _render_startup_pages(store: Store, root: Path, config: Config | None = None, *, recheck: bool = True) -> None:
+def _render_startup_pages(
+    store: Store, root: Path, config: Config | None = None, *, recheck: bool = True, fetch: bool = True
+) -> None:
     """`_render_startup_pages_read`, in one reading of the store (`Store.reading`), after the temporary files a cut-off
     write left are cleared (`clear_unfinished_writes`). `recheck`: False for a static export, which draws the stored
-    checks as they are (the console serving the store shows them) and checks no run again."""
+    checks as they are (the console serving the store shows them) and checks no run again. `fetch`: False for a static
+    export, which never starts neighbours by input's default fetch (`_neighbours_by_default`)."""
     clear_unfinished_writes(_pages(root))
     with store.reading():
-        _render_startup_pages_read(store, root, config, recheck=recheck)
+        _render_startup_pages_read(store, root, config, recheck=recheck, fetch=fetch)
 
 
-def _render_startup_pages_read(store: Store, root: Path, config: Config | None = None, *, recheck: bool = True) -> None:
+def _render_startup_pages_read(
+    store: Store, root: Path, config: Config | None = None, *, recheck: bool = True, fetch: bool = True
+) -> None:
     """Every page `pages/` should hold, rebuilt from `store/` alone -- so a restart is a
     re-render, never a loss. `_render_all_pages` alone (Home, the tally pages, Incidents,
     the rule lists) is not enough on its own: it does not touch a run's own detail pages
@@ -606,9 +621,9 @@ def _render_startup_pages_read(store: Store, root: Path, config: Config | None =
     #: A run whose stored check ran with another trust file, or another time-stamp authority,
     #: than the ones set now is checked again, so its Signed and Committed rungs are the current
     #: files' -- and said, never silent. The same files: not checked again.
+    from onetrace_console import check_again
     from onetrace_console.checks import (
         check_options,
-        run_and_record,
         stored_recipients_record,
         stored_trust_record,
         stored_tsa_record,
@@ -630,7 +645,10 @@ def _render_startup_pages_read(store: Store, root: Path, config: Config | None =
             recorded != current or recorded_tsa != current_tsa or recorded_recipients != current_recipients
         ):
             try:
-                run_and_record(run, store, **options)
+                #: As Check again does: the check the run held is kept among its earlier checks, never replaced
+                #: unseen. A local console alone checks again at start (`config.public` draws no pages here), so the
+                #: run's own lock is enough.
+                check_again.check_again(run, store, options, when=_now())
                 rechecked += 1
             except Exception:  # noqa: BLE001 - the run keeps its earlier check; logged
                 import traceback
@@ -642,7 +660,8 @@ def _render_startup_pages_read(store: Store, root: Path, config: Config | None =
             f"{current_tsa}; {rechecked} stored run(s) checked again with them",
             file=sys.stderr,
         )
-    _neighbours_by_default(store, root, config)
+    if fetch:
+        _neighbours_by_default(store, root, config)
     _neighbours_refresh(store, config)
     from onetrace_console import startup_progress
 
@@ -836,7 +855,7 @@ class Handler(BaseHTTPRequestHandler):
     rate_limit_per_client: RateLimiter = None  # type: ignore[assignment]  # None until main() sets it, and read only where sign-in is on
     #: `token_store` is `None` under the same "disabled means unconstructed" rule as
     #: the four above; `rate_limit_concurrent_hashes` guards `verify_password` itself,
-    #: independent of which account or client is asking.
+    #: whichever account or client is asking.
     token_store: TokenStore | None = None
     #: The audit log (`audit.Audit`): off, and recording nothing, until main() reads `audit.enabled`.
     audit: Audit = Audit()
@@ -1655,12 +1674,16 @@ class Handler(BaseHTTPRequestHandler):
         else:
             status, said = readiness(self.store, self.coordination)
             body, kind = (_json.dumps(said, sort_keys=True) + "\n").encode("utf-8"), "application/json"
-        self.send_response(status)
-        self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            #: The prober went before its answer was written: one line, no traceback.
+            sys.stderr.write(f"probe: {urlsplit(self.path).path} answered {status}; the prober had gone\n")
 
     def _scim_answer(self, answer) -> None:
         import json as _json
@@ -1937,6 +1960,10 @@ class Handler(BaseHTTPRequestHandler):
         if rel in _DRAWN_AS_ASKED:
             _DRAWN_AS_ASKED[rel](self)
             return
+        screen_b_asked = re.fullmatch(r"growth/([a-z0-9][a-z0-9-]{0,63})/requests/([^/]+)", rel)
+        if screen_b_asked:
+            self._handle_screen_b(screen_b_asked.group(1), screen_b_asked.group(2), asked)
+            return
         if rel == "bisect":
             self._handle_bisect()
             return
@@ -1975,6 +2002,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
         if not target.is_file():
             self._respond(404, f"not rendered: {asked}\n".encode(), "text/plain")
+            return
+        from onetrace_console import memory_flags
+
+        if re.fullmatch(rf"{memory_flags.FOLDER}/[0-9a-f]{{64}}\.json", rel):
+            #: A run's memory-flags file, the Memory tab's download: data, served as drawn, never filled as a page, and
+            #: never sniffed as anything but JSON, on any console.
+            self._respond(200, target.read_bytes(), "application/json", [("X-Content-Type-Options", "nosniff")])
             return
         #: The frame is filled here, as the page is served, because only the
         #: server knows the session the footer states. A page with no empty frame -- a sealed
@@ -2166,6 +2200,14 @@ class Handler(BaseHTTPRequestHandler):
                     self._respond(403, b"missing or mismatched CSRF token\n", "text/plain")
                     return
                 self._handle_explain_setup(body)
+            elif split.path == "/growth/answer":
+                #: An answer posted from screen B (`screen_b`): a signed-in person's, the role checked in the handler.
+                if not self._enforce_role("POST", split.path):
+                    return
+                if not self._check_action_csrf(body=body):
+                    self._respond(403, b"missing or mismatched CSRF token\n", "text/plain")
+                    return
+                self._handle_screen_b_answer(body)
             elif split.path == "/check-again":
                 #: A stored run checked again on request (`check_again`), every earlier check kept. A public console
                 #: refused every POST above, this one included.
@@ -3350,6 +3392,133 @@ class Handler(BaseHTTPRequestHandler):
             )
         self._respond(status, self._framed(drawn, f"runs/{key}/decide", store), "text/html; charset=utf-8")
 
+    # -------------------------------------------------------------- screen B
+    #: Screen B's response: whole in itself, nothing fetched, no script, forms posted to this console only.
+    SCREEN_B_HEADERS = [
+        (
+            "Content-Security-Policy",
+            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; "
+            "base-uri 'none'",
+        ),
+        ("X-Content-Type-Options", "nosniff"),
+        ("Cache-Control", "no-store"),
+    ]
+
+    def _screen_b_person(self, workflow: str):
+        """(the workflow's copy, the person's ratifier string or None, whether they hold its growth-approver role,
+        whether they are an admin, the console's id); None where no signed-in person asks, or no such workflow."""
+        from onetrace_console import roles
+        from onetrace_console.growth_api import store_for
+        from onetrace_console.growth_copy import GrowthError
+        from onetrace_console.pseudonyms import mapping
+
+        session = self._current_session()
+        if session is None or not self.store_root:
+            return None
+        try:
+            copy = store_for(
+                workflow, store_root=Path(self.store_root), coordination=self.coordination, audit=self.audit
+            )
+            if copy.anchor() is None:
+                return None
+            names = mapping(Path(self.store_root), self.audit, self.coordination)
+            person = names.of(session.username)
+            approver = person in copy.approvers()
+        except (GrowthError, OSError, ValueError):
+            return None
+        admin = getattr(self, "_request_role", None) == roles.ADMIN
+        return copy, person, approver, admin, names.console_id
+
+    def _handle_screen_b(
+        self, workflow: str, request_id: str, asked: str, *, said: str = "", status: int = 200
+    ) -> None:
+        """Screen B for one request (`screen_b`): only to a person holding the workflow's growth-approver role, who
+        sees Approve and Decline while it waits, or an admin, who sees it without them; anyone else, the answer for a
+        page not drawn. The page is drawn from the packet alone, its packet and exact bytes kept."""
+        from onetrace_console import presentation, screen_b
+        from onetrace_console.growth_copy import GrowthError
+        from onetrace_console.growth_requests import state_of
+
+        got = self._screen_b_person(workflow)
+        if got is None or not (got[2] or got[3]):
+            self._respond(404, f"not rendered: {asked}\n".encode(), "text/plain")
+            return
+        copy, _person, approver, _admin, console_id = got
+        try:
+            packet = screen_b.packet_now(copy, request_id, console_id)
+            state = state_of(request_id, copy.events(), copy.record(request_id))
+        except (presentation.Changed, GrowthError):
+            self._respond(404, f"not rendered: {asked}\n".encode(), "text/plain")
+            return
+        waiting = state == "waiting"
+        if not waiting and not said:
+            said = f"This request is {state}: there is nothing to answer here."
+        session = self._current_session()
+        html, _digest = screen_b.draw(
+            packet, csrf=self._session_csrf() or "", can_answer=approver and waiting, said=said
+        )
+        screen_b.keep_sent(
+            Path(self.store_root),
+            workflow,
+            packet,
+            html,
+            session_id=session.session_id,
+            keep_html=bool((self.config.growth or {}).get("keep_presented_html", True)),
+        )
+        self._respond(status, html, "text/html; charset=utf-8", self.SCREEN_B_HEADERS)
+
+    def _handle_screen_b_answer(self, body: bytes) -> None:
+        """An answer posted from screen B: only from a person holding the workflow's growth-approver role; refused,
+        nothing decided, where the page was drawn from another packet (`screen_b.STALE`) or the request no longer
+        waits; otherwise decided through the copy, and then the page's image made apart (`screen_b.render_later`)."""
+        from onetrace_console import presentation, screen_b
+        from onetrace_console.audit import AuditRefused
+        from onetrace_console.growth_copy import GrowthError
+        from onetrace_console.signin import parse_signin_form
+
+        form = parse_signin_form(body) if body else {}
+        workflow, request_id = form.get("workflow", ""), form.get("request_id", "")
+        choice, note = form.get("choice", ""), form.get("note", "").strip()
+        got = self._screen_b_person(workflow) if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", workflow) else None
+        if got is None or not got[2]:
+            self._respond(
+                403, b"refused: only a person holding this workflow's growth-approver role answers\n", "text/plain"
+            )
+            return
+        if choice not in ("yes", "no"):
+            self._respond(400, b"choice is yes or no\n", "text/plain")
+            return
+        if note and choice == "yes":
+            self._respond(400, b"a note goes only with Decline\n", "text/plain")
+            return
+        copy, person, _approver, _admin, console_id = got
+        session = self._current_session()
+        asked = screen_b.path_of(workflow, request_id).lstrip("/")
+        try:
+            decision = screen_b.answer(
+                copy,
+                Path(self.store_root),
+                request_id,
+                packet_digest=form.get("packet_digest", ""),
+                yes=choice == "yes",
+                note=note,
+                ratifier=person,
+                actor=self._principal(),
+                console_id=console_id,
+                session_id=session.session_id,
+            )
+        except presentation.Changed as e:
+            self._handle_screen_b(workflow, request_id, asked, said=str(e), status=409)
+            return
+        except GrowthError as e:
+            self._handle_screen_b(workflow, request_id, asked, said=f"Not decided: {e}", status=409)
+            return
+        except AuditRefused as e:
+            self._respond(503, f"Not done: {e}.\n".encode(), "text/plain; charset=utf-8", [("Retry-After", "1")])
+            return
+        screen_b.render_later(Path(self.store_root), workflow, decision.get("html_digest", ""))
+        self._respond(303, b"", "text/plain", [("Location", screen_b.path_of(workflow, request_id))])
+
     def _handle_check_again(self, body: bytes) -> None:
         """One press of Check again on a run's "As it is now" page: recorded in the audit log, the run checked again with
         this console's trust file and time-stamp authority (`checks.check_options`), the check it held before kept
@@ -3367,7 +3536,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._audited("run.checked-again", run.key, {"verifier before": check_again.verifier_of(run, store)}):
             return
-        updated = check_again.check_again(run, self.store, check_options(self.config), when=_now())
+        across = None
+        if self.coordination is not None:
+            from onetrace_console import replica_pg
+
+            coordination = self.coordination
+            across = lambda: replica_pg.advisory_lock(coordination, f"check-again {run.key}")  # noqa: E731
+        updated = check_again.check_again(run, self.store, check_options(self.config), when=_now(), across=across)
         _render_run_pages(updated, self.store, self.store_root, self.config)
         _render_all_pages(self.store, self.store_root, self.config)
         self._respond(303, b"", "text/plain", [("Location", f"/runs/{run.key}/compared.html#checks")])
@@ -4198,6 +4373,26 @@ SIGNIN_LIMIT_WORDS = {
 REPLICAS_DSN_VARIABLE = "ONETRACE_CONSOLE_REPLICAS__DSN"
 
 
+#: Each readiness part's last reading in this process, so a change is logged once and a probe every 10 s logs nothing new.
+READINESS_SEEN: dict[str, str] = {}
+
+
+def _readiness_said(said: dict[str, str]) -> None:
+    """One line in the log for each part whose reading changed: not ready, naming what it found (never a connection
+    string: each reading is said by what failed); ready again, once it answers. The prober reads only the status."""
+    for part, value in said.items():
+        before = READINESS_SEEN.get(part)
+        if value == before:
+            continue
+        READINESS_SEEN[part] = value
+        ok = value.startswith("ok") or value in ("none named", "one console")
+        if not ok:
+            sys.stderr.write(f"readiness: {part} not ready: {value}\n")
+        elif before is not None and not (before.startswith("ok") or before in ("none named", "one console")):
+            sys.stderr.write(f"readiness: {part} ready again: {value}\n")
+    sys.stderr.flush()
+
+
 def readiness(store, coordination=None) -> tuple[int, dict]:
     """Whether this console is ready to serve, as `/readyz` answers: 200 where each part answers, 503 where one does
     not, and a body naming each part and what it found. The store answers a listing; the index, where one is named,
@@ -4242,6 +4437,7 @@ def readiness(store, coordination=None) -> tuple[int, dict]:
         except Exception as e:  # noqa: BLE001 - said by its type
             said["replicas"] = f"no answer ({type(e).__name__})"
     ready = all(v.startswith("ok") or v in ("none named", "one console") for v in said.values())
+    _readiness_said(said)
     return (200 if ready else 503), {"ready": ready, **said}
 
 
@@ -4928,7 +5124,9 @@ def main(
         #: The device key is written once by `onetrace-console init-store`, never at start: two consoles starting
         #: together would each make one and sign with their own.
         from onetrace_console.device_cookie import read_key
+        from onetrace_console.private_files import say_on_windows
 
+        say_on_windows()
         if read_key(store_root / ACCOUNTS_DIRNAME) is None:
             print(
                 "refusing to start: the store has no device key: run onetrace-console init-store first\n"
@@ -5172,7 +5370,8 @@ UNSIGNED_DELIVERY_REFUSED = (
 
 def _loopback_listener(address: str) -> bool:
     """True where the address a listener is bound to is a loopback address (127.0.0.0/8, ::1, or ::1's IPv4-mapped
-    form of a 127 address). A name, `localhost` included, is never taken for one: the server holds the address."""
+    form of a 127 address). A name, `localhost` included, is never taken for one: the server holds the address. (A
+    host the operator names, `localhost` among them, is judged by the console's one rule, `local_host.this_machine`.)"""
     import ipaddress
 
     try:

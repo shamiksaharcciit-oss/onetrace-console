@@ -71,12 +71,13 @@ def test_a_tampered_ascii_row_still_fails(vectors):
 
 
 def test_a_tampered_non_ascii_row_reads_not_checked_never_verified(vectors):
-    """0.11 can't tell an altered non-ASCII row from a genuine one: the console says not checked, never that it holds."""
+    """0.11 can't tell an altered non-ASCII row from a genuine one: the console says not checked, never that it holds.
+    An installed verifier 0.12 or later can: there the altered row is a failure."""
     dl = _limit()
     v = vectors[1]
     row = copy.deepcopy(v["row"])
     row["action_type"] = "payments.transfer.altered"
-    assert dl.limited(_receipts([v["ref"]]), [row]) is True
+    assert dl.limited(_receipts([v["ref"]]), [row]) is (not _installed_at_least_0_12())
 
 
 def test_a_receipt_citing_one_non_ascii_row_and_one_tampered_ascii_row_fails(vectors):
@@ -115,7 +116,9 @@ def test_the_report_s_export_row_reads_not_checked_where_the_limit_explains_it(v
     got = dl.reread(_report((EXPORT_ROW, MISMATCH)), _receipts([v["ref"]]), [v["row"]])
     assert got.decision_limited is True and got.overall == "pass"
     (row,) = [f for f in got.findings if f"{f.subject}: {f.property}" == EXPORT_ROW]
-    assert row.outcome == "not_run" and row.detail.startswith("Not checked: a known limit of onetrace-verify 0.11")
+    assert row.outcome == "not_run" and row.detail.startswith(
+        "Not checked: this check was made by onetrace-verify 0.11"
+    )
 
 
 def test_another_failing_row_or_another_outcome_leaves_the_report_failing(vectors):
@@ -168,3 +171,102 @@ def test_the_authorization_rows_with_a_second_failure_stay_as_they_are(vectors):
         {"name": "decisions: the permit covers the recorded action", "result": "FAIL", "detail": "no permit"},
     ]
     assert dl.reread_rows(rows, _receipts([v["ref"]]), [v["row"]]) == rows
+
+
+#: A check onetrace-verify 0.12 made: it digests a non-ASCII row as onedoor delivered it, so the limit is never drawn
+#: for it: the reading is keyed to the stored check's verifier. The cases above are a check stored with no verifier
+#: named, which a 0.11 or earlier verifier made.
+MADE_BY_0_12 = "onetrace-verify 0.12.0"
+
+
+def _takes_made_by(fn) -> None:
+    import inspect
+
+    assert "made_by" in inspect.signature(fn).parameters, f"{fn.__name__} isn't keyed to the check's verifier"
+
+
+def test_the_limit_is_drawn_only_for_a_check_a_verifier_below_0_12_made():
+    dl = _limit()
+    assert hasattr(dl, "drawn_for"), "the console names which checks the limit is drawn for"
+    assert [
+        dl.drawn_for(v)
+        for v in (
+            None,
+            "onetrace-verify 0.10.0",
+            "onetrace-verify 0.11.0",
+            "onetrace-verify 0.12.0",
+            "onetrace-verify 0.13.1",
+            "another 0.11.0",
+        )
+    ] == [True, True, True, False, False, False]
+
+
+def test_for_a_0_12_check_each_non_ascii_row_is_no_limit(vectors):
+    dl = _limit()
+    _takes_made_by(dl.limited)
+    for v in vectors[1:]:
+        assert dl.limited(_receipts([v["ref"]]), [v["row"]], made_by=MADE_BY_0_12) is False, v["name"]
+
+
+def test_a_0_12_check_s_export_row_is_left_as_the_verifier_wrote_it(vectors):
+    dl = _limit()
+    _takes_made_by(dl.reread)
+    v = vectors[1]
+    report = _report((EXPORT_ROW, MISMATCH))
+    assert dl.reread(report, _receipts([v["ref"]]), [v["row"]], made_by=MADE_BY_0_12) is report
+
+
+def test_a_0_12_check_s_authorization_rows_are_left_as_they_are(vectors):
+    dl = _limit()
+    _takes_made_by(dl.reread_rows)
+    v = vectors[1]
+    rows = [
+        {"name": "decisions: gated steps cite a decision", "result": "PASS", "detail": ""},
+        {"name": EXPORT_ROW, "result": "FAIL", "detail": MISMATCH},
+    ]
+    assert dl.reread_rows(rows, _receipts([v["ref"]]), [v["row"]], made_by=MADE_BY_0_12) == rows
+
+
+#: A check onetrace-verify 0.11 made, read again here: under an installed verifier 0.12 or later, a
+#: reference that doesn't match a non-ASCII row is a real failure, since that verifier digests the row as onedoor
+#: delivered it; under 0.11 it reads not checked, as before. The installed version is read as test_checked_up_to reads it.
+MADE_BY_0_11 = "onetrace-verify 0.11.0"
+
+
+def _installed_at_least_0_12() -> bool:
+    import importlib.metadata
+    import re
+
+    m = re.match(r"(\d+)\.(\d+)", importlib.metadata.version("onetrace-verify"))
+    assert m is not None
+    return (int(m.group(1)), int(m.group(2))) >= (0, 12)
+
+
+def test_a_0_11_check_s_altered_non_ascii_row_is_a_failure_under_0_12_and_not_checked_under_0_11(vectors):
+    dl = _limit()
+    v = vectors[1]
+    row = copy.deepcopy(v["row"])
+    row["action_type"] = "payments.transfer.altered"
+    report = _report((EXPORT_ROW, MISMATCH))
+    got = dl.reread(report, _receipts([v["ref"]]), [row], made_by=MADE_BY_0_11)
+    if _installed_at_least_0_12():
+        assert got is report and got.overall == "fail", "an altered row under 0.12 is a failure, not 'not checked'"
+    else:
+        assert got.decision_limited is True and got.overall == "pass"
+
+
+def test_a_0_11_check_s_genuine_non_ascii_row_still_reads_not_checked(vectors):
+    dl = _limit()
+    v = vectors[1]
+    got = dl.reread(_report((EXPORT_ROW, MISMATCH)), _receipts([v["ref"]]), [v["row"]], made_by=MADE_BY_0_11)
+    assert got.decision_limited is True and got.overall == "pass"
+
+
+def test_the_not_checked_words_name_the_verifier_that_made_the_check():
+    dl = _limit()
+    assert dl.NOT_CHECKED == (
+        "Not checked: this check was made by onetrace-verify 0.11, which can't check decision rows with non-ASCII "
+        "text, so it vouches for neither a genuine nor an altered one. Check the run again with this console to get a "
+        "result."
+    )
+    assert "Console 1.2" not in dl.NOT_CHECKED

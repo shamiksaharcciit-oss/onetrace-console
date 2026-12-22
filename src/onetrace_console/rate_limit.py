@@ -21,7 +21,7 @@ class RateLimiter:
     `check_and_record(key)` returns `False` while `max_attempts` of them fall inside the
     last `window_seconds`; so in any span of `window_seconds`, at most `max_attempts`
     calls return `True`. An attempt leaves the count `window_seconds` after it was made.
-    A refused attempt is not kept. Two independent limiters -- one keyed by
+    A refused attempt is not kept. Two separate limiters -- one keyed by
     account, one by client -- are how "per account and per client" is built: this
     class does not know which is which, it just counts by whatever key it's given.
     """
@@ -125,7 +125,7 @@ class ConcurrencyLimiter:
     the RATE of attempts, but not how many can be hashing at once from different
     accounts/clients simultaneously -- a burst across many identities could still
     exhaust memory. `try_acquire()`/`release()` around the hash call itself is the
-    only place that bounds concurrency directly, independent of who is asking.
+    only place that bounds concurrency directly, whoever is asking.
 
     Non-blocking by design: a caller that cannot acquire a slot must refuse
     outright (503), never queue -- queuing in front of a memory-bounded resource

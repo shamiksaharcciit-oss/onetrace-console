@@ -30,22 +30,22 @@ def test_the_version_is_0_2_0_everywhere(examined):
     import onetrace_console
 
     examined(3, "places the version is stated")
-    assert META["version"] == "1.2.0"
-    assert onetrace_console.__version__ == "1.2.0"
+    assert META["version"] == "1.3.0"
+    assert onetrace_console.__version__ == "1.3.0"
     out = subprocess.run(
         [sys.executable, "-m", "onetrace_console", "--version"],
         capture_output=True,
         text=True,
         env={**os.environ, "PYTHONPATH": str(REPO / "src")},
     )
-    assert out.stdout.strip() == "1.2.0", out
+    assert out.stdout.strip() == "1.3.0", out
 
 
 def test_the_metadata_names_the_sdk_it_was_tested_with(examined):
     deps = META["dependencies"]
     examined(len(deps), "declared dependencies")
-    assert "onetrace>=0.11,<0.12" in deps
-    assert "onetrace-verify[crypto]>=0.11,<0.12" in deps
+    assert "onetrace>=0.12,<0.13" in deps
+    assert "onetrace-verify[crypto]>=0.12,<0.13" in deps
     assert META["requires-python"] == ">=3.12"
     assert len(META["authors"]) == 1 and META["authors"][0].get("name", "").strip(), META["authors"]
 
@@ -79,14 +79,14 @@ def test_the_pins_command_reads_the_lock_shipped_in_the_package(examined):
 
 def test_the_shipped_lock_pins_the_0_9_0_wheels(examined):
     """The lock the installed package carries pins the SDK's two wheels, the release files PyPI receives."""
-    from tests.test_pin_012 import RELEASE_0_11_0
+    from tests.test_pin_012 import RELEASE_0_12_0
     from tests.test_pins import _REQ
 
     text = (REPO / "src" / "onetrace_console" / "requirements.lock").read_text(encoding="utf-8")
     entries = {m.group("req"): m.group("sha") for m in _REQ.finditer(text)}
     examined(2, "SDK pins in the shipped lock")
-    assert entries["onetrace==0.11.0"] == RELEASE_0_11_0["onetrace-0.11.0-py3-none-any.whl"]
-    assert entries["onetrace-verify==0.11.0"] == RELEASE_0_11_0["onetrace_verify-0.11.0-py3-none-any.whl"]
+    assert entries.get("onetrace==0.12.0") == RELEASE_0_12_0["onetrace-0.12.0-py3-none-any.whl"]
+    assert entries.get("onetrace-verify==0.12.0") == RELEASE_0_12_0["onetrace_verify-0.12.0-py3-none-any.whl"]
 
 
 #: onetrace-explain is a dependency, with its keyring extra, in the base install only: never an extra of the console.
@@ -223,7 +223,7 @@ def test_sabotage_the_link_moved_out_of_the_install_sentence_is_named(examined):
     ]
 
 
-NEIGHBOURS_HEAD = "## Neighbours by input: with the console, on by default on this machine"
+NEIGHBOURS_HEAD = "## Neighbours by input: with the `[neighbours]` extra, on by default on this machine"
 
 
 def neighbours_section_problems(name: str, text: str) -> list[str]:
@@ -475,15 +475,27 @@ def test_a_plain_pip_install_compares_with_the_same_report_as_the_pinned_install
     SDK's wheels alone, no other index and no install report; deliver two runs and compare them there. The comparison answers, and its
     report is the pinned install's, byte for byte."""
     _wheels()
-    #: Built from a copy of the tracked files, so the build writes nothing into the repository.
+    #: Built as a release builds it, from the public export (docs/releasing.md, step 5): written by the export tool where
+    #: this tree has it; a public tree is the export itself, its tracked files copied. Nothing is written into the
+    #: repository either way.
     tree = tmp_path / "tree"
-    tracked = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True
-    ).stdout.split("\0")
-    for rel in filter(None, tracked):
-        if (REPO / rel).is_file():
-            (tree / rel).parent.mkdir(parents=True, exist_ok=True)
-            (tree / rel).write_bytes((REPO / rel).read_bytes())
+    from tests.export_tree import is_public_export
+
+    if not is_public_export():
+        subprocess.run(
+            [sys.executable, "-B", str(REPO / "tools" / "export_public.py"), "--dest", str(tree)],
+            cwd=REPO,
+            capture_output=True,
+            check=True,
+        )
+    else:
+        tracked = subprocess.run(
+            ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True
+        ).stdout.split("\0")
+        for rel in filter(None, tracked):
+            if (REPO / rel).is_file():
+                (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+                (tree / rel).write_bytes((REPO / rel).read_bytes())
     dist = tmp_path / "dist"
     clean = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     #: One process for each: run in the same process after build_wheel, setuptools writes the
@@ -501,8 +513,8 @@ def test_a_plain_pip_install_compares_with_the_same_report_as_the_pinned_install
             capture_output=True,
             env=clean,
         )
-    console_whl = only(dist.glob("onetrace_console-1.2.0-*.whl"))
-    _check_the_viewer_ships_without_its_tests(console_whl, only(dist.glob("onetrace_console-1.2.0.tar.gz")))
+    console_whl = only(dist.glob("onetrace_console-1.3.0-*.whl"))
+    _check_the_viewer_ships_without_its_tests(console_whl, only(dist.glob("onetrace_console-1.3.0.tar.gz")))
     #: The wheel carries the demo store's builder and trust file, so `onetrace-console demo` works
     #: installed: it builds the demo's runs where it is started (0.1.1).
     import zipfile

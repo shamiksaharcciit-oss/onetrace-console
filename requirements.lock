@@ -6,17 +6,17 @@
 # console name the exact SDK build a comparison ran with (`onetrace_console.compare.sdk_build_digest()`).
 # A plain `pip install` works as well: the console then names the build from the installed files.
 #
-# onetrace 0.11.0 and onetrace-verify 0.11.0, each pinned by the sha256 of both its release files, its
-# wheel's then its sdist's, as PyPI serves them. onetrace 0.11.0 asks for onetrace-verify >=0.11.0,<0.12.
+# onetrace 0.12.0 and onetrace-verify 0.12.0, each pinned by the sha256 of both its release files, its
+# wheel's then its sdist's, as PyPI serves them. onetrace 0.12.0 asks for onetrace-verify >=0.12.0,<0.13.
 # No credentials are needed to install them.
-onetrace==0.11.0 \
-    --hash=sha256:601492fddacd68eb97fdc32b5e5ed8999c600e11ef94e376455a27d3092ee85d \
-    --hash=sha256:600ff192c51314fe9c94d099e5a552f0227956598721491e7d1ee3b480abc00c
-onetrace-verify==0.11.0 \
-    --hash=sha256:dae5114e0f81489eec0138fcf4271b94b9d52396a6e68925d9ab40f50fb5581b \
-    --hash=sha256:a0d1985ca86b4d16c21bcd51f929d2a66aa123908430dcac509d15fb613b881b
+onetrace==0.12.0 \
+    --hash=sha256:9a5ee04933667585a75a4168905592853ad3771d512b8ee61dba97e2989996ce \
+    --hash=sha256:57318c8fd1785df2721953291618e35b6e4c7f67bfe796000ab53b0bd54c2bf2
+onetrace-verify==0.12.0 \
+    --hash=sha256:a8d3f9b7a3a9fcf98f7a9d1a83065e3dba5bed09f205ba86a9bc47335885835e \
+    --hash=sha256:7a01a0ef91cbacf5f0aa86f21bbed00be53dd863f42e5a1e871c72b0277a3157
 
-# onetrace-verify's crypto extra, which checks signatures: exactly the versions 0.11.0 pins in its
+# onetrace-verify's crypto extra, which checks signatures: exactly the versions 0.12.0 pins in its
 # own metadata (Provides-Extra: crypto), each with the hash of every wheel of that version a CPython
 # 3.12, 3.13 or 3.14 install on Linux x86_64 or Windows x64 can select, from PyPI's JSON. pip installs its
 # platform's file and refuses any other. typing-extensions is needed below Python 3.11 only.
@@ -51,12 +51,12 @@ pyjwt==2.15.1 \
     --hash=sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193 \
     --hash=sha256:4f259e80cdfb6b3fc18a7de51fd1ef9ec79652f25019bae68975ca2468a34df8
 
-# onetrace-explain 0.3.4, the command behind Explain, and its keyring extra, with which Set up Explain keeps a key in
+# onetrace-explain 0.3.5, the command behind Explain, and its keyring extra, with which Set up Explain keeps a key in
 # this user's keychain: installed with the console. Each wheel by its sha256, from PyPI's JSON; all are pure Python.
 # keyring asks for pywin32-ctypes on Windows and for SecretStorage and jeepney on Linux (SecretStorage's cryptography
 # is pinned above); importlib_metadata and backports.tarfile only below Python 3.12, which the console never runs on.
-onetrace-explain==0.3.4 \
-    --hash=sha256:5861fa7951a43291aeab4a1e0ee1189f3e337b10743b17c5a1fc62ae6c081b5e
+onetrace-explain==0.3.5 \
+    --hash=sha256:979ab818e08a881e0de043c596591a20bbbe6ed8ccecfed762fe1c291cce66ba
 keyring==25.7.0 \
     --hash=sha256:be4a0b195f149690c166e850609a477c532ddbfbaed96a404d4e43f8d5e2689f
 jaraco.classes==3.4.0 \

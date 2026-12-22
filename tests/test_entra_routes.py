@@ -44,6 +44,8 @@ POST = {
     "/decide": (A, A),
     "/check-again": (A, A),
     "/follow-up": (V, I),
+    #: An answer from screen B: a signed-in person's, the workflow's approver role checked by the handler.
+    "/growth/answer": (V, V),
 }
 #: The pages that need more than viewer with Entra ID: rendered path -> role.
 GET_ABOVE_VIEWER = {"explain/setup": A, "neighbours/setup": A, "bisect": I}

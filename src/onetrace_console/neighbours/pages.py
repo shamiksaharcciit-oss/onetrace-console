@@ -28,9 +28,11 @@ WHAT_IS_READ = (
     "digest, a setting or any part of a record. A run that kept nothing has no neighbours."
 )
 FETCH = (
-    "The default model's files are fetched once from huggingface.co, at the pinned revision, when you "
-    "confirm: a GET with no token, each file checked by its sha256 before it is used, and a mismatch "
-    "refused by the file's name. After the files are fetched, embedding makes no network calls."
+    "A local model's files are fetched once from huggingface.co, at the pinned revision, when neighbours are turned "
+    "on with it (by this console at its first start, or when you confirm): a GET with no token, which huggingface.co "
+    "may hand on to its own file host, so a firewall allows both; each file checked by its sha256 before it is used, "
+    "and a mismatch refused by the file's name. A read that waits 120 seconds with no data gives up; the whole "
+    "download has no time limit. After the files are fetched, embedding makes no network calls."
 )
 ENDPOINT = (
     "Or name an OpenAI-compatible embedding endpoint of your own. Kept inputs and kept outputs are "
@@ -292,7 +294,16 @@ def setup_page(store, *, query: dict | None = None, said: str = "", csrf: str | 
         parts.append(
             f'<section data-section="fetching"><h2>Turning on</h2><p data-neighbours="fetching" role="status">'
             f"{escape(FETCHING.format(model=fetch.model, n=fetch.checked, m=fetch.total))}</p>"  # type: ignore[union-attr]  # busy only while a fetch is under way
-            f'<p class="note">{escape(FETCHING_NOTE.format(s=fetching.REFRESH_SECONDS))}</p></section>'
+            f'<p class="note">{escape(FETCHING_NOTE.format(s=fetching.REFRESH_SECONDS))}</p>'
+            #: The console's own turning on can be stopped: an Off now is the store's choice, and the fetch turns
+            #: nothing on when it ends (`settings.turn_on`'s `unless_chosen`).
+            + (
+                f'<form method="post" action="/neighbours/off#{NOW}" data-in-place="{NOW}">{_csrf(csrf)}'
+                f'<button class="btn-secondary" data-busy="Turning off…" type="submit">{escape(TURN_OFF)}</button></form>'
+                if fetch.by_default  # type: ignore[union-attr]  # busy only while a fetch is under way
+                else ""
+            )
+            + "</section>"
         )
     elif fetch is not None and fetch.refused:
         said_by_default = fetch.model == DEFAULT and not settings.chosen(store)
@@ -366,10 +377,15 @@ def document(store, **kw) -> str:
 
 
 MISSING = (
-    "Neighbours by input comes with the console, but its packages are missing from the Python this console runs from."
+    "Neighbours by input isn't installed: it comes with the console's neighbours extra, which the Python this console "
+    "runs from doesn't have."
+)
+MISSING_PLATFORMS = (
+    "The extra has no build for Intel macOS, for Alpine and other musl Linux, or for Linux older than glibc 2.28: there "
+    "the console runs without neighbours by input."
 )
 MISSING_PYTHON = "This console runs from:"
-MISSING_INSTALL = "Install the console into that Python again, then start it again:"
+MISSING_INSTALL = "Install the console with the extra into that Python, then start it again:"
 
 
 #: Where Windows' shells need the Python quoted, each takes its own line (PowerShell runs a quoted program
@@ -381,6 +397,8 @@ IN_POWERSHELL = "In PowerShell:"
 #: What the neighbours page installs again, from where the console came (`install_from`); the Set up Explain page
 #: names its own (`explain_setup.KEYRING_EXTRA`).
 EXTRA = install_from.requirement()
+#: The console with its neighbours extra, as the missing page installs it.
+NEIGHBOURS = install_from.requirement("neighbours")
 
 
 def install_line(package: str = EXTRA) -> str:
@@ -447,10 +465,11 @@ def missing_page() -> str:
         f"<h1>{escape(TITLE)}</h1><p>{escape(INTRO)}</p>"
         f'<section data-section="extra-missing"><h2>Not installed</h2>'
         f'<p data-neighbours="extra-missing">{escape(MISSING)}</p>'
+        f'<p data-neighbours="extra-platforms">{escape(MISSING_PLATFORMS)}</p>'
         f'<p>{escape(MISSING_PYTHON)} <code data-neighbours="python">{verbatim(sys.executable or "(not known)")}</code></p>'
         f"<p>{escape(MISSING_INSTALL)}</p>"
-        f'<pre><code data-neighbours="install">{verbatim(f"pip install {EXTRA}")}</code></pre>'
-        + _install_named(verbatim)
+        f'<pre><code data-neighbours="install">{verbatim(f"pip install {NEIGHBOURS}")}</code></pre>'
+        + _install_named(verbatim, NEIGHBOURS)
         + "</section>"
     )
     return _document(TITLE, f'<div class="cp setup">{body}</div>')

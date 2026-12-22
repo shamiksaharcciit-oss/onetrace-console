@@ -238,6 +238,6 @@ def test_known_issue_verify_0_11_digests_a_non_ascii_onedoor_row_otherwise_and_t
     with rendering(onedoor=True, sign_in=False):
         assert config_compare.policy_version(ref, store) == "policy-€"
 
-    #: The issue itself: an ASCII row reads the same digest in onetrace-verify 0.11, the non-ASCII row another.
+    #: The issue, fixed in onetrace-verify 0.12: both rows read the digest of their delivered line.
     assert onedoor_ref.decision_digest(plain) == "sha256:" + hashlib.sha256(lines[1].encode()).hexdigest()
-    assert onedoor_ref.decision_digest(euro) != ref["decision_digest"]
+    assert onedoor_ref.decision_digest(euro) == ref["decision_digest"]

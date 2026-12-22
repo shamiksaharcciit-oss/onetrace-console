@@ -27,7 +27,7 @@ APP = REPO / "examples" / "agent-framework-demo" / "app.py"
 LOCK = REPO / "requirements-demo-agent-framework.lock"
 RUNS = REPO / "tests" / "fixtures" / "agent_framework"
 NAMES = ("afwf-good", "afwf-rate-changed", "afwf-ceiling-changed")
-EXTRA = ["onetrace-auto==0.11.0", "agent-framework-openai==1.18.2", "openai==3.66.0"]
+EXTRA = ["onetrace-auto==0.12.0", "agent-framework-openai==1.18.2", "openai==3.66.0"]
 #: The framework itself, asked for by its OpenAI-compatible client and pinned by the lock.
 FRAMEWORK = "agent-framework-core==1.27.0"
 #: The verifier's own words where it documents no effect labels for the hook's library.

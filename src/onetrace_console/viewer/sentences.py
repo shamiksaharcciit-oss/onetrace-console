@@ -328,7 +328,7 @@ RULED: dict[str, tuple[str, str]] = {
         "A stated reason is what the model wrote. It is recorded, not verified.",
         RULED_RATIONALE),
     # `outcome.error` gains a third field, completing an earlier three-field instruction (it
-    # already named status/body/origin) rather than rewording the settled sentence independently.
+    # already named status/body/origin) rather than rewording the settled sentence on its own.
     # **The settled two-field sentence is not replaced** — it keeps its state.
     # The format requires a `body` on an error (`rejection/R06`) and has **no vector requiring
     # `origin`**, so a recorded error without an origin is conforming, not malformed: it cannot

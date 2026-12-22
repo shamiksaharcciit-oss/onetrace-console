@@ -35,15 +35,15 @@ def test_the_page_names_the_python_and_the_install_line(server, monkeypatch):
     assert status == 200
     assert "not rendered" not in page
     assert (
-        "Neighbours by input comes with the console, but its packages are missing from the Python this console runs from."
-        in page
+        "Neighbours by input isn't installed: it comes with the console's neighbours extra, which the Python this console "
+        "runs from doesn't have." in html.unescape(page)
     )
     assert f'<code data-neighbours="python">{html.escape(sys.executable)}</code>' in page
-    assert "pip install onetrace-console" in html.unescape(page)
+    assert 'pip install "onetrace-console[neighbours]"' in html.unescape(page)
     #: The Python named as this platform's shell takes it, as the page names it (unquoted, it failed wherever
     #: `sys.executable` holds a space): `shlex.quote`, or on Windows `subprocess.list2cmdline`.
     quoted = subprocess.list2cmdline([sys.executable]) if os.name == "nt" else shlex.quote(sys.executable)
-    assert f"{quoted} -m pip install onetrace-console" in html.unescape(page)
+    assert f'{quoted} -m pip install "onetrace-console[neighbours]"' in html.unescape(page)
     #: Nothing to turn on: no form posts to the routes the extra would add.
     assert "/neighbours/on" not in page and "<form" not in page.split("<main", 1)[1]
 

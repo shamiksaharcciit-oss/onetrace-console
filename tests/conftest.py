@@ -444,6 +444,18 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     terminalreporter.write_line("")
     for line in summary_lines() + limits_lines():
         terminalreporter.write_line(line)
+    #: What a test measured and recorded (`record_property("measured", ...)`): its report carries it back from an xdist
+    #: worker, so a CI log holds it whether the test passed or failed (W-SIZE's bytes sent and the console's count).
+    measured = [
+        (r.nodeid, value)
+        for kind in ("passed", "failed")
+        for r in terminalreporter.stats.get(kind, [])
+        if getattr(r, "when", "call") == "call"
+        for name, value in getattr(r, "user_properties", [])
+        if name == "measured"
+    ]
+    for nodeid, value in measured:
+        terminalreporter.write_line(f"measured: {nodeid}: {value}")
 
 
 # Under pytest-xdist (`-n`), each test runs in a worker process, and its `examined` records

@@ -14,7 +14,7 @@ def test_allows_up_to_the_configured_max_then_refuses(examined):
     assert limiter.check_and_record("alice") is False
 
 
-def test_keys_are_independent(examined):
+def test_keys_are_separate(examined):
     limiter = RateLimiter(max_attempts=1, window_seconds=60)
     examined(2, "two different keys, one attempt each")
     assert limiter.check_and_record("alice") is True
@@ -38,15 +38,15 @@ def test_reset_clears_the_counter(examined):
     assert limiter.check_and_record("alice") is True
 
 
-def test_per_account_and_per_client_are_independently_configurable(examined):
+def test_per_account_and_per_client_are_each_configurable(examined):
     """Rate-limited per account AND per client, both
-    configurable -- proven here as two independent limiter instances with different
+    configurable -- proven here as two separate limiter instances with different
     limits, exactly how they are wired in serve.py (one keyed by username, one by the
     client's address).
     """
     per_account = RateLimiter(max_attempts=2, window_seconds=60)
     per_client = RateLimiter(max_attempts=5, window_seconds=60)
-    examined(2, "independently configured limiters")
+    examined(2, "separately configured limiters")
     assert per_account.max_attempts != per_client.max_attempts
     for _ in range(2):
         assert per_account.check_and_record("alice") is True
@@ -57,8 +57,8 @@ def test_per_account_and_per_client_are_independently_configurable(examined):
 
 
 def test_concurrency_limiter_refuses_past_the_cap_and_frees_on_release(examined):
-    """A global cap on concurrent scrypt computations, independent
-    of account or client. Non-blocking -- a caller past the cap gets `False`
+    """A global cap on concurrent scrypt computations, whichever
+    account or client. Non-blocking -- a caller past the cap gets `False`
     immediately, never queued.
     """
     limiter = ConcurrencyLimiter(max_concurrent=2)

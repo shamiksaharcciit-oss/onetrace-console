@@ -73,7 +73,8 @@ def state_of(request_id: str, events: list, record: dict | None) -> str:
 
 
 def status(request_id: str, events: list, record: dict | None) -> dict:
-    """The answer to `GET .../requests/<id>`: state, ratifier and order (set once decided yes), and `reported`."""
+    """The answer to `GET .../requests/<id>`: state, ratifier and order (set once decided yes), and `reported`; and,
+    for a request answered on screen B, `presented` (growth API 0.2), in every state after the answer."""
     state = state_of(request_id, events, record)
     decision = (record or {}).get("decision") or {}
     yes = bool(decision.get("yes"))
@@ -82,7 +83,12 @@ def status(request_id: str, events: list, record: dict | None) -> dict:
         "ratifier": decision.get("ratifier") if yes else None,
         "order": decision.get("order") if decision else None,
         "reported": bool((record or {}).get("reported")) if state in FINAL else False,
+        **({"presented": dict(decision["presented"])} if isinstance(decision.get("presented"), dict) else {}),
     }
+
+
+#: Step 3b's refusal (growth API 0.2).
+PRESENTED_DIFFERS = "presented differs from the console's record"
 
 
 def check_answers(held: list, new: list, records: dict[str, dict], refuse) -> None:
@@ -101,4 +107,8 @@ def check_answers(held: list, new: list, records: dict[str, dict], refuse) -> No
             decision = (records.get(target) or {}).get("decision") or {}
             if _approval(event).get("ratifier") != decision.get("ratifier"):
                 refuse(event, f"its ratifier is not the one recorded with {target!r}'s yes")
+            #: Step 3b (growth API 0.2): a `payload.presented` the writer copied must be the console's own record,
+            #: member for member and byte for byte; an answer without one is taken as in 0.1.3.
+            if "presented" in _payload(event) and _payload(event)["presented"] != decision.get("presented"):
+                refuse(event, PRESENTED_DIFFERS)
         chain.append(event)

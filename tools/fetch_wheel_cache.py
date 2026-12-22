@@ -9,7 +9,7 @@ rather than trusting a hand-written assertion about what pip would do. Run again
 REAL `requirements.lock`'s requirement lines (`onetrace==0.1.2`, `onetrace-verify==0.1.2`,
 resolved from PyPI, no direct URL), pip must reach PyPI to resolve and download them before
 it ever gets to comparing hashes -- so a network hiccup times the test out, twice,
-independently of anything this repository controls.
+for reasons outside anything this repository controls.
 
 The fix is not to weaken the check; it is to remove the network from the CALL the test
 makes, the same way `fetch_sdk_fixtures.py` already does for `test_compare.py`'s exam
@@ -44,57 +44,57 @@ CACHE = REPO / ".wheel-cache"
 
 #: The same two references `requirements.lock` pins by hash -- typed here once, not
 #: derived from anything downloaded, so a mismatch is caught rather than assumed away.
-#: onetrace 0.11.0 and onetrace-verify 0.11.0, each checked against these hashes: their wheels, as PyPI serves them.
+#: onetrace 0.12.0 and onetrace-verify 0.12.0, each checked against these hashes: their wheels, as PyPI serves them.
 #: The "wheelhouse" source stays for a branch that pins a build on no index; nothing uses it now.
 SOURCE = "pypi"
 WHEELHOUSE = REPO / "wheelhouse" / "devbuild"
 WHEELS = {
-    "onetrace==0.11.0": (
-        "onetrace-0.11.0-py3-none-any.whl",
-        "601492fddacd68eb97fdc32b5e5ed8999c600e11ef94e376455a27d3092ee85d",
+    "onetrace==0.12.0": (
+        "onetrace-0.12.0-py3-none-any.whl",
+        "9a5ee04933667585a75a4168905592853ad3771d512b8ee61dba97e2989996ce",
     ),
-    "onetrace-verify==0.11.0": (
-        "onetrace_verify-0.11.0-py3-none-any.whl",
-        "dae5114e0f81489eec0138fcf4271b94b9d52396a6e68925d9ab40f50fb5581b",
+    "onetrace-verify==0.12.0": (
+        "onetrace_verify-0.12.0-py3-none-any.whl",
+        "a8d3f9b7a3a9fcf98f7a9d1a83065e3dba5bed09f205ba86a9bc47335885835e",
     ),
 }
 
 
 #: A command the tests run (since 1.2 also the console's own dependency, in the lock): the published
 #: onetrace-explain, whose wheel the explanation panel's tests install, with what it asks for, into a folder of
-#: their own (tests/conftest.py, `explain_command`). 0.3.4, the one a reader installs beside the console. Typed
+#: their own (tests/conftest.py, `explain_command`). 0.3.5, the one a reader installs beside the console. Typed
 #: here once, like WHEELS.
 TEST_COMMANDS = {
-    "onetrace-explain==0.3.4": (
-        "onetrace_explain-0.3.4-py3-none-any.whl",
-        "5861fa7951a43291aeab4a1e0ee1189f3e337b10743b17c5a1fc62ae6c081b5e",
+    "onetrace-explain==0.3.5": (
+        "onetrace_explain-0.3.5-py3-none-any.whl",
+        "979ab818e08a881e0de043c596591a20bbbe6ed8ccecfed762fe1c291cce66ba",
     ),
 }
 
 
 #: What a reader installs beside the console in one environment, never a dependency of it and never in
-#: the lock: the published onetrace-explain 0.3.4 (which reads the key from the keychain, and accepts onetrace
-#: 0.11), and onetrace-auto 0.11.0, whose wheels `tests/test_one_environment.py` installs with the console's,
+#: the lock: the published onetrace-explain 0.3.5 (which reads the key from the keychain, and accepts onetrace
+#: 0.12), and onetrace-auto 0.12.0, whose wheels `tests/test_one_environment.py` installs with the console's,
 #: offline, and asks `pip check` about. Typed here once, like WHEELS.
 ONE_ENVIRONMENT = {
-    "onetrace-explain==0.3.4": (
-        "onetrace_explain-0.3.4-py3-none-any.whl",
-        "5861fa7951a43291aeab4a1e0ee1189f3e337b10743b17c5a1fc62ae6c081b5e",
+    "onetrace-explain==0.3.5": (
+        "onetrace_explain-0.3.5-py3-none-any.whl",
+        "979ab818e08a881e0de043c596591a20bbbe6ed8ccecfed762fe1c291cce66ba",
     ),
-    "onetrace-auto==0.11.0": (
-        "onetrace_auto-0.11.0-py3-none-any.whl",
-        "8c59c44c0c50f690a6d5c4c115617976110d99fb3c8e3d94d0c06336f9299ef8",
+    "onetrace-auto==0.12.0": (
+        "onetrace_auto-0.12.0-py3-none-any.whl",
+        "5cbe5ff1edfde7e178adf6f24c09f6d03f3fd81f48fae04480d0c6a788b8d3cb",
     ),
 }
 
 
-#: An onetrace-explain that takes no onetrace 0.11 (it asks for `onetrace>=0.6.1,<0.11`): the published 0.3.3,
+#: An onetrace-explain that takes no onetrace 0.12 (it asks for `onetrace>=0.6.1,<0.12`): the published 0.3.4,
 #: which `tests/test_one_environment.py` installs beside the console to show pip refusing it. Never installed
 #: beside the console otherwise. Typed here once, from PyPI's JSON.
 EARLIER_EXPLAIN = {
-    "onetrace-explain==0.3.3": (
-        "onetrace_explain-0.3.3-py3-none-any.whl",
-        "bfa0628c9ce67c156f816184e2763d8f831257708199267859ac1930380a90c3",
+    "onetrace-explain==0.3.4": (
+        "onetrace_explain-0.3.4-py3-none-any.whl",
+        "5861fa7951a43291aeab4a1e0ee1189f3e337b10743b17c5a1fc62ae6c081b5e",
     ),
 }
 

@@ -23,14 +23,14 @@ def test_each_sign_in_gets_a_fresh_session_id_never_reused(examined):
     s2 = store.create("alice")
     examined(2, "two sign-ins for the same user")
     assert s1.session_id != s2.session_id
-    #: The first id is a distinct, independent session -- not silently invalidated by
+    #: The first id is a distinct, separate session -- not silently invalidated by
     #: the second (that is sign-out's job, not create's); each carries its own csrf token.
     assert s1.csrf_token != s2.csrf_token
 
 
 def test_idle_timeout_expires_the_session(examined):
     store = SessionStore(idle_timeout_seconds=1800, absolute_timeout_seconds=43200)
-    #: Two independent sessions, each checked exactly once, so the first lookup's own
+    #: Two separate sessions, each checked exactly once, so the first lookup's own
     #: touch (get() updates last_seen_at) cannot mask the second case's real gap.
     just_inside = store.create("alice", now=0.0)
     just_past = store.create("alice", now=0.0)

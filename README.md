@@ -12,7 +12,7 @@ The console never computes a verdict of its own. It keeps each run's files exact
 pip install onetrace-console
 ```
 
-It needs Python 3.12 or later. It installs from PyPI alone: `onetrace` 0.11.0 and `onetrace-verify` 0.11.0, with the `[crypto]` extra so signatures and anchors are checked; it takes any 0.11 release of each, and its lock holds 0.11.0. Consoles 1.0 and 1.0.1 pinned `onetrace` 0.10.0 and `onetrace-verify` 0.10.0, console 1.0's first builds `onetrace` 0.9.1 and `onetrace-verify` 0.9.1, consoles 0.9.0 and 0.9.1 `onetrace` 0.9.0 and `onetrace-verify` 0.9.0, console 0.8.0 `onetrace` 0.8.0 and `onetrace-verify` 0.8.0, console 0.7.0 `onetrace` 0.7.1 and `onetrace-verify` 0.7.1, and console 0.5.1 to 0.6.1 `onetrace` 0.6.1 and `onetrace-verify` 0.6.1. The pages' viewer ships inside the package.
+It needs Python 3.12 or later. It installs from PyPI alone: `onetrace` 0.12.0 and `onetrace-verify` 0.12.0, with the `[crypto]` extra so signatures and anchors are checked; it takes any 0.12 release of each, and its lock holds 0.12.0. Consoles 1.1 and 1.2 pinned `onetrace` 0.11.0 and `onetrace-verify` 0.11.0, consoles 1.0 and 1.0.1 `onetrace` 0.10.0 and `onetrace-verify` 0.10.0, console 1.0's first builds `onetrace` 0.9.1 and `onetrace-verify` 0.9.1, consoles 0.9.0 and 0.9.1 `onetrace` 0.9.0 and `onetrace-verify` 0.9.0, console 0.8.0 `onetrace` 0.8.0 and `onetrace-verify` 0.8.0, console 0.7.0 `onetrace` 0.7.1 and `onetrace-verify` 0.7.1, and console 0.5.1 to 0.6.1 `onetrace` 0.6.1 and `onetrace-verify` 0.6.1. The pages' viewer ships inside the package.
 
 onetrace-explain, with its `keyring` extra, is installed with the console and makes the Explain button on the local console's comparison page work, the extra keeping the key in your keychain: it sends nothing until you choose a model and turn Explain on in Set up Explain, then the console runs that command, which sends a packet of the comparison to the model you name, and its format is set out at [explain-format.md](https://oneproof.dev/onetrace/explain-format.md).
 
@@ -122,6 +122,17 @@ While the console runs, it reads the runs folder again every 2 seconds and takes
 - **A step's effect:** where a step's receipt records its effect label (read, write or unknown) and its basis, the step's page shows both in the record's words; a step with no label gets none.
 - **What a stored check came back with:** the head of a run a stored `onetrace check` names says "confirmed by a check", "not supported by its check" or "the check did not run", with its reason, and links the check's own run.
 
+## What 1.3 adds
+
+- **The Deploy to Azure button:** one console in your subscription from the release's own template, its images the
+  release's by digest.
+- **Screen B:** a person holding a workflow's growth-approver role approves or declines a growth request on a page,
+  `/growth/<workflow>/requests/<request id>`.
+- **Memory flags as a file:** `onetrace-console memory flags <run> --hops N --json`, and on each pipeline's Memory tab.
+- **Agents' runs:** each step whose record carries `agent_run`, on the run's page, under the step that started it.
+- **`neighbours.by_default`:** set false, a single-user console on this machine never turns neighbours by input on by
+  itself.
+
 ## What 1.2 adds
 
 - **Explain installed with the console:** Explain comes with the console; the key form shows only on a console listening on 127.0.0.1 or localhost, and a console others reach takes its key from its operator.
@@ -221,13 +232,14 @@ A run's record does not show:
 - that the signing key wasn't misused (your trust list is what ties a key to a name);
 - that the run was correct at the anchored time (the anchor shows only that the record existed by then).
 
-## Neighbours by input: with the console, on by default on this machine
+## Neighbours by input: with the `[neighbours]` extra, on by default on this machine
 
 ```
 pip install "onetrace-console[neighbours]"
 ```
 
-Installed with the console (the `[neighbours]` extra is kept, empty, so install lines naming it still work). It
+Installed with the `[neighbours]` extra, which holds its embedder (onnxruntime, tokenizers, numpy), so the console
+itself installs on every platform. It
 suggests, on a console on this machine, other runs of the same configuration whose kept inputs are near a run's own; on a comparison, beside those, the runs whose kept output at the first difference is nearest to run A's; and, on a comparison of two of them, a nearness ladder beside the exact one. It is on by default on a console listening on 127.0.0.1 or localhost: started on a store where no one has chosen, the console fetches the pinned model once from huggingface.co before you can choose, each file checked by its sha256, and kept inputs are embedded on this machine and sent nowhere. With no network the fetch fails, its setup page says what failed, and it is tried again at the next start. A console others reach never fetches or embeds by itself, and it never runs on a public console, the hosted demo among them. Turned off at `/neighbours/setup`, it stays off for that store.
 
 With one of the two local models, on by default or chosen at `/neighbours/setup`, the console fetches that model's pinned files once from huggingface.co, at the pinned revision, and checks each file against its pinned sha256 before it is kept. Nothing else is fetched, and no text leaves the machine: the kept inputs and outputs are embedded on it. If you name an embedding endpoint of your own instead, the kept inputs and outputs are sent to that endpoint, and nothing is fetched.

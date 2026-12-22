@@ -119,7 +119,7 @@ def _page(drift_store, against: str = "first") -> str:
 
 
 def own_report(drift_store, against: str, tmp: Path) -> tuple[dict, str, int]:
-    """The command run here, independently: its drift.json, its drift.txt and its exit."""
+    """The command run here, on its own: its drift.json, its drift.txt and its exit."""
     from onetrace_console.checks import materialise
 
     store, pipeline, _root = drift_store

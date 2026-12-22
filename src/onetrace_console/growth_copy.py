@@ -32,6 +32,7 @@ import hmac
 import json
 import re
 import secrets
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from onetrace_console.store import _atomic_write
@@ -55,6 +56,9 @@ STATUS = {
     "anchor_mismatch": 409,
     "different_genesis": 409,
     "too_large": 413,
+    #: The copy can't be written now (the shared database out of reach, or the workflow's lock not had in time):
+    #: nothing kept.
+    "store_unavailable": 503,
 }
 
 
@@ -85,6 +89,8 @@ class GrowthError(ValueError):
             out.update({"event_id": self.fields.get("event_id", ""), "reason": self.reason})
         elif self.error == "anchor_mismatch":
             out["anchor"] = self.fields.get("anchor")
+        elif self.error == "store_unavailable":
+            out["reason"] = self.reason
         return out
 
 
@@ -130,6 +136,23 @@ class Workflow:
         self.root = Path(store_root) / FOLDER / workflow
         self.audit = audit
 
+    @contextmanager
+    def _lock(self):
+        """The workflow's file lock, between processes, waited for at most `LOCK_WAIT_SECONDS`. Not had in time:
+        `store_unavailable`, naming this workflow's lock, with nothing done (an audit failure inside is its own)."""
+        from onetrace_console.audit import AuditUnavailable, _file_lock
+
+        with ExitStack() as held:
+            try:
+                held.enter_context(_file_lock(self.root.parent / f".{self.id}.lock", LOCK_WAIT_SECONDS))
+            except AuditUnavailable:
+                raise GrowthError(
+                    "store_unavailable",
+                    f"another writer held workflow {self.id!r}'s lock for over {LOCK_WAIT_SECONDS:g} seconds; "
+                    "nothing was kept",
+                ) from None
+            yield
+
     # ------------------------------------------------------------------ reading
 
     @property
@@ -161,27 +184,47 @@ class Workflow:
     def anchor(self) -> dict | None:
         return _anchor_of(self.events())
 
+    #: Each request's record, named by its id as lower-case hex: an id may hold capitals and ":", which a file system
+    #: that ignores case, or Windows' (where ":" names a stream), would read as another file. 1.2 named them by the id
+    #: itself under `requests/`: read where no record of the new name stands for it.
+    RECORDS = "requests-by-id"
+    LEGACY_RECORDS = "requests"
+
     def _record_path(self, request_id: str) -> Path:
         from onetrace_console.growth_requests import REQUEST_ID
 
         if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
             raise GrowthError("bad_request", "that is not a request id")
-        return self.root / "requests" / f"{request_id}.json"
+        return self.root / self.RECORDS / f"{request_id.encode('utf-8').hex()}.json"
+
+    def _legacy_path(self, request_id: str) -> Path:
+        return self.root / self.LEGACY_RECORDS / f"{request_id}.json"
 
     def record(self, request_id: str) -> dict | None:
         from onetrace_console.bounded_json import load_json_bounded
 
-        try:
-            text = self._record_path(request_id).read_text("utf-8")
-        except FileNotFoundError:
-            return None
-        return load_json_bounded(text, f"{self.id}'s request {request_id}")
+        path = self._record_path(request_id)
+        for where in (path, self._legacy_path(request_id)):
+            try:
+                text = where.read_text("utf-8")
+            except (FileNotFoundError, OSError):
+                continue
+            return load_json_bounded(text, f"{self.id}'s request {request_id}")
+        return None
 
     def records(self) -> dict[str, dict]:
-        folder = self.root / "requests"
-        if not folder.is_dir():
-            return {}
-        return {p.stem: rec for p in sorted(folder.glob("*.json")) if (rec := self.record(p.stem)) is not None}
+        from onetrace_console.growth_requests import REQUEST_ID
+
+        ids: list[str] = []
+        for p in sorted((self.root / self.RECORDS).glob("*.json")):
+            try:
+                ids.append(bytes.fromhex(p.stem).decode("utf-8"))
+            except ValueError:
+                continue
+        seen = set(ids)
+        legacy = self.root / self.LEGACY_RECORDS
+        ids += [p.stem for p in sorted(legacy.glob("*.json")) if p.stem not in seen] if legacy.is_dir() else []
+        return {i: rec for i in ids if REQUEST_ID.fullmatch(i) and (rec := self.record(i)) is not None}
 
     def _write_record(self, request_id: str, record: dict) -> None:
         path = self._record_path(request_id)
@@ -190,10 +233,9 @@ class Workflow:
 
     def request_status(self, request_id: str, *, actor: str) -> dict:
         """`GET .../requests/<id>`: its status; the first time a final state is returned it is marked reported."""
-        from onetrace_console.audit import _file_lock
         from onetrace_console.growth_requests import FINAL, status
 
-        with _file_lock(self.root.parent / f".{self.id}.lock", LOCK_WAIT_SECONDS):
+        with self._lock():
             events, record = self.events(), self.record(request_id)
             out = status(request_id, events, record)
             if out["state"] in FINAL and not out["reported"]:
@@ -201,16 +243,36 @@ class Workflow:
             return out
 
     def decide(
-        self, request_id: str, *, ratifier: str, yes: bool, shown: dict, actor: str, note: str = "", audit_extra=None
+        self,
+        request_id: str,
+        *,
+        ratifier: str,
+        yes: bool,
+        shown: dict,
+        actor: str,
+        note: str = "",
+        audit_extra=None,
+        presented: dict | None = None,
     ) -> dict:
         """A person's answer to a waiting request: their ratifier string, yes or no, and the digests of what they were
-        shown (`shown`: `record_digest`, `evidence_digest`). Refused where it isn't waiting. Audited, with
+        shown (`shown`: `record_digest`, `evidence_digest`; on screen B also `packet_digest` and `html_digest`), and
+        `presented`, growth API 0.2's record of what screen B sent (none from the command line). Refused where it isn't
+        waiting. Audited, with
         `audit_extra` (how it was given: the command line's user and host) in the same entry."""
-        from onetrace_console.audit import _file_lock
 
-        with _file_lock(self.root.parent / f".{self.id}.lock", LOCK_WAIT_SECONDS):
+        with self._lock():
             return _decided(
-                self, request_id, ratifier, yes, shown, actor, note, self.events(), self.records(), audit_extra
+                self,
+                request_id,
+                ratifier,
+                yes,
+                shown,
+                actor,
+                note,
+                self.events(),
+                self.records(),
+                audit_extra,
+                presented,
             )
 
     def _approvers_path(self) -> Path:
@@ -228,11 +290,10 @@ class Workflow:
 
     def set_approver(self, principal: str, *, holds: bool, actor: str, detail: dict) -> bool:
         """Give (`holds`) or take the role; True where that changed anything. Audited either way."""
-        from onetrace_console.audit import _file_lock
 
         if not self.registered:
             raise GrowthError("unknown_workflow", f"no workflow {self.id!r} is registered")
-        with _file_lock(self.root.parent / f".{self.id}.lock", LOCK_WAIT_SECONDS):
+        with self._lock():
             now = set(self.approvers())
             after = now | {principal} if holds else now - {principal}
             self.audit.record(
@@ -248,9 +309,8 @@ class Workflow:
     def close(self, request_id: str, *, why: str, actor: str) -> dict:
         """`POST .../requests/<id>/close`: waiting becomes withdrawn, yes becomes not_written; any other state is
         answered as it is and nothing changes (audited as a no-op)."""
-        from onetrace_console.audit import _file_lock
 
-        with _file_lock(self.root.parent / f".{self.id}.lock", LOCK_WAIT_SECONDS):
+        with self._lock():
             return _closed(self, request_id, why, actor, self.events(), self.record(request_id))
 
     # ------------------------------------------------------------------ tokens
@@ -279,11 +339,10 @@ class Workflow:
         """Register the workflow with its replay inputs; the first token where it is new, shown once (None on a
         re-registration, whose token is unchanged). A re-registration is refused unless the whole copy replays under
         the new inputs. Audited either way."""
-        from onetrace_console.audit import _file_lock
 
         inputs = _inputs_of(raw_inputs)
         _checker()
-        with _file_lock(self.root.parent / f".{self.id}.lock", LOCK_WAIT_SECONDS):
+        with self._lock():
             if self.registered:
                 held = self.events()
                 _refuse_while_waiting(self, held, self.records(), actor)
@@ -297,8 +356,10 @@ class Workflow:
             token = secrets.token_urlsafe(32)
             self.audit.record(actor, "growth.registered", self.id, {})
             (self.root / "events").mkdir(parents=True, exist_ok=True)
-            _atomic_write(self.root / "inputs.json", json.dumps(inputs, sort_keys=True).encode("utf-8"))
+            #: The token first: `registered` reads inputs.json, so a write cut between the two leaves no registration
+            #: (registering again issues a token), never a registration without one.
             _atomic_write(self.root / "token.sha256", hashlib.sha256(token.encode("utf-8")).hexdigest().encode("ascii"))
+            _atomic_write(self.root / "inputs.json", json.dumps(inputs, sort_keys=True).encode("utf-8"))
             return token
 
     # ------------------------------------------------------------------ taking events
@@ -308,11 +369,10 @@ class Workflow:
         `sent_anchor`: all or nothing, under the workflow's lock, so two writers at one position are taken one after
         the other and the second is judged against the first's events. `size`: the body's bytes. The copy's anchor
         after them; `GrowthError` with the API's error otherwise, audited, and nothing kept."""
-        from onetrace_console.audit import _file_lock
 
         _sized(sent, size)
         inputs = self.inputs()
-        with _file_lock(self.root.parent / f".{self.id}.lock", LOCK_WAIT_SECONDS):
+        with self._lock():
             try:
                 return self._take(sent_anchor, sent, inputs)
             except GrowthError as refused:
@@ -407,7 +467,9 @@ def _refuse_while_waiting(copy, held: list, records: dict, actor: str) -> None:
         )
 
 
-def _decided(copy, request_id, ratifier, yes, shown, actor, note, events, records, audit_extra=None) -> dict:
+def _decided(
+    copy, request_id, ratifier, yes, shown, actor, note, events, records, audit_extra=None, presented=None
+) -> dict:
     import datetime
 
     from onetrace_console.growth_requests import state_of
@@ -426,6 +488,9 @@ def _decided(copy, request_id, ratifier, yes, shown, actor, note, events, record
         "at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
         "record_digest": str(shown.get("record_digest", "")),
         "evidence_digest": str(shown.get("evidence_digest", "")),
+        #: Screen B's: the packet the page was drawn from, and the exact HTML sent where it is kept.
+        **{k: str(shown[k]) for k in ("packet_digest", "html_digest") if shown.get(k)},
+        **({"presented": dict(presented)} if presented else {}),
     }
     copy.audit.record(
         actor,
@@ -604,7 +669,16 @@ class PgWorkflow:
                 return out
 
     def decide(
-        self, request_id: str, *, ratifier: str, yes: bool, shown: dict, actor: str, note: str = "", audit_extra=None
+        self,
+        request_id: str,
+        *,
+        ratifier: str,
+        yes: bool,
+        shown: dict,
+        actor: str,
+        note: str = "",
+        audit_extra=None,
+        presented: dict | None = None,
     ) -> dict:
         from onetrace_console.growth_requests import REQUEST_ID
 
@@ -624,6 +698,7 @@ class PgWorkflow:
                     self._held(conn),
                     self._records(conn),
                     audit_extra,
+                    presented,
                 )
 
     def approvers(self) -> list[str]:

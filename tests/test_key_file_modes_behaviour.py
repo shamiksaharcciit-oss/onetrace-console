@@ -23,6 +23,13 @@ import pytest
 from onetrace_console import __main__ as cli
 from onetrace_console.device_cookie import KEY_NAME, create_key, read_key, rotate_key
 
+#: POSIX file modes alone: on Windows a key file is never judged by its mode (Windows reports 0666 whatever its access
+#: list holds), and tests/test_key_files_on_windows.py holds that path.
+pytestmark = pytest.mark.skipif(
+    os.name == "nt",
+    reason="POSIX file modes: on Windows a key file isn't judged by its mode (test_key_files_on_windows.py)",
+)
+
 _real_open, _real_chmod = os.open, os.chmod
 
 

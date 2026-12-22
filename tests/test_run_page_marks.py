@@ -260,7 +260,9 @@ def _titles(page: str) -> dict[str, str]:
 #: Moved by content capped at 1,120 px, in the page's own styles (1.2), from 0993c55852ddf8a4017f55d3b4319cf757077af5115efefed5d8df1c46a0b2dd.
 #: Moved by the version, 1.1.0 to 1.2.0, from fb1f0052ca3585d39ec9ce17a969415be358539d05cc05563f4121b2073b9bc0. Measured by
 #: diffing the two renderings: the page's "by onetrace-console 1.1.0" reads 1.2.0, and nothing else moves.
-UNMARKED_R_CASE_SHA256 = "cb594c2e457b5e9016ce2c01bd4fae13c50469242020d80063d3257c4da5eaa1"
+#: Moved by the version, 1.2.0 to 1.3.0, from cb594c2e457b5e9016ce2c01bd4fae13c50469242020d80063d3257c4da5eaa1. Measured by
+#: diffing the two renderings: the page's "by onetrace-console 1.2.0" reads 1.3.0, and nothing else moves.
+UNMARKED_R_CASE_SHA256 = "d238852bf8d01f62da32b105010312acaeeb0b0d5c0d59768dc95615d8c4aff0"
 _VERIFIER_PATH = re.compile(r"\S*onetrace_verify[/\\]verify\.py")
 _FINGERPRINT = re.compile(r"<!--fingerprint-->[0-9a-f]{64}<!--/fingerprint-->")
 _VERIFIER_BLOCK = re.compile(r'(<pre data-layer="3">)(\[[A-Z][A-Z-]* *\] .*?)(</pre>)', re.S)

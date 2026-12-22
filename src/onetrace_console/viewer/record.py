@@ -66,12 +66,12 @@ def reserves_close(receipt_format) -> bool:
 
 
 #: The newest format, for receipts (`stage-receipt/`) and manifests (`stage-receipt-chain/`) alike, whose every
-#: member this console's verifier checks: onetrace-verify 0.11 checks format 0.7, which onetrace 0.11 writes.
-CHECKED_UP_TO = (0, 7)
+#: member this console's verifier checks: onetrace-verify 0.12 checks format 0.8, which onetrace 0.12 writes.
+CHECKED_UP_TO = (0, 8)
 #: The installed verifier's major.minor, and the newest format it checks. The verifier exposes only the major it
 #: implements, not this; `tests/test_checked_up_to.py` holds the installed verifier to this table and the table to
 #: `CHECKED_UP_TO`, so an upgrade of one without the other fails.
-VERIFIER_CHECKS = {"0.11": (0, 7)}
+VERIFIER_CHECKS = {"0.11": (0, 7), "0.12": (0, 8)}
 _LABEL = re.compile(r"stage-receipt(?:-chain)?/([0-9]+)\.([0-9]+)")
 
 

@@ -10,8 +10,8 @@ demo's pzz-73-langgraph-claim-good.
 
 | Run | Recorded by | Pairs with | The step in one run only |
 |---|---|---|---|
-| hermes-pair-1, hermes-pair-2 | onetrace 0.11.0's Hermes plugin, through tools/record_hermes_fixtures.py (r12/hermes-h0h1, cb809d18) | each other | none: the same steps, each one onetrace 0.11 could not check (a declared boundary) |
-| hermes-children-1, hermes-children-2 | onetrace 0.11.0's Hermes plugin, through tools/record_hermes_fixtures.py (r12/hermes-h0h1, cb809d18) | each other | the second child agent, in hermes-children-2 only |
+| hermes-pair-1, hermes-pair-2 | onetrace 0.11.0's Hermes plugin, through tools/record_hermes_fixtures.py | each other | none: the same steps, each one onetrace 0.11 could not check (a declared boundary) |
+| hermes-children-1, hermes-children-2 | onetrace 0.11.0's Hermes plugin, through tools/record_hermes_fixtures.py | each other | the second child agent, in hermes-children-2 only |
 
 The Hermes runs are copies of tests/fixtures/hermes/children-1, children-2, pair-1 and pair-2 on r12/hermes-h0h1, which this branch
 does not hold; once both branches are in one tree, one copy can go. Each run is intact by onetrace-verify 0.11.0. The

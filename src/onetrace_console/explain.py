@@ -168,7 +168,7 @@ def command() -> Path | None:
 
 
 #: What the panel installs where this environment has no onetrace-explain, as the setup page names it.
-EXPLAIN_PACKAGE = '"onetrace-explain[keyring]>=0.3.2"'
+EXPLAIN_PACKAGE = '"onetrace-explain[keyring]>=0.3.5,<0.4"'
 INSTALL_HERE = "To use Explain, install it into the Python this console runs from:"
 
 
@@ -194,7 +194,7 @@ FOLDER, KEY_HEX, REPORT, KEY_FILE = "x", 16, "r", "key"
 #: there is `/explain/<run id>/artifacts/_staging/post_check/checked.json.<8>.tmp`, the run id
 #: onetrace-explain's (27 characters), the staging folder and temporary name the SDK's
 #: (tests/test_explain_paths.py measures them, and refuses other versions).
-MEASURED = {"onetrace-explain": "0.3.4", "onetrace": "0.11.0"}
+MEASURED = {"onetrace-explain": "0.3.5", "onetrace": "0.12.0"}
 #: onetrace-explain's run id, as measured with those versions.
 RUN_ID = 27
 MEASURED_BELOW = len("/explain/") + RUN_ID + len("/artifacts/_staging/post_check/checked.json") + len(".12345678.tmp")
@@ -631,7 +631,7 @@ def set_always_stop(store, on: bool) -> None:
 
 def on_this_machine(where: str) -> bool:
     """Whether `where` (a base URL, or an endpoint as onetrace-explain names it, an IPv6 address without
-    its brackets) is 127.0.0.1, localhost or ::1."""
+    its brackets) names this machine: the console's one rule (`local_host.this_machine`)."""
     from urllib.parse import urlsplit
 
     name = urlsplit(where).netloc.rpartition("@")[2].lower() if "://" in where else ""
@@ -641,7 +641,9 @@ def on_this_machine(where: str) -> bool:
         name = name.partition(":")[0]
     elif name.count(":") > 1 and name not in THIS_MACHINE:
         name = name.rpartition(":")[0]
-    return name in THIS_MACHINE
+    from onetrace_console.local_host import this_machine
+
+    return this_machine(name)
 
 
 def sends_at_once(store, key: str) -> bool:

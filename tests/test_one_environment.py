@@ -95,37 +95,37 @@ def test_the_four_install_into_one_environment_and_pip_check_finds_nothing(conso
     examined(len(FOUR), "distributions installed into one environment")
     assert exit_code == 0, said
     assert "No broken requirements found." in said, said
-    assert versions["onetrace"] == PINNED_SDK_VERSION == "0.11.0", versions
-    assert (versions["onetrace-explain"], versions["onetrace-auto"]) == ("0.3.4", "0.11.0"), versions
+    assert versions["onetrace"] == PINNED_SDK_VERSION == "0.12.0", versions
+    assert (versions["onetrace-explain"], versions["onetrace-auto"]) == ("0.3.5", "0.12.0"), versions
 
 
-def test_explain_0_3_4_and_auto_0_11_0_are_pinned_by_their_hashes_and_no_candidate_remains(examined):
-    """onetrace-explain 0.3.4 and onetrace-auto 0.11.0 as released: each wheel's sha256 as PyPI serves it, explain's
+def test_explain_0_3_5_and_auto_0_12_0_are_pinned_by_their_hashes_and_no_candidate_remains(examined):
+    """onetrace-explain 0.3.5 and onetrace-auto 0.12.0 as released: each wheel's sha256 as PyPI serves it, explain's
     the one the tests of the Set up Explain form run against; the cache keeps no candidate taken from a folder."""
     from tools import fetch_wheel_cache as w
 
     examined(2, "pins")
     assert w.ONE_ENVIRONMENT == {
-        "onetrace-explain==0.3.4": (
-            "onetrace_explain-0.3.4-py3-none-any.whl",
-            "5861fa7951a43291aeab4a1e0ee1189f3e337b10743b17c5a1fc62ae6c081b5e",
+        "onetrace-explain==0.3.5": (
+            "onetrace_explain-0.3.5-py3-none-any.whl",
+            "979ab818e08a881e0de043c596591a20bbbe6ed8ccecfed762fe1c291cce66ba",
         ),
-        "onetrace-auto==0.11.0": (
-            "onetrace_auto-0.11.0-py3-none-any.whl",
-            "8c59c44c0c50f690a6d5c4c115617976110d99fb3c8e3d94d0c06336f9299ef8",
+        "onetrace-auto==0.12.0": (
+            "onetrace_auto-0.12.0-py3-none-any.whl",
+            "5cbe5ff1edfde7e178adf6f24c09f6d03f3fd81f48fae04480d0c6a788b8d3cb",
         ),
     }
-    assert w.TEST_COMMANDS == {"onetrace-explain==0.3.4": w.ONE_ENVIRONMENT["onetrace-explain==0.3.4"]}
+    assert w.TEST_COMMANDS == {"onetrace-explain==0.3.5": w.ONE_ENVIRONMENT["onetrace-explain==0.3.5"]}
     assert not hasattr(w, "CANDIDATE") and not hasattr(w, "take_candidate")
 
 
-def test_sabotage_an_onetrace_explain_that_takes_no_0_11_is_named(console_wheel, tmp_path, examined):
-    """onetrace-explain 0.3.3 takes onetrace below 0.11: beside the console's pin, pip refuses or pip
+def test_sabotage_an_onetrace_explain_that_takes_no_0_12_is_named(console_wheel, tmp_path, examined):
+    """onetrace-explain 0.3.4 takes onetrace below 0.12: beside the console's pin, pip refuses or pip
     check names it."""
     from tools.fetch_wheel_cache import EARLIER_EXPLAIN
 
     (older,) = EARLIER_EXPLAIN
-    assert older == "onetrace-explain==0.3.3", older
+    assert older == "onetrace-explain==0.3.4", older
     exit_code, said, _ = installed_together(tmp_path / "venv", console_wheel, [older])
-    examined(1, "an environment with an onetrace-explain that takes no 0.11")
+    examined(1, "an environment with an onetrace-explain that takes no 0.12")
     assert exit_code != 0 and "onetrace" in said, said

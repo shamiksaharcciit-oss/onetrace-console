@@ -38,7 +38,9 @@ def refuse_if_insecure(config) -> None:
     """
     if not config.sign_in.get("enabled"):
         return
-    loopback = config.host in ("127.0.0.1", "localhost", "::1")
+    from onetrace_console.local_host import this_machine
+
+    loopback = this_machine(config.host)
     #: The escape hatch that lets a cookie be non-`Secure` (for a
     #: console behind an operator's own TLS-terminating proxy, reached over HTTPS
     #: by the browser but reached in plain HTTP by this process itself) is refused
@@ -152,7 +154,7 @@ def new_csrf_form_token(key: bytes | None = None) -> str:
     match. Never `HttpOnly` (the form must be able to read it back... in fact it
     doesn't need to; the value is embedded server-side when the page is rendered, so
     it never needs JS access at all -- kept non-HttpOnly only because the cookie and
-    the rendered field must demonstrably be independent channels for the check to
+    the rendered field must demonstrably be separate channels for the check to
     mean anything).
 
     `nonce.tag`: 32 random bytes, and their HMAC-SHA256 under `key`, by which the console knows its own.
