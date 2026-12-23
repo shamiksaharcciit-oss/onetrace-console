@@ -6,16 +6,16 @@
   "images": {
     "console": {
       "repository": "onetrace-console",
-      "digest": "sha256:2dc2ecdc8f9cb5991167ab982ff2f49ecbed3797c5031301e4017dac36adf0e7",
-      "fingerprint": "d853031178f10bb037106b5d4966169576b53665b873716892fa234dd63f271d",
+      "digest": "sha256:8aa04f6ea1a88491dd5f8cfffe8cc89d66f62139f0effbb2d042e1fd37398731",
+      "fingerprint": "2489cc0f4756f2e6af88b4841c07e75b15d53f0d5837eb2d2fb03936aea8b1a3",
       "dockerfile": "deploy/service/Dockerfile"
     },
     "dbRole": {
       "repository": "onetrace-console-db-role",
-      "digest": "sha256:6f13d30176c8e6c801a8936de47580676521253f4981ca2fba350c87048aef30",
-      "fingerprint": "4f23f8f203d353d9f774092ea3ba4191af52f951c9109aa8ff953d8c45fb25c0",
+      "digest": "sha256:c84d6397a4e64c96f1843c39ae17103878c5149add7b4050770055a99034439f",
+      "fingerprint": "18e2e483bb8d150dcaf72b60d02492eb5490bbc459f9b0e69251725fa124a0a7",
       "dockerfile": "deploy/db-role-job/Dockerfile"
     }
   },
-  "sourceDateEpoch": "1797445773"
+  "sourceDateEpoch": "1797951957"
 }
