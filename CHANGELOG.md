@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.3.0]
+## [1.3.0] - 2026-12-23
 
 ### Console 1.3 at a glance
 
