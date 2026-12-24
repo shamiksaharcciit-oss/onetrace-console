@@ -44,11 +44,12 @@ def drawn_for(made_by: str | None) -> bool:
 
 
 def _installed_verifier() -> tuple[int, int]:
-    """The installed onetrace-verify's major and minor, read as tests/test_checked_up_to.py reads it."""
+    """The installed onetrace-verify's major and minor, read as tests/test_checked_up_to.py reads it; a version not
+    read as major.minor is taken as `FIXED_IN`, so a mismatch stays a failure."""
     import importlib.metadata
 
     m = re.match(r"(\d+)\.(\d+)", importlib.metadata.version("onetrace-verify"))
-    return (int(m.group(1)), int(m.group(2))) if m is not None else (0, 0)
+    return (int(m.group(1)), int(m.group(2))) if m is not None else FIXED_IN
 
 
 #: The most an export is read to, as the verifier's own reading of it is bounded.

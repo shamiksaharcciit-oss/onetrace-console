@@ -152,3 +152,25 @@ variable "tls_proxy_trusted" {
   type        = list(string)
   default     = ["100.100.0.0/17"]
 }
+
+variable "start_jobs" {
+  description = "Whether the template starts the role job (where create_db_role), then the init-store job, then the index job itself, and waits for each to succeed before the app is made, as the Deploy to Azure button does. False: start them by hand, as README.md says."
+  type        = bool
+  default     = false
+}
+
+variable "az_cli_version" {
+  description = "The Azure CLI version the jobs step runs with (start_jobs)."
+  type        = string
+  default     = "2.67.0"
+}
+
+variable "mount_with_key" {
+  description = "Which of each storage account's two keys the shares are mounted with: key1 (the default) or key2. Switching to the other key, then renewing the one no longer used, rotates a key without stopping a mount (README.md)."
+  type        = string
+  default     = "key1"
+  validation {
+    condition     = contains(["key1", "key2"], var.mount_with_key)
+    error_message = "mount_with_key must be key1 or key2."
+  }
+}

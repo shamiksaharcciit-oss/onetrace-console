@@ -52,6 +52,14 @@ def test_the_app_s_identity_holds_the_container_and_the_secrets_alone(examined):
     r = _blocks("resource")
     roles = {n: b for (t, n), b in r.items() if t == "azurerm_role_assignment"}
     examined(len(roles), "role assignments")
+    #: The jobs step's identity's assignments (start_jobs) are held apart: the Jobs Operator role on each of the three
+    #: jobs, and nothing else.
+    jobs = {n: roles.pop(n) for n in [n for n, b in roles.items() if "jobs_starter" in str(b.get("principal_id"))]}
+    assert {n: (b["scope"], b["role_definition_name"]) for n, b in jobs.items()} == {
+        "start_db_role": ("${azurerm_container_app_job.db_role[0].id}", "Container Apps Jobs Operator"),
+        "start_init_store": ("${azurerm_container_app_job.init_store.id}", "Container Apps Jobs Operator"),
+        "start_index": ("${azurerm_container_app_job.index[0].id}", "Container Apps Jobs Operator"),
+    }
     #: The app's identity: the store's container and the vault. The pull identity's one role, on the registry, apart.
     pull = roles.pop("pull")
     assert (pull["scope"], pull["role_definition_name"]) == (

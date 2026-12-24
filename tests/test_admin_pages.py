@@ -25,7 +25,7 @@ from tests.test_entra_flow import entra, sign_in  # noqa: F401 - a fixture, requ
 from tests.test_scim_teams import OID, TEAMS, _group, _try, _user, directory  # noqa: F401 - a fixture
 from tests.test_scim_users import call
 
-PAGES = ("people", "teams", "audit")
+PAGES = ("people", "teams", "tenants", "audit")
 REPO = Path(__file__).resolve().parent.parent
 
 

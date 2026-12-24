@@ -1020,6 +1020,35 @@ def explanations(store, key: str) -> list[dict]:
     return sorted(out, key=lambda e: (order.get(e.get("record", ""), 0), e.get("record", "")), reverse=True)
 
 
+def _unlisted_in(comparison, store) -> set[str]:
+    """The files under inputs/ that no receipt of either run lists as kept: their names are never shown (the run
+    page's rule, `kept_inputs.unlisted_names`), a claim's text included."""
+    from onetrace_console import kept_inputs
+    from onetrace_console.stage_pages import _files, _steps
+
+    names: set[str] = set()
+    for key in (comparison.run_a, comparison.run_b):
+        run = store.get_run(key)
+        if run is not None:
+            names |= kept_inputs.unlisted_names(_files(run, store), _steps(run, store))
+    return names
+
+
+def withheld_claims(e: dict, comparison, store) -> dict:
+    """`e` with each claim's text drawn as the run page draws an unlisted file: any such file's name replaced by
+    `kept_inputs.WITHHELD_NAME`, before any page draws it. The explanation's own files are left as written."""
+    from onetrace_console import kept_inputs
+
+    names = _unlisted_in(comparison, store)
+    if not names or not e.get("claims"):
+        return e
+    claims = [
+        {**c, "text": kept_inputs.withhold_names(str(c.get("text", "")), names)} if isinstance(c, dict) else c
+        for c in e["claims"]
+    ]
+    return {**e, "claims": claims}
+
+
 def check_lines(e: dict) -> list[str]:
     """The checks as the command printed them, in its order."""
     lines, on = [], False
@@ -1764,6 +1793,7 @@ def _one(e: dict, comparison, store, steps: dict, read_only: bool = False, facts
     the footer, with no script: the cards stay."""
     from onetrace_console.words import escape, verbatim
 
+    e = withheld_claims(e, comparison, store)
     rec = e.get("record", "")
     facts = facts if facts is not None else {}
     parts = [

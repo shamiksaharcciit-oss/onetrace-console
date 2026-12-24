@@ -1,8 +1,8 @@
-[Deploy to Azure](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fshamiksaharcciit-oss%2Fonetrace-console%2Fv1.3.0%2Fdeploy%2Fazure-button%2FmainTemplate.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fshamiksaharcciit-oss%2Fonetrace-console%2Fv1.3.0%2Fdeploy%2Fazure-button%2FcreateUiDefinition.json)
+[Deploy to Azure](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fshamiksaharcciit-oss%2Fonetrace-console%2Fv1.4.0%2Fdeploy%2Fazure-button%2FmainTemplate.json/createUIDefinitionUri/https%3A%2F%2Fraw.githubusercontent.com%2Fshamiksaharcciit-oss%2Fonetrace-console%2Fv1.4.0%2Fdeploy%2Fazure-button%2FcreateUiDefinition.json)
 
-The button deploys this release's template, at the tag v1.3.0:
+The button deploys this release's template, at the tag v1.4.0:
 
-- `mainTemplate.json`, sha256 `0dd41c740b3a42063a7ced1b3386c4cf320f0595d05b6856a97c07462173ca61`
+- `mainTemplate.json`, sha256 `d6007777131a9cb72ca6e2eb9b2238298c02a71c1a481bff9a9f04907e0098b4`
 - `createUiDefinition.json`, sha256 `464fefd3bd7918f3585f133b4743bbe58591afa7ebd0e41b58ca9c3234357cb1`
 
 ## Sign-in

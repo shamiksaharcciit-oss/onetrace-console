@@ -56,7 +56,7 @@ def reading(store, comparison, *, public: bool) -> tuple[dict, list[str]] | None
         shown = [e for e in shown if e.get("record") in mine]
     if not shown:
         return None
-    e = shown[0]
+    e = explain.withheld_claims(shown[0], comparison, store)
     return e, _kinds_read(store, comparison.key, str(e.get("record", "")))
 
 

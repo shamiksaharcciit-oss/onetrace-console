@@ -312,3 +312,17 @@ def test_the_parameter_and_the_script_say_three_jobs(examined):
         False,
         True,
     ]
+
+
+@needs_bash
+def test_a_failure_other_than_authorization_prints_az_s_own_words_before_the_refusal(tmp_path, examined):
+    """az's own stderr for a failure the step can't wait out is printed (its last lines) before the refusal, so the
+    deployment's log says what went wrong; an authorization refusal still says only that the role is not yet in effect."""
+    assert SCRIPT.exists(), "no start_jobs.sh"
+    got, calls = _run(tmp_path, {"start x-db-role": ["fail"]})
+    examined(1, "a start that fails for another reason")
+    assert (got.returncode, got.stderr.splitlines()) == (
+        1,
+        ["ERROR: something else", "refusing: the job x-db-role could not be started"],
+    )
+    assert "start x-init-store" not in calls

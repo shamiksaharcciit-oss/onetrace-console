@@ -262,7 +262,7 @@ def _titles(page: str) -> dict[str, str]:
 #: diffing the two renderings: the page's "by onetrace-console 1.1.0" reads 1.2.0, and nothing else moves.
 #: Moved by the version, 1.2.0 to 1.3.0, from cb594c2e457b5e9016ce2c01bd4fae13c50469242020d80063d3257c4da5eaa1. Measured by
 #: diffing the two renderings: the page's "by onetrace-console 1.2.0" reads 1.3.0, and nothing else moves.
-UNMARKED_R_CASE_SHA256 = "d238852bf8d01f62da32b105010312acaeeb0b0d5c0d59768dc95615d8c4aff0"
+UNMARKED_R_CASE_SHA256 = "2eda1737ce49b96a043aa19ba8993296be0c649ce93270a2f7c19a123c6e015c"
 _VERIFIER_PATH = re.compile(r"\S*onetrace_verify[/\\]verify\.py")
 _FINGERPRINT = re.compile(r"<!--fingerprint-->[0-9a-f]{64}<!--/fingerprint-->")
 _VERIFIER_BLOCK = re.compile(r'(<pre data-layer="3">)(\[[A-Z][A-Z-]* *\] .*?)(</pre>)', re.S)

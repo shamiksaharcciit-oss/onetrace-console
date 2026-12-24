@@ -205,6 +205,7 @@ def asked_pages(root: Path, marked, plain) -> dict[str, list[str]]:
         r"^model-tokenizers$": ["/model-tokenizers"],
         r"^admin/people$": ["/admin/people"],
         r"^admin/teams$": ["/admin/teams"],
+        r"^admin/tenants$": ["/admin/tenants"],
         r"^admin/audit$": ["/admin/audit"],
         r"^jump$": ["/jump", "/jump?q=p", "/jump?q=nothing-named-so"],
         r"^shortcuts$": ["/shortcuts"],

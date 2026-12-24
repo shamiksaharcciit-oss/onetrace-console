@@ -30,6 +30,7 @@ def test_the_layout_check_names_the_three_kinds(examined):
         "signin-local": "signin/local",
         "admin-people": "admin/people",
         "admin-teams": "admin/teams",
+        "admin-tenants": "admin/tenants",
         "admin-audit": "admin/audit",
         "forwarding-setup": "forwarding/setup",
         "settings-forwarding": "settings-forwarding",

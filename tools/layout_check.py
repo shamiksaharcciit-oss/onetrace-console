@@ -104,6 +104,7 @@ KINDS = {
     "signin-local": None,  # the local accounts' sign-in page
     "admin-people": None,  # the admin pages (`SIGNIN_KINDS`), drawn from example facts: people,
     "admin-teams": None,  # teams,
+    "admin-tenants": None,  # tenants mapped to teams,
     "admin-audit": None,  # and the audit log
     "forwarding-setup": None,  # trace forwarding's setup page (`SIGNIN_KINDS`), from invented destinations
     "settings-forwarding": None,  # a page with the settings menu open on forwarding's row, broken, with the dot
@@ -140,6 +141,7 @@ SIGNIN_KINDS = {
     "signin-local": "signin/local",
     "admin-people": "admin/people",
     "admin-teams": "admin/teams",
+    "admin-tenants": "admin/tenants",
     "admin-audit": "admin/audit",
     "forwarding-setup": "forwarding/setup",
     "settings-forwarding": "settings-forwarding",

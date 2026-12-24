@@ -1825,7 +1825,7 @@ class Handler(BaseHTTPRequestHandler):
             #: its build, with no form.
             self._noise_page(noise_page.group(1))
             return
-        if rel in ("admin/people", "admin/teams", "admin/audit"):
+        if rel in ("admin/people", "admin/teams", "admin/tenants", "admin/audit"):
             #: The admin pages (`admin_pages`): drawn as they are asked for, from SCIM's records, the configuration
             #: and the audit log's head, never from runs. A public console has none.
             if self.config.public:
@@ -2700,7 +2700,25 @@ class Handler(BaseHTTPRequestHandler):
             def release(key: str) -> None:
                 replica_pg.release_ingest(coordination, key)
 
-        accepted = accept(body, self.store, limits=self.config, team=team, claim=claim, release=release)
+        #: With teams, the Entra tenants an admin mapped to teams: a mapping only narrows (`ingest.accept`'s `tenants`).
+        from onetrace_console import tenant_teams
+
+        tenants = tenant_teams.load(self.store_root) if team else None
+        accepted = accept(
+            body, self.store, limits=self.config, team=team, claim=claim, release=release, tenants=tenants
+        )
+        if isinstance(accepted, Rejection) and accepted.narrowed:
+            #: Recorded with both teams, for the admins; the answer names neither.
+            token = self._bearer_token()
+            held = self.token_store.record_for(token) if token is not None and self.token_store else None
+            tenant, mapped = accepted.narrowed
+            if not self._audited(
+                "run.narrowed",
+                tenant,
+                {"tenant": tenant, "mapped_team": mapped, "team": team},
+                actor=f"ingester:{held.token_id}" if held is not None else None,
+            ):
+                return
         if isinstance(accepted, Rejection):
             #: A 503 is to be delivered again: another replica writing the run, or the store's folder busy.
             again = [("Retry-After", "1")] if accepted.status == 503 else None
@@ -5349,6 +5367,30 @@ class _sigterm_as_interrupt:
 
             signal.signal(signal.SIGTERM, self._old)
         return False
+
+
+def _let_lock_go_on_error(run):
+    """`run` (serve.main), letting go of the store folder's lock (`store_lock`) this call took where it raises after
+    taking it, before the error goes on: the folder is free for the next start. A lock the process held before the call
+    stays held. Wrapped here, below main and every line the tests cite, so no line or name above it moves."""
+    import functools
+
+    @functools.wraps(run)
+    def wrapped(*args, **kwargs):
+        from onetrace_console import store_lock
+
+        held_before = set(store_lock._HELD)
+        try:
+            return run(*args, **kwargs)
+        except BaseException:
+            for root in set(store_lock._HELD) - held_before:
+                store_lock.release(root)
+            raise
+
+    return wrapped
+
+
+main = _let_lock_go_on_error(main)
 
 
 if __name__ == "__main__":

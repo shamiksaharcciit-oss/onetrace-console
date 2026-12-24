@@ -97,6 +97,10 @@ onetrace-console {version}
   onetrace-console scim enforcement off | on
                                admit Entra ID sign-in without SCIM's join, or
                                restore it; said at every start while off.
+  onetrace-console tenants map <tenant id> <team> | unmap <tenant id> | list
+                               map an Entra tenant id to a configured team,
+                               remove a mapping, or list them; each change is
+                               recorded in the audit log.
   onetrace-console token create <principal> [--team <team>]
                                create an ingester bearer token for <principal>.
                                Prints the raw token to stdout ONCE -- it is stored
@@ -170,6 +174,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_assign(argv[2:])
     if argv[:1] == ["audit"]:
         return _audit(argv[1:])
+    if argv[:1] == ["tenants"]:
+        return _tenants(argv[1:])
     if argv[:2] == ["scim", "token"]:
         return _scim_token(argv[2:])
     if argv[:2] in (["scim", "user"], ["scim", "enforcement"]):
@@ -257,6 +263,46 @@ def _scim_recovery(argv: list[str]) -> int:
         print("SCIM's enforcement of sign-in is on: the join and the active check apply from the next request.")
         return 0
     except AuditRefused as e:
+        print(f"refusing: {e}", file=sys.stderr)
+        return 1
+
+
+def _tenants(argv: list[str]) -> int:
+    """`tenants map <tenant id> <team>` / `tenants unmap <tenant id>` / `tenants list`: Entra tenants mapped to teams
+    (`tenant_teams`). Each change is recorded first, actor `cli`, and refused when its entry cannot be appended."""
+    from pathlib import Path
+
+    from onetrace_console import tenant_teams
+    from onetrace_console.audit import CLI, AuditRefused
+
+    usage = "usage: onetrace-console tenants map <tenant id> <team> | tenants unmap <tenant id> | tenants list"
+    if not ((argv[:1] == ["map"] and len(argv) == 3) or (argv[:1] == ["unmap"] and len(argv) == 2) or argv == ["list"]):
+        print(usage, file=sys.stderr)
+        return 2
+    config = _config_or_none(writes=argv[0] != "list")
+    if config is None:
+        return 1
+    root = Path(config.store_root).resolve()
+    if argv[0] == "list":
+        for tid, team in tenant_teams.load(root).items():
+            print(f"{tid} {team}")
+        return 0
+    on = _cli_audit(config)
+    if on is None:
+        return 1
+    try:
+        if argv[0] == "map":
+            tid, was = tenant_teams.checked_map(root, argv[1], argv[2], config.teams)
+            on.record(CLI, "tenant.mapped", tid, {"team": argv[2], "was": was})
+            tenant_teams.apply_map(root, tid, argv[2])
+            print(f"mapped the tenant {tid} to the team {argv[2]}" + (f", in place of {was}" if was else ""))
+            return 0
+        tid, was = tenant_teams.checked_unmap(root, argv[1])
+        on.record(CLI, "tenant.unmapped", tid, {"was": was})
+        tenant_teams.apply_unmap(root, tid)
+        print(f"removed the tenant {tid}'s mapping to the team {was}")
+        return 0
+    except (tenant_teams.Refused, AuditRefused) as e:
         print(f"refusing: {e}", file=sys.stderr)
         return 1
 

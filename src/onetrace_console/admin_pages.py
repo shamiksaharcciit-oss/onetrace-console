@@ -1,4 +1,4 @@
-"""The admin pages: `/admin/people`, `/admin/teams` and `/admin/audit`, an
+"""The admin pages: `/admin/people`, `/admin/teams`, `/admin/tenants` and `/admin/audit`, an
 `admin`'s alone, each drawn as it is asked for and drawing nothing from runs.
 
 - **People** (`/admin/people`): SCIM's Users, each by its `userName`, `displayName`, work e-mail, `externalId` and
@@ -7,6 +7,8 @@
   removal, and the writes refused that would have removed access.
 - **Teams** (`/admin/teams`): each configured team, its `scim_group` and `role_claim`; the Groups with no team; the
   teams that name no provisioned Group.
+- **Tenants** (`/admin/tenants`): each Entra tenant id mapped to a team (`tenant_teams`), a mapped team the
+  configuration no longer holds flagged. Changed on the console's machine only (`onetrace-console tenants`).
 - **Audit** (`/admin/audit`): whether the log is on, its last `seq` and head, its second location, and the actions
   not recorded since an append last failed.
 
@@ -22,8 +24,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from html import escape
 
-PATHS = {"people": "admin/people", "teams": "admin/teams", "audit": "admin/audit"}
-TITLES = {"people": "People", "teams": "Teams", "audit": "Audit log"}
+PATHS = {"people": "admin/people", "teams": "admin/teams", "tenants": "admin/tenants", "audit": "admin/audit"}
+TITLES = {"people": "People", "teams": "Teams", "tenants": "Tenants", "audit": "Audit log"}
 _GUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 
 
@@ -48,6 +50,8 @@ class Facts:
     unrecorded: list[dict] = field(default_factory=list)
     #: Governed workflows registered while the approvals extra is missing: the line start-up says, with the fix.
     growth_unchecked: str = ""
+    #: Entra tenant ids mapped to teams (`tenant_teams.load`), in tenant order.
+    tenants: dict = field(default_factory=dict)
 
 
 def gather(
@@ -86,7 +90,10 @@ def gather(
                     dropped.append({"at": e["at"], "id": e["object"], "dropped": e["detail"]["dropped"]})
         except (OSError, ValueError, audit.AuditUnavailable):
             head = None
+    from onetrace_console import tenant_teams
+
     return Facts(
+        tenants=tenant_teams.load(store_root),
         scim_on=on,
         enforcement=scim.enforcement(store_root) if on else (True, None),
         users=scim.Users(store_root).all() if on else [],
@@ -239,6 +246,23 @@ def teams(f: Facts) -> str:
     return _page("teams", f, body)
 
 
+def tenants(f: Facts) -> str:
+    rows = [
+        (
+            f"<code>{escape(tid)}</code>",
+            escape(team) + ("" if team in f.teams else " (not a team in teams)"),
+        )
+        for tid, team in f.tenants.items()
+    ]
+    body = _table(
+        ("Tenant", "Team"),
+        rows,
+        "No tenant is mapped to a team. Map one with onetrace-console tenants map <tenant id> <team>.",
+        "tenants",
+    )
+    return _page("tenants", f, body)
+
+
 def audit_page(f: Facts) -> str:
     if not f.audit_on:
         body = '<p data-admin="audit-off">The audit log is off. Turn it on with <code>audit.enabled</code> and <code>audit.head_location</code>.</p>'
@@ -259,7 +283,7 @@ def _page(which: str, f: Facts, body: str) -> str:
 
     nav = " · ".join(
         f'<a href="/{PATHS[k]}">{escape(TITLES[k])}</a>' if k != which else f"<strong>{escape(TITLES[k])}</strong>"
-        for k in ("people", "teams", "audit")
+        for k in ("people", "teams", "tenants", "audit")
     )
     content = (
         f'<div class="cp setup"><h1>{escape(TITLES[which])}</h1><p data-admin="nav">{nav}</p>{_banners(f)}{body}</div>'
@@ -268,4 +292,4 @@ def _page(which: str, f: Facts, body: str) -> str:
 
 
 def page(which: str, f: Facts) -> str:
-    return {"people": people, "teams": teams, "audit": audit_page}[which](f)
+    return {"people": people, "teams": teams, "tenants": tenants, "audit": audit_page}[which](f)

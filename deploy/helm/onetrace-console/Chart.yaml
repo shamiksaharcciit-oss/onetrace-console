@@ -3,4 +3,4 @@ name: onetrace-console
 description: The onetrace console as a service, its replicas sharing one store and one index.
 type: application
 version: 0.1.0
-appVersion: "1.3.0"
+appVersion: "1.4.0"

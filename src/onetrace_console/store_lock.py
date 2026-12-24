@@ -58,3 +58,11 @@ def hold(store_root: Path) -> bool:
 def needed(config, *, replicas: bool) -> bool:
     """Whether a console with `config` holds the store folder's lock: a folder store, not public, not a replica."""
     return not replicas and not getattr(config, "public", False) and config.storage.get("backend", "folder") == "folder"
+
+
+def release(store_root: Path) -> None:
+    """Let `store_root`'s lock go, where this process holds it: closing the file releases the operating system's lock.
+    For a console that stopped by an error after taking it (serve.main), so the folder is free for the next start."""
+    fh = _HELD.pop(os.path.realpath(Path(store_root)), None)
+    if fh is not None:
+        fh.close()

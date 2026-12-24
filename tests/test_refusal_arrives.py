@@ -149,8 +149,12 @@ def test_a_client_that_never_stops_is_closed_on_by_size(console, monkeypatch, ex
     waiting: dict[str, int] = {}
     client: list = []
     console_side: list = []
-    #: On Linux the queues are read at the console's close itself (socketserver's `close_request`), the latest point
-    #: the test can reach: after it only the one write then in progress can complete.
+    #: The client's count so far, kept where the console's close can read it.
+    so_far = [0]
+    #: On Linux the client's count and the queues are read at the console's close itself (socketserver's
+    #: `close_request`), in this order: the client's count, its send queue, then the console's receive queue. The console
+    #: reads no more by then, so bytes only move from the client's queue on to the console's: each byte the count holds
+    #: was read by the console, or is still in the client's queue, or has moved on to the console's, read after it.
     import socketserver
 
     real_close = socketserver.TCPServer.close_request
@@ -164,8 +168,13 @@ def test_a_client_that_never_stops_is_closed_on_by_size(console, monkeypatch, ex
             def queued(sock, ioctl: int) -> int:
                 return struct.unpack("i", fcntl.ioctl(sock.fileno(), ioctl, b"\0\0\0\0"))[0]
 
-            waiting["at the console"] = queued(request, termios.FIONREAD)
+            waiting["sent at the close"] = so_far[0]
             waiting["in the client's send queue"] = queued(client[0], termios.TIOCOUTQ)
+            waiting["at the console"] = queued(request, termios.FIONREAD)
+        elif client and console_side and request is console_side[0]:
+            #: Elsewhere the client's count is read at the console's close: what it sends after the close is the
+            #: system's to refuse, not the console's to take (on Windows it was seen to go on for 100 MiB and more).
+            waiting["sent at the close"] = so_far[0]
         return real_close(server, request)
 
     monkeypatch.setattr(socketserver.TCPServer, "close_request", closing)
@@ -205,6 +214,7 @@ def test_a_client_that_never_stops_is_closed_on_by_size(console, monkeypatch, ex
         while time.monotonic() < end:
             s.sendall(b"x" * 65536)
             sent += 65536
+            so_far[0] = sent
             sending.append(s.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF))
     record_property(
         "measured",
@@ -213,12 +223,17 @@ def test_a_client_that_never_stops_is_closed_on_by_size(console, monkeypatch, ex
     )
     assert len(dropped) == 1 and 0 < dropped[0] <= Handler.LATE_BODY_BYTES, dropped
     if sys.platform == "linux":
-        assert set(waiting) == {"at the console", "in the client's send queue"}, waiting
-        assert sent <= dropped[0] + sum(waiting.values()) + 65536, (sent, dropped, waiting)
+        assert set(waiting) == {"sent at the close", "at the console", "in the client's send queue"}, waiting
+        at_the_close = waiting["sent at the close"]
+        held_back = waiting["at the console"] + waiting["in the client's send queue"]
+        assert at_the_close <= dropped[0] + held_back + 65536, (at_the_close, sent, dropped, waiting)
         return
     receive, send = max(buffered), max(held)
     at_the_console = receive + 2 * receive + send + 65536
-    assert sent <= Handler.LATE_BODY_BYTES + max(sending) + at_the_console + 65536, (
+    assert set(waiting) == {"sent at the close"}, waiting
+    at_the_close = waiting["sent at the close"]
+    assert at_the_close <= Handler.LATE_BODY_BYTES + max(sending) + at_the_console + 65536, (
+        at_the_close,
         sent,
         (sending[0], max(sending)),
         buffered,

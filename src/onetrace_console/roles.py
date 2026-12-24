@@ -126,9 +126,10 @@ _VIEWER_GET_PATTERNS = tuple(
         r"^model-tokenizers$",
         #: Trace forwarding's setup (`forward_pages`), on a local console: an admin's, in both sets (below).
         r"^forwarding/setup$",
-        #: The admin pages (`admin_pages`): people, teams and the audit log, an admin's.
+        #: The admin pages (`admin_pages`): people, teams, tenants and the audit log, an admin's.
         r"^admin/people$",
         r"^admin/teams$",
+        r"^admin/tenants$",
         r"^admin/audit$",
         r"^choose-p[0-9]+-[0-9a-f]{64}\.html$",
         r"^policy\.html$",
@@ -147,8 +148,9 @@ _GET_TEAM_RULES: dict[str, str] = {
         if p.pattern not in (r"^explain/setup$", r"^neighbours/setup$", r"^model-tokenizers$", r"^forwarding/setup$")
         and not p.pattern.startswith(r"^admin/")
     },
-    #: The admin pages: people, groups, teams and the audit log's head, the whole console's, drawing no run.
-    **{rf"^admin/{name}$": ADMIN_UNSCOPED for name in ("people", "teams", "audit")},
+    #: The admin pages: people, groups, teams, tenants mapped to teams and the audit log's head, the whole console's,
+    #: drawing no run.
+    **{rf"^admin/{name}$": ADMIN_UNSCOPED for name in ("people", "teams", "tenants", "audit")},
     #: Trace forwarding's setup: a setting of the whole console, which names no run.
     r"^forwarding/setup$": ADMIN_UNSCOPED,
     #: Explain's setup, read-only: this user's onetrace-explain settings, no run.
@@ -251,11 +253,18 @@ _NO_PRINCIPAL_TEAM_RULES: dict[tuple[str, str], str] = {
 #: With Entra ID, the pages that need more than a viewer, by rendered path: the settings, an admin's;
 #: the bisect form, drawn as asked, an investigator's.
 #: With local sign-in, the pages that need more than a viewer, by rendered path: the admin pages.
-_LOCAL_GET_ROLES = {"admin/people": ADMIN, "admin/teams": ADMIN, "admin/audit": ADMIN, "forwarding/setup": ADMIN}
+_LOCAL_GET_ROLES = {
+    "admin/people": ADMIN,
+    "admin/teams": ADMIN,
+    "admin/tenants": ADMIN,
+    "admin/audit": ADMIN,
+    "forwarding/setup": ADMIN,
+}
 
 _OIDC_GET_ROLES = {
     "admin/people": ADMIN,
     "admin/teams": ADMIN,
+    "admin/tenants": ADMIN,
     "admin/audit": ADMIN,
     "explain/setup": ADMIN,
     "neighbours/setup": ADMIN,

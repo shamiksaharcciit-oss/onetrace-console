@@ -78,7 +78,9 @@ def test_two_writers_composing_from_one_head_break_the_chain_unless_locked(tmp_p
     if locked:
         assert ok, why
     else:
-        assert ok is False and "prev=" in why, why
+        #: Unlocked, two writers break the chain in one of two ways: both entries name the same head ("prev="), or their
+        #: appends interleave and a line is torn (Windows appends by a seek and a write; windows-longpaths, 22 Dec).
+        assert ok is False and ("prev=" in why) != ("cannot be read as an entry" in why), why
 
 
 @pytest.mark.parametrize("windows", [False, True], ids=["posix", "windows"])

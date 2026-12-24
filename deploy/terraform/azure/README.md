@@ -188,17 +188,24 @@ account's key, so the template gives the environment each account's key. Both ke
 in the environment's storage definitions. Keep the state where only the people who deploy can read it ("The state",
 above). Mounting the shares without keys isn't offered yet.
 
-**Rotating them.** The shares are mounted with each account's first key (key1), so a rotation renews key1 and applies
-the deployment again at once:
+**Rotating them.** The shares are mounted with the key `mount_with_key` names (`mountWithKey` in the Bicep): key1 by
+default, or key2. Rotate by switching to the other key first, so no renewal touches a key in use. With key1 in use:
 
 ```
+terraform apply -var mount_with_key="key2"
 az storage account keys renew --resource-group <resource group> --account-name <storage account> --key key1
-terraform apply
 ```
 
-Do it for the data account and the audit-heads account. Between the renewal and the apply, a replica that mounts a
-share (a new or restarted one) can't, and the running ones keep the mount they have; so rotate when no replica is
-starting. With the Bicep, run its deployment again in place of `terraform apply`. The second key (key2) isn't used.
+and at the next rotation, back the other way:
+
+```
+terraform apply -var mount_with_key="key1"
+az storage account keys renew --resource-group <resource group> --account-name <storage account> --key key2
+```
+
+Renew each for the data account and the audit-heads account. The apply mounts new and restarted replicas with the
+other key before the renewal, and the running ones keep the mount they have. With the Bicep, deploy it again with
+`mountWithKey` set in place of `terraform apply -var`.
 
 ## What you bring
 
@@ -334,6 +341,10 @@ az keyvault secret set --vault-name <vault> --name <name>-replicas-dsn --value '
 ```
 
 ### 5. The identity's database role
+
+Or set `start_jobs = true`: the template then starts the role job, init-store and the index job itself and waits
+for each to succeed before the app is made, as the Deploy to Azure button does; the steps below are for the
+default, `false`.
 
 The role job makes it, by default (`create_db_role`, true): once, right after the apply, start it, and check it ended
 with exit 0 ("Signing in to PostgreSQL", above, gives what each exit code means):

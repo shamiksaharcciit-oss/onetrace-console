@@ -44,3 +44,17 @@ def test_each_path_starts_the_role_job_then_init_store_and_waits_for_each(path, 
     assert [f >= 0 for f in found] == [True] * len(commands), [c for c, f in zip(commands, found) if f < 0]
     assert found == sorted(found)
     assert part.count(WAIT) >= 2
+
+
+#: The Terraform's own jobs step (start_jobs), named where the hand steps begin.
+START_JOBS = (
+    "Or set `start_jobs = true`: the template then starts the role job, init-store and the index job itself and waits "
+    "for each to succeed before the app is made, as the Deploy to Azure button does; the steps below are for the "
+    "default, `false`."
+)
+
+
+def test_the_terraform_path_names_start_jobs_before_its_hand_steps(examined):
+    part = _parts()["terraform"]
+    examined(1, "the Terraform path's start_jobs sentence")
+    assert [START_JOBS in part, 0 <= part.find(START_JOBS) < part.find(TERRAFORM[0])] == [True, True]

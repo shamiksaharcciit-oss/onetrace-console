@@ -21,7 +21,7 @@ import pytest
 from onetrace_console.config import Config
 
 REPO = Path(__file__).resolve().parent.parent
-RELEASE = "1.3.0"
+RELEASE = "1.4.0"
 #: The package's own version: the next release, whose heading says "(not released)" until the release
 #: step drops it. Every other version's heading is plain.
 VERSION = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
@@ -528,7 +528,7 @@ CLAIMS_110: list = [
     ('1.0\'s "Where it was tested" says how', "wording", None),
 ]
 #: This release's (1.3.0): what 1.3 adds, each feature and option with its README words; the rest need none.
-CLAIMS: list = [
+CLAIMS_130: list = [
     ("What 1.3 adds.", "wording", None),
     ("onetrace 0.12.", "pins", None),
     (
@@ -594,7 +594,11 @@ CLAIMS_120: list = [
     ("The look of every page", "page", None),
 ]
 
+#: This release's (1.4.0): its entries are plain bullets, with no bold lead, so none needs README words.
+CLAIMS: list = []
+
 EARLIER = {
+    "1.3.0": CLAIMS_130,
     "1.2.0": CLAIMS_120,
     "1.1.0": CLAIMS_110,
     "1.0.1": CLAIMS_101,

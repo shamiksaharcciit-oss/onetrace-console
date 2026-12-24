@@ -40,6 +40,13 @@ param createDbRole bool = true
 @description('Whether the template starts the role job (where createDbRole), then the init-store job, then the index job itself, and waits for each to succeed before the app is made: the Deploy to Azure button\'s. False: start them by hand, as the Azure guide says.')
 param startJobs bool = false
 
+@description('Which of each storage account\'s two keys the shares are mounted with: key1 (the default) or key2. Switching to the other key, then renewing the one no longer used, rotates a key without stopping a mount.')
+@allowed([
+  'key1'
+  'key2'
+])
+param mountWithKey string = 'key1'
+
 @description('The Azure CLI version the jobs step runs with (startJobs).')
 param azCliVersion string = '2.67.0'
 
@@ -335,7 +342,7 @@ resource auditHeadsStorage 'Microsoft.App/managedEnvironments/storages@2024-03-0
   properties: {
     azureFile: {
       accountName: auditHeads.name
-      accountKey: auditHeads.listKeys().keys[0].value
+      accountKey: auditHeads.listKeys().keys[mountWithKey == 'key2' ? 1 : 0].value
       shareName: auditHeadsShare.name
       accessMode: 'ReadWrite'
     }
@@ -349,7 +356,7 @@ resource environmentStorage 'Microsoft.App/managedEnvironments/storages@2024-03-
     azureFile: {
       accountName: data.name
       // Read from the account when this is deployed, never written in a file or an output (service.md, 4.1).
-      accountKey: data.listKeys().keys[0].value
+      accountKey: data.listKeys().keys[mountWithKey == 'key2' ? 1 : 0].value
       shareName: share.name
       accessMode: 'ReadWrite'
     }

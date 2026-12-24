@@ -64,3 +64,22 @@ def test_an_incident_quoting_the_whole_output_withholds_the_unlisted_path_line_f
     assert incident.field_path == incidents.WHOLE_OUTPUT
     assert incident.quoted.count(UNLISTED) == 0
     assert len(incident.quoted.splitlines()) == len(stdout.splitlines())
+
+
+def test_an_incident_withholds_the_path_where_parse_raises_another_error(monkeypatch):
+    """A parse that fails with any error, not only an unreadable report, still leaves the quote withheld by the row's
+    printed form, as the receipt page does."""
+    from onetrace_console import incidents
+    from onetrace_console.viewer import report as report_module
+
+    def broken(envelope):
+        raise RuntimeError("a parse that fails some other way")
+
+    monkeypatch.setattr(report_module, "parse", broken)
+    row = f"[NOT-RUN] inputs/: unlisted file -- {UNLISTED}: no receipt lists it as kept, so it is never shown"
+    envelope = {"stdout": f"[PASS   ] the close receipt -- closed: by exit\n{row}\n"}
+    try:
+        quoted = incidents._withheld(envelope)
+    except Exception as e:  # noqa: BLE001 - an error that escapes is the failure this test names
+        quoted = f"raised {type(e).__name__}"
+    assert quoted.count(UNLISTED) == 0 and "unlisted file -- (name withheld" in quoted, quoted

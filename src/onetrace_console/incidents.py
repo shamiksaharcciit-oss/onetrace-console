@@ -171,12 +171,12 @@ def _withheld(envelope: dict) -> str:
     """The verifier's whole output, the unlisted-input row's path withheld: by the parsed rows where the report parses,
     then always by the row's printed form (`viewer.model.withhold_unlisted`, `withhold_unlisted_printed`)."""
     from onetrace_console.viewer.model import withhold_unlisted, withhold_unlisted_printed
-    from onetrace_console.viewer.report import ReportUnreadable, parse
+    from onetrace_console.viewer.report import parse
 
     out = envelope.get("stdout", "")
     try:
         out = withhold_unlisted(out, parse(envelope))
-    except ReportUnreadable:
+    except Exception:  # noqa: BLE001 - any report the viewer can't read: the row found by its printed shape alone
         pass
     return withhold_unlisted_printed(out)
 

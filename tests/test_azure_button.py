@@ -394,3 +394,52 @@ def test_the_button_links_the_template_at_the_release_s_tag_with_their_sha256s(e
     assert addresses == [(tag, "mainTemplate.json"), (tag, "createUiDefinition.json")]
     for name in ("mainTemplate.json", "createUiDefinition.json"):
         assert f"`{name}`, sha256 `{hashlib.sha256(_have(name).read_bytes()).hexdigest()}`" in text, name
+
+
+# ------------------------------------------------------------------------------------------ the region's SKU check
+
+#: What `az postgres flexible-server list-skus` writes to stderr unless told to show errors only (run 3, 17 Dec: ARM
+#: showed it as the "First error", ahead of the refusal).
+PRICING_WARNING = "WARNING: For prices please refer to https://aka.ms/postgres-pricing"
+
+
+def _sku_check(tmp_path: Path, offered: list[str]):
+    """The SKU check run against a stub `az` that answers `list-skus` with `offered` and warns on stderr as the CLI
+    does, unless `--only-show-errors` is given."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    answer = json.dumps([{"name": "Burstable", "supportedServerSkus": [{"name": n} for n in offered]}])
+    (bin_ / "az").write_text(
+        "#!/usr/bin/env bash\n"
+        f'case " $* " in *" --only-show-errors "*) ;; *) echo "{PRICING_WARNING}" >&2 ;; esac\n'
+        f"echo '{answer}'\n",
+        encoding="utf-8",
+    )
+    (bin_ / "az").chmod((bin_ / "az").stat().st_mode | stat.S_IEXEC)
+    env = {
+        **os.environ,
+        "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}",
+        "LOCATION": "canadaeast",
+        "SKU": "Standard_B1ms",
+    }
+    return subprocess.run([str(BASH), str(_have("sku_check.sh"))], capture_output=True, text=True, env=env)
+
+
+@needs_bash
+def test_a_region_without_the_sku_stops_with_the_refusal_alone_on_stderr(tmp_path, examined):
+    got = _sku_check(tmp_path, ["Standard_D2s_v3"])
+    examined(1, "a region without B1ms")
+    assert (got.returncode, got.stderr.splitlines()) == (
+        1,
+        [
+            "refusing: PostgreSQL Flexible's Standard_B1ms is not offered to this subscription in canadaeast: nothing "
+            "was made. Choose another region."
+        ],
+    )
+
+
+@needs_bash
+def test_a_region_with_the_sku_goes_on_with_nothing_on_stderr(tmp_path, examined):
+    got = _sku_check(tmp_path, ["Standard_B1ms", "Standard_D2s_v3"])
+    examined(1, "a region with B1ms")
+    assert (got.returncode, got.stdout.splitlines(), got.stderr) == (0, ["Standard_B1ms is offered in canadaeast"], "")

@@ -1,5 +1,6 @@
 """An agent's run as a step (format 0.8, onetrace 0.12): on the run's page, the tree of the steps whose receipts carry
-`agent_run`, each under the executor or the agent run its record names as its parent, with the verifier's row for it.
+`agent_run`, each under the executor or the agent run its record names as its parent, with the verifier's row for it,
+and the agent's identity as its receipt states it (`identity_chip`).
 
 Read from the record alone: each receipt's `agent_run` member, `{"step", "agent", "parent": {"executor" |
 "agent_run": <node id>}}`. Nothing here decides whether a member holds: that is the verifier's `<receipt>: agent_run`
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 from html import escape
 
-from onetrace_console import chips
+from onetrace_console import chips, identity_chip
 
 HEADING = "Agents' runs"
 LEAD = "Each agent's run as its step's record states it, under the executor or the agent run that started it."
@@ -43,6 +44,8 @@ def members(steps: list[dict]) -> list[dict]:
                 "agent": _s(a.get("agent")),
                 "kind": _s(kind),
                 "parent": _s(parent),
+                #: The agent's identity as its receipt states it (`agent_identity`), or None.
+                "identity": identity_chip.member(s.get("receipt")),
             }
         )
     return out
@@ -84,6 +87,8 @@ def run_section(steps: list[dict], rows: list[dict]) -> str:
             f'<li data-agent-run="{escape(m["step"], quote=True)}"><strong data-words="record">{escape(m["agent"])}</strong>'
             f' <code data-words="record">{escape(m["step"])}</code>'
             + _row(by_name.get(f"{m['file']}: agent_run"))
+            #: Stated, always: no released verifier cross-checks it against onedoor's export, so none is passed.
+            + (identity_chip.drawn(m["identity"]) if m["identity"] else "")
             + (f'<ul class="plain">{kids}</ul>' if kids else "")
             + "</li>"
         )

@@ -218,6 +218,9 @@ class Rejection:
     body: str = ""
     from_verifier: bool = False
     status: int = 422
+    #: Where a mapped Entra tenant narrowed the run out of the delivery's team: (the tenant, the team it is mapped to),
+    #: for the audit log alone; the answer names no team.
+    narrowed: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -565,6 +568,35 @@ def check_sums(files: dict[str, bytes]) -> list[str]:
     return rows
 
 
+#: The answer to a run whose agent states an Entra tenant mapped to a team other than the delivery's: it names no team,
+#: as no answer tells one team of another's.
+NARROWED = "Not stored: the run's agent states an Entra tenant mapped to another team."
+
+
+def _stated_tenants(files: dict[str, bytes], manifest: dict) -> list[str]:
+    """The Entra tenants the run's receipts state (`agent_identity`, the `entra-agent-id` profile), lower case, each
+    once, in chain order. A receipt that can't be read states none: intake's other checks and the verifier speak of it."""
+    found: list[str] = []
+    for link in manifest.get("chain") or []:
+        name = link.get("file") if isinstance(link, dict) else None
+        if not isinstance(name, str) or name not in files:
+            continue
+        try:
+            receipt = load_json_bounded(files[name].decode("utf-8"), name)
+        except Exception:  # noqa: BLE001 - not this check's to say
+            continue
+        member = receipt.get("agent_identity") if isinstance(receipt, dict) else None
+        if (
+            isinstance(member, dict)
+            and member.get("profile") == "entra-agent-id"
+            and isinstance(member.get("tenant"), str)
+        ):
+            tenant = member["tenant"].strip().lower()
+            if tenant not in found:
+                found.append(tenant)
+    return found
+
+
 def _manifest(files: dict[str, bytes]) -> dict:
     if MANIFEST_NAME not in files:
         raise DeliveryRefused([row("delivery", f"the delivery carries {MANIFEST_NAME}", "it is not in the archive")])
@@ -696,6 +728,7 @@ def accept(
     team: str = "",
     claim: Callable[[str], bool] | None = None,
     release: Callable[[str], None] | None = None,
+    tenants: dict[str, str] | None = None,
 ) -> Accepted | Rejection:
     """Validate a delivery completely, then store it completely, or store nothing.
 
@@ -716,6 +749,10 @@ def accept(
     `team`: the team the delivery is the run of, with teams configured: its token's, or the watched
     folder's. The run is keyed with it, and "already held" and "run_id reused" are read within it alone, so neither
     answer tells one team that another holds the run.
+
+    `tenants`, with teams: Entra tenant ids mapped to teams (`tenant_teams`). A mapping only narrows: a run whose agent
+    states a tenant mapped to a team other than `team` is refused (403, `NARROWED`), nothing stored; any other run is
+    taken as before. Without `team` it narrows nothing.
 
     `claim`, with replicas: taken with the run's key before anything of a new run is written, True for the one replica
     that writes it. Where another holds it, the run is answered as held if it is stored by then, and otherwise refused
@@ -938,6 +975,12 @@ def accept(
             #: put this channel's sentences inside a message attributed to the verifier.
             return Rejection(rows=tuple(rows) + said.failed_rows(), body=said.text, from_verifier=True)
         return Rejection(tuple(rows), body="\n".join(rows) + "\n", from_verifier=False)
+
+    if team and tenants:
+        for tenant in _stated_tenants(files, manifest):
+            mapped = tenants.get(tenant)
+            if mapped is not None and mapped != team:
+                return Rejection((NARROWED,), body=NARROWED + "\n", status=403, narrowed=(tenant, mapped))
 
     #: No row refused them: each is a non-empty string, the format one this store implements.
     run_id, chain_head, fmt = cast(str, run_id), cast(str, chain_head), cast(str, fmt)

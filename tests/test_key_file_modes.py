@@ -28,7 +28,7 @@ def test_both_azure_templates_mount_the_data_and_audit_heads_shares_private_to_t
     bicep = (root / "deploy/bicep/main.bicep").read_text()
     for share in ("data", "audit-heads"):
         tf_vols = re.findall(rf'volume \{{\s*name\s*=\s*"{share}"(.*?)\n    \}}', tf, re.S)
-        assert len(tf_vols) == 2, f"the Terraform: the app and the init-store job each mount {share}"
+        assert len(tf_vols) == 3, f"the Terraform: the app, the init-store job and the index job each mount {share}"
         for body in tf_vols:
             assert re.search(rf'mount_options\s*=\s*"{re.escape(want)}"', body), (share, body)
         bicep_vols = re.findall(rf"\{{[^{{}}]*name: '{share}'[^{{}}]*\}}", bicep)

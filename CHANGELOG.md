@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.4.0]
+
+### Added
+
+- Entra tenants mapped to teams. On the console's machine, `onetrace-console tenants map`, `unmap` and `list` map an Entra tenant id to one of the configured teams; each change is recorded in the audit log, and one the log can't record is refused. `/admin/tenants` shows the mapping to admins and flags a mapped team the configuration no longer holds.
+- A run's team narrowed by its agent's mapped tenant. With teams, a run delivered by a team's token whose agent states an Entra tenant (`agent_identity`, the entra-agent-id profile) that an admin mapped to another team is refused, 403, and nothing is stored; the answer names no team, and the audit log records it as `run.narrowed`. An unmapped tenant, a tenant mapped to the delivery's own team, a run that states none, and a console without teams are taken as before.
+- An agent's identity beside the agent tree. A step whose receipt carries `agent_identity` (the entra-agent-id profile) shows "Identity stated", with the tenant, the agent, its app id and its blueprint as the record states them. A stated identity is never shown as verified, and a person the agent acted for is never named.
+- The Azure templates take the storage key the data and audit-heads shares are mounted with, key1 (the default) or key2, so a key is rotated by switching to the other first and only then renewing the one no longer used: no renewal stops a mount.
+- With `start_jobs` (off by default), the Azure Terraform starts the console's jobs, the role job, init-store and the index job, and waits for each, as the Bicep's `startJobs` does.
+- `deploy/azure-button/RUN.md`: the read-only checks to run after a deployment from the Deploy to Azure button.
+
+### Changed
+
+- The Deploy to Azure button's region check stops with the region's refusal alone, without az's pricing warning ahead of it.
+- When starting a job fails for a reason other than authorization, the jobs step prints the last lines of az's own error before it refuses.
+
+### Fixed
+
+- Where the installed verifier's version can't be read, a run's check keeps the failure, no longer read as "not checked".
+- A file under inputs/ that no receipt lists keeps its name withheld on the incidents page whatever stops the verifier's report from being read.
+- A console that stops with an error while it starts lets go of its store folder's lock, so the next start, in the same process or another, works at once.
+- An Explain claim's text never shows the name of a file under inputs/ that no receipt lists: on the comparison page and the AI reading card such a name reads "(name withheld; counted under Kept inputs)", as on the run's own pages.
+
+### Known issues in 1.4.0
+
+- Runs recorded through Agent Framework read "couldn't check" under onetrace 0.12: the verifier has no documented bases for Agent Framework's effect labels, so it doesn't check them (`effect_label as the producer documents it`, not run), and the effect labels are part of what the run claims. LangGraph runs are not affected.
+
 ## [1.3.0] - 2026-12-23
 
 ### Console 1.3 at a glance

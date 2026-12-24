@@ -208,7 +208,7 @@ resource "azurerm_container_app_environment_storage" "audit_heads" {
   container_app_environment_id = azurerm_container_app_environment.console.id
   account_name                 = azurerm_storage_account.audit_heads.name
   share_name                   = azurerm_storage_share.audit_heads.name
-  access_key                   = sensitive(azurerm_storage_account.audit_heads.primary_access_key)
+  access_key                   = sensitive(var.mount_with_key == "key2" ? azurerm_storage_account.audit_heads.secondary_access_key : azurerm_storage_account.audit_heads.primary_access_key)
   access_mode                  = "ReadWrite"
 }
 
@@ -218,7 +218,7 @@ resource "azurerm_container_app_environment_storage" "data" {
   account_name                 = azurerm_storage_account.data.name
   share_name                   = azurerm_storage_share.data.name
   # Read from the account when this is applied, never written in a file here; the state holds it (service.md, 4.1).
-  access_key  = sensitive(azurerm_storage_account.data.primary_access_key)
+  access_key  = sensitive(var.mount_with_key == "key2" ? azurerm_storage_account.data.secondary_access_key : azurerm_storage_account.data.primary_access_key)
   access_mode = "ReadWrite"
   # The environment takes one operation at a time: its storages one after another.
   depends_on = [azurerm_container_app_environment_storage.audit_heads]
@@ -357,6 +357,189 @@ resource "azurerm_container_app_job" "db_role" {
       error_message = "create_db_role is true: db_role_job_image must name the role job's image by its digest."
     }
   }
+}
+
+# The jobs step (start_jobs), as the Bicep's startJobs (the Deploy to Azure button's): an identity of its own, holding the
+# built-in Container Apps Jobs Operator role (b9a307c4-5aa3-4b52-ba60-2b17c136cd7b) on each of the three jobs and nothing else, starts the role job, then
+# init-store, then the index job, through the Bicep's own script (deploy/bicep/start_jobs.sh), and waits for each to
+# succeed; the app waits for it. Off by default: README.md starts the jobs by hand. tests/test_terraform_start_jobs.py.
+resource "azurerm_user_assigned_identity" "jobs_starter" {
+  count               = var.start_jobs ? 1 : 0
+  name                = "${var.name}-jobs-starter"
+  resource_group_name = var.resource_group_name
+  location            = var.location
+}
+
+# The index job (start_jobs): `onetrace-console index rebuild`, once, as the console's own identity with the app's own
+# settings, so the console's /readyz finds a live index. README.md builds it by hand instead, once a replica runs.
+resource "azurerm_container_app_job" "index" {
+  count                        = var.start_jobs ? 1 : 0
+  name                         = "${var.name}-index"
+  location                     = var.location
+  resource_group_name          = var.resource_group_name
+  container_app_environment_id = azurerm_container_app_environment.console.id
+  workload_profile_name        = "Consumption"
+  replica_timeout_in_seconds   = 600
+  replica_retry_limit          = 0
+  identity {
+    type         = "UserAssigned"
+    identity_ids = concat([azurerm_user_assigned_identity.console.id], azurerm_user_assigned_identity.pull[*].id)
+  }
+  dynamic "registry" {
+    for_each = data.azurerm_container_registry.image
+    content {
+      server   = registry.value.login_server
+      identity = azurerm_user_assigned_identity.pull[0].id
+    }
+  }
+  secret {
+    name                = "index-dsn"
+    key_vault_secret_id = var.index_dsn_secret_id
+    identity            = azurerm_user_assigned_identity.console.id
+  }
+  secret {
+    name                = "replicas-dsn"
+    key_vault_secret_id = var.replicas_dsn_secret_id
+    identity            = azurerm_user_assigned_identity.console.id
+  }
+  manual_trigger_config {
+    parallelism              = 1
+    replica_completion_count = 1
+  }
+  template {
+    volume {
+      name          = "data"
+      storage_type  = "AzureFile"
+      storage_name  = azurerm_container_app_environment_storage.data.name
+      mount_options = "file_mode=0600,dir_mode=0700,uid=10001,gid=10001"
+    }
+    volume {
+      name          = "audit-heads"
+      storage_type  = "AzureFile"
+      storage_name  = azurerm_container_app_environment_storage.audit_heads.name
+      mount_options = "file_mode=0600,dir_mode=0700,uid=10001,gid=10001"
+    }
+    container {
+      name    = "index"
+      image   = var.image
+      cpu     = 0.5
+      memory  = "1Gi"
+      command = ["python", "-m", "onetrace_console", "index", "rebuild"]
+      env {
+        name  = "ONETRACE_CONSOLE_AUDIT__ENABLED"
+        value = "true"
+      }
+      env {
+        name  = "ONETRACE_CONSOLE_AUDIT__HEAD_LOCATION"
+        value = jsonencode("/audit-heads/heads.jsonl")
+      }
+      env {
+        name  = "ONETRACE_CONSOLE_STORAGE__BACKEND"
+        value = "azure"
+      }
+      env {
+        name  = "ONETRACE_CONSOLE_STORAGE__ACCOUNT_URL"
+        value = azurerm_storage_account.store.primary_blob_endpoint
+      }
+      env {
+        name  = "ONETRACE_CONSOLE_STORAGE__CONTAINER"
+        value = azurerm_storage_container.store.name
+      }
+      env {
+        name  = "ONETRACE_CONSOLE_STORAGE__PREFIX"
+        value = var.store_prefix
+      }
+      env {
+        name  = "ONETRACE_CONSOLE_INDEX__AUTH"
+        value = "entra"
+      }
+      env {
+        name  = "ONETRACE_CONSOLE_REPLICAS__AUTH"
+        value = "entra"
+      }
+      env {
+        name  = "ONETRACE_CONSOLE_REPLICAS__ENABLED"
+        value = "true"
+      }
+      env {
+        name  = "AZURE_CLIENT_ID"
+        value = azurerm_user_assigned_identity.console.client_id
+      }
+      env {
+        name        = "ONETRACE_CONSOLE_INDEX__DSN"
+        secret_name = "index-dsn"
+      }
+      env {
+        name        = "ONETRACE_CONSOLE_REPLICAS__DSN"
+        secret_name = "replicas-dsn"
+      }
+      volume_mounts {
+        name = "data"
+        path = "/data"
+      }
+      volume_mounts {
+        name = "audit-heads"
+        path = "/audit-heads"
+      }
+    }
+  }
+  depends_on = [azurerm_role_assignment.store, azurerm_role_assignment.secrets]
+}
+
+resource "azurerm_role_assignment" "start_db_role" {
+  count                = var.start_jobs && var.create_db_role ? 1 : 0
+  scope                = azurerm_container_app_job.db_role[0].id
+  role_definition_name = "Container Apps Jobs Operator"
+  principal_id         = azurerm_user_assigned_identity.jobs_starter[0].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "start_init_store" {
+  count                = var.start_jobs ? 1 : 0
+  scope                = azurerm_container_app_job.init_store.id
+  role_definition_name = "Container Apps Jobs Operator"
+  principal_id         = azurerm_user_assigned_identity.jobs_starter[0].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "start_index" {
+  count                = var.start_jobs ? 1 : 0
+  scope                = azurerm_container_app_job.index[0].id
+  role_definition_name = "Container Apps Jobs Operator"
+  principal_id         = azurerm_user_assigned_identity.jobs_starter[0].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_resource_deployment_script_azure_cli" "start_jobs" {
+  count               = var.start_jobs ? 1 : 0
+  name                = "${var.name}-start-jobs"
+  resource_group_name = var.resource_group_name
+  location            = var.location
+  version             = var.az_cli_version
+  retention_interval  = "PT1H"
+  timeout             = "PT40M"
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.jobs_starter[0].id]
+  }
+  environment_variable {
+    name  = "RESOURCE_GROUP"
+    value = var.resource_group_name
+  }
+  environment_variable {
+    name  = "JOBS"
+    value = join(" ", concat(azurerm_container_app_job.db_role[*].name, [azurerm_container_app_job.init_store.name], azurerm_container_app_job.index[*].name))
+  }
+  script_content = file("${path.module}/../../bicep/start_jobs.sh")
+  # The role job signs in as the bootstrap identity, an Entra admin of the server, and grants on the database: both
+  # made before it is started.
+  depends_on = [
+    azurerm_role_assignment.start_db_role,
+    azurerm_role_assignment.start_init_store,
+    azurerm_role_assignment.start_index,
+    azurerm_postgresql_flexible_server_active_directory_administrator.bootstrap,
+    azurerm_postgresql_flexible_server_database.console,
+  ]
 }
 
 resource "azurerm_container_app" "console" {
@@ -526,4 +709,6 @@ resource "azurerm_container_app" "console" {
       }
     }
   }
+  # With start_jobs, the app is made only once its three jobs have succeeded.
+  depends_on = [azurerm_resource_deployment_script_azure_cli.start_jobs]
 }

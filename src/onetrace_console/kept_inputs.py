@@ -292,6 +292,26 @@ def _shown(text: str) -> str:
 def unlisted_count(files: dict[str, str], steps: list[dict]) -> int:
     """How many files under inputs/ no receipt of the run lists as kept. `files`: {path as
     delivered, normalised: object key}; `steps`: the chain's receipts, as the step pages read them."""
+    return len(unlisted_names(files, steps))
+
+
+#: What a page says in place of an unlisted file's name: the run page's own words for the verifier's row
+#: (viewer.model.UNLISTED_INPUT_QUOTED), the file counted under Kept inputs and never named.
+WITHHELD_NAME = "(name withheld; counted under Kept inputs)"
+
+
+def withhold_names(text: str, names) -> str:
+    """`text` with each of `names` (unlisted files' paths, as `unlisted_names` gives them) replaced by `WITHHELD_NAME`,
+    spelled with either separator, the longest first so no part of one is left."""
+    #: By split and join, not str.replace: this module names nothing that could write a file (tests/test_kept_inputs.py).
+    spelled = {n for name in names for n in (name, "/".join(name.split(os.sep)), "\\".join(name.split("/")))}
+    for n in sorted(spelled, key=len, reverse=True):
+        text = WITHHELD_NAME.join(text.split(n))
+    return text
+
+
+def unlisted_names(files: dict[str, str], steps: list[dict]) -> set[str]:
+    """The files under inputs/ no receipt of the run lists as kept, by their paths (`files`' keys)."""
     from onetrace_console.ingest import same_file
 
     version = recorded_with(steps)
@@ -303,7 +323,7 @@ def unlisted_count(files: dict[str, str], steps: list[dict]) -> int:
                     expected.add(same_file(f"{FOLDER}/{_stem(step['file'])}/{name}.json"))
     #: `same_file` spells a path with the host's own separator.
     folder = same_file(FOLDER) + os.sep
-    return sum(1 for p in files if p.startswith(folder) and p not in expected)
+    return {p for p in files if p.startswith(folder) and p not in expected}
 
 
 def external_kept(steps: list[dict]) -> list[tuple[str, str]]:

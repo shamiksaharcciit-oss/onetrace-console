@@ -2,7 +2,7 @@
 
     python tools/signin_pages.py --port PORT        (with src on PYTHONPATH)
 
-The admin pages, people, teams and the audit log, drawn from invented facts (`example_facts`). The sign-in page (Sign
+The admin pages, people, teams, tenants and the audit log, drawn from invented facts (`example_facts`). The sign-in page (Sign
 in with Microsoft), a refused sign-in's page and the no-role page, and a page as served
 to someone signed in with the settings menu open on its Sign out, each from the console's own renderers (`onetrace_console.signin`) with the words the console uses, and the console's
 stylesheet at its own address. A running console draws the no-role page only after a whole sign-in at
@@ -28,7 +28,7 @@ def pages() -> dict[str, tuple[str, bytes]]:
         "/signin": (html, render_oidc_signin_page("/comparisons.html").encode("utf-8")),
         "/signin/refused": (html, render_oidc_refused_page(NOT_THIS_BROWSER).encode("utf-8")),
         "/signin/no-role": (html, render_oidc_refused_page(NO_ROLE_WORDS, no_role=True).encode("utf-8")),
-        **{f"/admin/{which}": (html, _admin_page(which)) for which in ("people", "teams", "audit")},
+        **{f"/admin/{which}": (html, _admin_page(which)) for which in ("people", "teams", "tenants", "audit")},
         "/forwarding/setup": (html, _forwarding_page()),
         "/settings-forwarding": (html, _signed_in_page(_FactsStore(_forwarding_root()))),
         STYLESHEET: ("text/css; charset=utf-8", stylesheet()),
@@ -75,6 +75,11 @@ def example_facts():
         "members": ["a" * 32],
     }
     return Facts(
+        #: Two tenants, one mapped to a team the configuration no longer holds, so its flag is drawn too.
+        tenants={
+            "aaaaaaaa-1111-2222-3333-444444444444": "payments",
+            "bbbbbbbb-1111-2222-3333-444444444444": "growth",
+        },
         scim_on=True,
         enforcement=(False, "2026-11-14T22:05:31Z"),
         users=users,

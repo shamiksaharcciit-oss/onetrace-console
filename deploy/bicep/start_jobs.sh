@@ -45,6 +45,8 @@ az_as_role() {  # <job> <what> <az args...>
       echo "refusing: the job $job could not be $what: role not yet in effect" >&2
       exit 1
     fi
+    # Not a refusal for authorization: az's own words, its last lines, then the refusal, so the log says what failed.
+    tail -n 5 "$said" >&2
     echo "refusing: the job $job could not be $what" >&2
     exit 1
   done

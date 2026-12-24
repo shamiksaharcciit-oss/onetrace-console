@@ -1,6 +1,6 @@
 {
   "note": "The release's images, by digest, and their fingerprints (sha256 of the config's rootfs.diff_ids joined by commas). Filled at the release from the images built and pushed then; until then these placeholders, which the pin test names, and which the fingerprint gate refuses. sourceDateEpoch: the release commit's time, which the build path's recipe needs.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "ghcr": "ghcr.io/shamiksaharcciit-oss",
   "source": "https://github.com/shamiksaharcciit-oss/onetrace-console.git",
   "images": {

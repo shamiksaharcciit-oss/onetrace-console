@@ -31,6 +31,7 @@ ARM_OF = {
     "azurerm_postgresql_flexible_server_configuration": "Microsoft.DBforPostgreSQL/flexibleServers/configurations",
     "azurerm_postgresql_flexible_server_database": "Microsoft.DBforPostgreSQL/flexibleServers/databases",
     "azurerm_role_assignment": "Microsoft.Authorization/roleAssignments",
+    "azurerm_resource_deployment_script_azure_cli": "Microsoft.Resources/deploymentScripts",
     "azurerm_storage_account": "Microsoft.Storage/storageAccounts",
     "azurerm_storage_container": "Microsoft.Storage/storageAccounts/blobServices/containers",
     "azurerm_storage_share": "Microsoft.Storage/storageAccounts/fileServices/shares",
@@ -42,17 +43,9 @@ FILES = "Microsoft.Storage/storageAccounts/fileServices"
 SHARES = "Microsoft.Storage/storageAccounts/fileServices/shares"
 ACCOUNTS = "Microsoft.Storage/storageAccounts"
 BICEP_ONLY_FIXED = Counter({"Microsoft.Storage/storageAccounts/blobServices": 1})
-#: The jobs step, which exists only behind startJobs (the Deploy to Azure button's): its deployment script, the index job,
-#: its identity's three role assignments (one per job) and that identity. Kinds both templates also declare, so they are
-#: taken off the Bicep's count rather than held as the Bicep's alone. The Terraform's guide starts the jobs by hand.
-JOBS_STEP = Counter(
-    {
-        "Microsoft.Resources/deploymentScripts": 1,
-        "Microsoft.App/jobs": 1,
-        "Microsoft.Authorization/roleAssignments": 3,
-        "Microsoft.ManagedIdentity/userAssignedIdentities": 1,
-    }
-)
+#: The jobs step, behind startJobs in the Bicep and start_jobs in the Terraform: both declare it now (its deployment
+#: script, the index job, its identity's three role assignments, that identity), so nothing of it is the Bicep's alone.
+JOBS_STEP = Counter()
 _NAMED = re.compile(r"^resource\s+(\w+)\s+'([^'@]+)@[^']+'", re.M)
 
 

@@ -270,3 +270,18 @@ def test_the_not_checked_words_name_the_verifier_that_made_the_check():
         "result."
     )
     assert "Console 1.2" not in dl.NOT_CHECKED
+
+
+def test_an_unparseable_installed_version_keeps_an_altered_non_ascii_row_a_failure(vectors, monkeypatch):
+    """Where the installed verifier's version can't be read as major.minor, it is taken as 0.12 or later: an altered
+    non-ASCII row on a 0.11-made check stays a failure, never "not checked"."""
+    import importlib.metadata
+
+    dl = _limit()
+    v = vectors[1]
+    row = copy.deepcopy(v["row"])
+    row["action_type"] = "payments.transfer.altered"
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: "unknown")
+    report = _report((EXPORT_ROW, MISMATCH))
+    got = dl.reread(report, _receipts([v["ref"]]), [row], made_by=MADE_BY_0_11)
+    assert got is report and got.overall == "fail"

@@ -81,11 +81,22 @@ def test_a_name_held_past_the_bound_is_busy_within_the_bound_and_one_wait(tmp_pa
         _failing(monkeypatch, storage.os, "replace", None)
     else:
         _failing(monkeypatch, storage.Path, "read_bytes", None)
+    #: What the backend asks to sleep, recorded while it still really sleeps: the bound is held on the product's own
+    #: waits, not on the wall clock, where a loaded runner's stall counted (windows-noutf8, 22 Dec: 0.735 s).
+    slept: list[float] = []
+    real_sleep = time.sleep
+
+    def sleeping(seconds):
+        slept.append(seconds)
+        real_sleep(seconds)
+
+    monkeypatch.setattr(storage.time, "sleep", sleeping)
     started = time.monotonic()
     with pytest.raises(BUSY, match=r"runs/a\.json.*in use.*0\.2 seconds.*again") as got:
         b.replace("runs/a.json", b"new") if what == "replace" else b.read("runs/a.json")
     took = time.monotonic() - started
-    assert BOUND <= took < BOUND + MOST_WAIT + 0.5, took
+    assert BOUND <= took, took
+    assert sum(slept) < BOUND + MOST_WAIT, slept
     assert isinstance(got.value, storage.StorageError) and isinstance(got.value.__cause__, PermissionError)
     assert b.list("runs/") == ["runs/a.json"], "no temporary file left"
 
