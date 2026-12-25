@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "16634560807321720035"
+      "templateHash": "18073014816221664431"
     }
   },
   "parameters": {
@@ -68,18 +68,18 @@
       "images": {
         "console": {
           "repository": "onetrace-console",
-          "digest": "sha256:8aa04f6ea1a88491dd5f8cfffe8cc89d66f62139f0effbb2d042e1fd37398731",
-          "fingerprint": "2489cc0f4756f2e6af88b4841c07e75b15d53f0d5837eb2d2fb03936aea8b1a3",
+          "digest": "sha256:1a024925a34c3b7eae646a702bc055da8d057bb8a498d710c3a06ee6ab1f4ef6",
+          "fingerprint": "1d2cfc032f0230a629fb4f595c0a62d95154165261bee2c30dd447004408560e",
           "dockerfile": "deploy/service/Dockerfile"
         },
         "dbRole": {
           "repository": "onetrace-console-db-role",
-          "digest": "sha256:c84d6397a4e64c96f1843c39ae17103878c5149add7b4050770055a99034439f",
-          "fingerprint": "18e2e483bb8d150dcaf72b60d02492eb5490bbc459f9b0e69251725fa124a0a7",
+          "digest": "sha256:15cc969bd299f8ff5fe6862245c3f1b4c4f1b69c4454734950edd4fe20265b35",
+          "fingerprint": "858f9092a20ebb4a0204b0e22b5d6078344c8885388ffe238355c5d26e8baab2",
           "dockerfile": "deploy/db-role-job/Dockerfile"
         }
       },
-      "sourceDateEpoch": "1797951957"
+      "sourceDateEpoch": "1798154915"
     },
     "$fxv#1": "#!/usr/bin/env bash\n# The Deploy-to-Azure button's first step: before anything is made, the region must offer PostgreSQL Flexible's\n# Burstable B1ms to this subscription. Otherwise the deployment stops here, naming the missing SKU and the region.\n#\n# Inputs: LOCATION, SKU (Standard_B1ms). Run by the template's first deployment script (Azure CLI).\nset -euo pipefail\n\n#: --only-show-errors: list-skus warns about pricing on stderr, which ARM would show as the step's first error, ahead\n#: of the refusal.\noffered=\"$(az postgres flexible-server list-skus --location \"$LOCATION\" -o json --only-show-errors \\\n  | jq --arg sku \"$SKU\" '[.. | objects | select(.name? == $sku)] | length')\"\nif [ \"${offered:-0}\" -eq 0 ]; then\n  echo \"refusing: PostgreSQL Flexible's $SKU is not offered to this subscription in $LOCATION: nothing was made. Choose another region.\" >&2\n  exit 1\nfi\necho \"$SKU is offered in $LOCATION\"\n",
     "$fxv#2": "#!/usr/bin/env bash\n# The Deploy-to-Azure button's fingerprint gate: an image is taken only where its fingerprint is the release's.\n#\n# An image's fingerprint is the SHA-256 of its config's `rootfs.diff_ids`, joined by commas: the content of its layers,\n# whatever registry holds it and however it was compressed. The release notes list each image's fingerprint; the\n# template carries them. On the copy path (`az acr import` of the release's image by digest) and on the build path\n# (the image built from the release's source at its tag), the image's config is read from the user's registry and\n# its fingerprint compared with the release's. A mismatch stops the deployment, naming the image, before the console's\n# app is made.\n#\n# usage: fingerprint_gate.sh <image name> <config json file> <expected fingerprint (64 hex)>\n# exit 0 where they are equal; 1 naming the image and both fingerprints where they differ; 2 where the config holds\n# no diff_ids or the arguments are wrong.\nset -euo pipefail\n\nif [ $# -ne 3 ]; then\n  echo \"usage: fingerprint_gate.sh <image name> <config json file> <expected fingerprint>\" >&2\n  exit 2\nfi\nname=\"$1\"; config=\"$2\"; want=\"$3\"\nif ! printf '%s' \"$want\" | grep -Eq '^[0-9a-f]{64}$'; then\n  echo \"refusing: the expected fingerprint for $name is not 64 hex characters\" >&2\n  exit 2\nfi\nids=\"$(jq -r 'if (.rootfs.diff_ids | type) == \"array\" and (.rootfs.diff_ids | length) > 0 then .rootfs.diff_ids | join(\",\") else empty end' \"$config\")\"\nif [ -z \"$ids\" ]; then\n  echo \"refusing: $name's config holds no layers (rootfs.diff_ids): the deployment stops before the console is made\" >&2\n  exit 2\nfi\ngot=\"$(printf '%s' \"$ids\" | sha256sum | cut -d' ' -f1)\"\nif [ \"$got\" != \"$want\" ]; then\n  echo \"refusing: $name's fingerprint is $got, not the release's $want: the deployment stops before the console is made\" >&2\n  exit 1\nfi\necho \"$name: fingerprint $got, the release's\"\n",

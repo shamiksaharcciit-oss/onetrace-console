@@ -2,7 +2,7 @@
 
 The button deploys this release's template, at the tag v1.4.0:
 
-- `mainTemplate.json`, sha256 `d6007777131a9cb72ca6e2eb9b2238298c02a71c1a481bff9a9f04907e0098b4`
+- `mainTemplate.json`, sha256 `eea7926b64e28e6c750a3ffe91712028ef92f8da11df3ead133b6b00154bfb7e`
 - `createUiDefinition.json`, sha256 `464fefd3bd7918f3585f133b4743bbe58591afa7ebd0e41b58ca9c3234357cb1`
 
 ## Sign-in
